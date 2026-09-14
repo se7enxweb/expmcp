@@ -1,0 +1,442 @@
+# ezmcp
+
+An MCP server that exposes the running Exponential kernel as tools for an AI
+agent. It reports **runtime state** — resolved configuration, actual content,
+index contents — which is not derivable from reading the source tree.
+
+Built on [`php-mcp/server`](https://github.com/php-mcp/server) (MIT). Both the
+stdio and the streamable HTTP transport serve the same tool set.
+
+## Status
+
+Phase 5, feature complete. Thirteen read-only tools plus five write tools
+behind a three-way gate. Both transports verified end to end against a live kernel.
+
+No eep code is bundled. eep was read as a reference for kernel call sequences
+and its bootstrap shape; everything here is written fresh, which keeps ezmcp at
+GPL-2.0 as declared in `extension.xml` rather than inheriting eep's GPL-3.
+
+## Installation
+
+Requires PHP 8.1+. All commands run from the **repository root**.
+
+**1. Install the dependency.**
+
+```bash
+composer install
+```
+
+This pulls `php-mcp/server:^3.3` and ReactPHP. `ezmcp` has no dependency on
+other extensions — `ez_solr_query` needs `ezfind` to be active for the
+siteaccess, but reports that as an error rather than failing to start, so load
+order does not matter here.
+
+**2. Activate the extension** in `settings/override/site.ini.append.php`:
+
+```
+[ExtensionSettings]
+ActiveExtensions[]=ezmcp
+```
+
+**3. Regenerate the extension autoloads.**
+
+```bash
+php bin/php/ezpgenerateautoloads.php -e
+```
+
+Not optional, and the step most likely to be missed: `var/autoload/ezp_extension.php`
+is generated rather than committed, so on a fresh checkout no `ezmcp*` class is
+resolvable and the server aborts during bootstrap.
+
+**4. Clear the caches.**
+
+```bash
+php bin/php/ezcache.php --clear-all
+```
+
+**5. Configure the siteaccess allowlist.** The shipped
+`extension/ezmcp/settings/ezmcp.ini.append.php` is the extension default and
+should not be edited. Create `settings/override/ezmcp.ini.append.php` instead:
+
+```php
+<?php /* #?ini charset="utf-8"?
+
+[Security]
+AllowedSiteAccesses[]
+AllowedSiteAccesses[]=exponential
+AllowedSiteAccesses[]=exponential_admin
+
+*/ ?>
+```
+
+The list is fail-closed — a siteaccess that is not on it is refused by every
+tool, including the read-only ones. The shipped default is empty, so out of the
+box ezmcp answers nothing until this step is done: the names belong to the
+installation, not to the extension. The leading `AllowedSiteAccesses[]` resets
+whatever was inherited; without it your entries are appended to it.
+
+List every siteaccess you want reachable, not just the one the server starts
+under: `ez_ini_resolve` can be asked for any of them, and it is this list that
+decides, not the `--siteaccess` the process booted with.
+
+**6. Verify against the live kernel.**
+
+```bash
+php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
+```
+
+The probe exits non-zero on the first failed expectation. A green run means the
+handshake, `tools/list` and one `tools/call` per tool all work.
+
+### Enabling write access
+
+Read-only needs nothing beyond the above. Writes require all three conditions
+below; the startup log names whichever one is missing.
+
+1. **Create or pick an eZ account** for the writes to run as. Its own
+   `eZUser`/`eZRole` policies are the only permission model — ezmcp adds none.
+   Check what it may do first:
+
+   ```bash
+   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential
+   # then, from the client: ez_role_describe {"login": "<account>"}
+   ```
+
+2. **Name it** in `settings/override/ezmcp.ini.append.php`:
+
+   ```
+   [Security]
+   AllowWrite=true
+   WriteUserLogin=<account>
+   ```
+
+3. **Start with `--allow-write` on the stdio transport:**
+
+   ```bash
+   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential --allow-write
+   ```
+
+`--allow-write --transport=http` is refused outright, not downgraded — see
+[Security](#security) for why.
+
+## Running
+
+```bash
+# stdio — for a local agent that launches the server itself
+php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential
+
+# streamable HTTP — for a remote server
+php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential --transport=http --port=8080
+```
+
+| Option | Meaning |
+|---|---|
+| `--siteaccess=<name>` | Siteaccess to run under (required) |
+| `--transport=stdio\|http` | Default from `ezmcp.ini` |
+| `--host=<ip>` | HTTP only; loopback addresses only, see below |
+| `--port=<n>` | HTTP only, default 8080 |
+| `--path=<path>` | HTTP only, default `/mcp` |
+| `--allow-write` | Arms write tools — also needs `[Security] AllowWrite=true` |
+
+### Registering with an MCP client
+
+Clients that launch stdio servers themselves usually read a JSON file naming
+the command. The shape below is the common one; put it where your client
+expects it (often `.mcp.json` in the project root):
+
+```json
+{
+  "mcpServers": {
+    "ezmcp": {
+      "command": "php",
+      "args": ["extension/ezmcp/bin/php/ezmcp_server.php", "--siteaccess=exponential"]
+    },
+    "ezmcp-admin": {
+      "command": "php",
+      "args": ["extension/ezmcp/bin/php/ezmcp_server.php", "--siteaccess=exponential_admin"]
+    }
+  }
+}
+```
+
+One process serves one siteaccess for everything except `ez_ini_resolve`, so a
+second entry is how the admin siteaccess becomes reachable for the other tools.
+The two processes are independent: each boots its own kernel and holds its own
+caches, and neither can see the other's state.
+
+For a remote instance, point at the proxied HTTPS URL instead:
+
+```json
+{ "mcpServers": { "ezmcp": { "url": "https://mcp.example.com/mcp" } } }
+```
+
+## Security
+
+### ⚠️ The HTTP transport has no authentication and no Origin check
+
+This is a property of `php-mcp/server` 3.3.0, not a configuration mistake:
+
+- The transport hardcodes `Access-Control-Allow-Origin: *`
+  (`StreamableHttpServerTransport.php:157`) and validates no `Origin` header.
+- Its request handler is `private`, and the version installed here accepts no
+  middleware, so ezmcp cannot insert an auth check of its own.
+
+**Consequence:** binding to loopback does *not* make the HTTP transport safe on
+a workstation. Any web page open in a browser on that machine can POST to
+`http://127.0.0.1:8080/mcp` and drive the server — the exact DNS-rebinding
+scenario the MCP specification tells servers to defend against. Once Phase 2
+lands write tools, that becomes write access to the CMS.
+
+Therefore:
+
+- **On a workstation, prefer the stdio transport.** It has no network surface.
+- **On a server, terminate at a reverse proxy** that validates `Origin`,
+  requires credentials, and does TLS. The entry point refuses to bind anything
+  but a loopback address to keep the proxy in the path.
+
+Sketch:
+
+```nginx
+location /mcp {
+    if ($http_origin !~ "^https://(app\.example\.com)$") { return 403; }
+    auth_request /mcp-auth;            # or a static bearer check
+    proxy_pass http://127.0.0.1:8080/mcp;
+    proxy_http_version 1.1;
+    proxy_buffering off;               # required if EnableJsonResponse=false
+}
+```
+
+### Write gate
+
+Write-capable tools require **three independent conditions**. If any is unmet,
+they are not registered at all — they do not exist to the client:
+
+1. `[Security] AllowWrite=true` in `ezmcp.ini`,
+2. `--allow-write` on the command line, and
+3. the **stdio** transport.
+
+Condition 3 follows from the HTTP finding above: a transport that authenticates
+nobody must not carry write access. Passing `--allow-write --transport=http`
+does not silently downgrade to read-only — the server refuses to start and says
+why, because an operator who believes they have write access and does not is
+worse off than one who gets an error.
+
+The startup log states which condition closed the gate:
+
+```
+INFO  Read-only: [Security] AllowWrite is not "true" in ezmcp.ini
+```
+
+Write operations run as `[Security] WriteUserLogin` through the regular
+`eZUser`/`eZRole` policy check — ezmcp implements no permission model of its
+own. With an unprivileged account the refusal is the account's, not ezmcp's:
+
+```
+"error": "The write account 'anonymous' may not create 'folder' under node 2."
+```
+
+Every completed write is logged as an audit line:
+
+```
+WARNING  AUDIT content.delete {"node_id":455,"object_id":585,
+                               "affected_nodes":2,"move_to_trash":true,"account":"admin"}
+```
+
+### Siteaccess allowlist
+
+`[Security] AllowedSiteAccesses[]` gates every tool, including read-only ones.
+An empty list denies everything; the default is fail-closed.
+
+The gate is applied to the siteaccess actually being read, not to the one the
+process started with, so `ez_ini_resolve`'s `siteaccess` argument cannot reach
+past the list. A name that is allowlisted but not in
+`[SiteAccessSettings] AvailableSiteAccessList` is refused as well: it would
+otherwise resolve against the bare `settings/` layer and look like a real
+answer.
+
+## Tools
+
+### Read-only — always available
+
+| Tool | Answers |
+|---|---|
+| `ez_system_info` | Siteaccesses, active extensions, database handler and connection state, versions |
+| `ez_ini_resolve` | What is setting X for siteaccess Y, **and which file it came from** — `siteaccess` may name any allowlisted one |
+| `ez_template_resolve` | Which `.tpl` actually renders this, which candidates were tried, which override wins — for the started siteaccess only |
+| `ez_class_list` | What content classes exist |
+| `ez_class_describe` | The attribute layout of a class, with datatypes and flags |
+| `ez_content_query` | What content exists below a node, filtered by class and depth |
+| `ez_content_get` | The full data map of one object |
+| `ez_fetch` | What fetch functions a module offers, their parameters, and their results |
+| `ez_solr_query` | What is actually in the Solr index |
+| `ez_log_tail` | What the running system logged |
+| `ez_role_describe` | Roles, policies, and **why an account may or may not do something** |
+| `ez_trash` | What is in the trash (`list`; `restore`/`purge` need write access) |
+| `ez_user_get` | One account: email, enabled state, groups, roles, hash type — never the hash |
+
+Notes on behaviour that is easy to get wrong:
+
+- **`ez_ini_resolve` takes an optional `siteaccess`,** so one process can
+  compare `exponential` against `exponential_admin` without a second server. It resolves through
+  `eZSiteAccess::getIni()`, which builds the foreign environment on eZINI
+  instances that carry their own override directories, so a call for one
+  siteaccess cannot change what the next call for another one sees — the probe
+  asserts that by alternating between the two. Omitting the parameter keeps the
+  started siteaccess, so existing calls behave exactly as before.
+- **`ez_template_resolve` deliberately has no `siteaccess` parameter.** Design
+  base discovery is not siteaccess-clean in the kernel: `allDesignBases()` takes
+  a siteaccess, but the extension list it searches comes from
+  `designExtensions()`, which reads `design.ini` for the *booted* siteaccess.
+  Measured on an installation whose admin siteaccess brings its own design
+  extension, `node/view/full.tpl` for that siteaccess resolves to
+  `design/admin/…` from a frontend-booted process but to the extension's own
+  design from an admin-booted one — a wrong answer that looks exactly like a
+  right one. Worse, with `[DesignSettings] DesignLocationCache=enabled` that
+  wrong list is written to the shared design-base cache and would then mislead
+  the live site. Use a second server entry (see above) for another siteaccess's
+  templates.
+- **`ez_ini_resolve` reports provenance under `defined_in`** (scalars) and
+  `defined_in_files` (arrays). For arrays it also returns per-element origins,
+  but placement records and merged values do not correspond one to one —
+  `ResetArrays[]` and overrides make the counts diverge, which the tool states
+  explicitly rather than papering over.
+- **`ez_solr_query` defaults `fl` to `*`.** Without an explicit field list this
+  core's request handler returns documents with no fields, which reads as
+  "found but empty". Dense vector fields are replaced by
+  `<vector, N dimensions>` so a page of floats cannot swamp the response.
+- **`ez_fetch` only executes fetches declared read-only** in their
+  `function_definition.php`. Anything else is described but refused.
+- **`ez_log_tail` is confined to `var/log`** by real-path containment, so a
+  name like `../../settings/...` is rejected rather than served.
+- All list-style tools clamp to `[ToolSettings]` limits (default 25, max 200)
+  and report `total` separately from what they returned.
+
+### Write — only when the gate is open
+
+| Tool | Does |
+|---|---|
+| `ez_content_write` | `create` / `update` / `delete` content |
+| `ez_class_write` | `set_field` / `add_attribute` / `remove_attribute` on a content class |
+| `ez_user_write` | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
+| `ez_cache_clear` | Clears caches by id, or all |
+| `ez_autoload_regen` | Runs `ezpgenerateautoloads.php -e` |
+
+Safety behaviour that is deliberate, not incidental:
+
+- **Deletion counts before it acts.** A node id gives no hint how much hangs
+  below it, and removing a node removes its subtree. The first call reports the
+  node count and refuses; the caller must repeat it with `confirm_nodes` set to
+  exactly that number. A wrong number is refused too.
+- **Unknown attribute identifiers are an error, not a no-op.** eZ silently
+  ignores attributes it does not recognise, which turns a typo into a write
+  that appears to succeed and changes nothing. The tool rejects them and lists
+  the valid identifiers.
+- **`ez_cache_clear` with no arguments lists caches and clears nothing.** That
+  is how the ids are discovered; "no arguments" must never mean "everything".
+- **`ez_autoload_regen` runs out of process** and says so — classes it adds are
+  not visible to the running server until it restarts.
+- **In-process caches are dropped after each write** (`eZContentObject::clearCache`,
+  `eZContentCacheManager::clearObjectViewCacheArray`), because the server is
+  long-lived and would otherwise serve the pre-write object to the next read.
+
+`ez_class_write` is the most dangerous tool here and is gated hardest:
+
+- **`remove_attribute` deletes that attribute's stored value from every object
+  of the class**, irreversibly, without going to trash. It reports the object
+  count and requires `confirm_objects` to match — *including when the count is
+  zero*. A missing `confirm_objects` is not a confirmation of nothing.
+- Settable class fields are an allowlist enforced in the JSON Schema, so an
+  unsupported field is rejected before it reaches the kernel.
+- Class changes are checked against the `class/update` policy, not an object
+  policy, since that is where eZ locates them.
+
+`ez_trash` is the recovery path for `ez_content_write`'s delete. `purge` is
+irreversible and requires `confirm: true`.
+
+### Accounts
+
+`ez_content_write` cannot create a user. The `ezuser` datatype's `fromString`
+takes `login|email|hash|hash_type` and refuses a plain password, so a caller
+going through content would have to hash by hand — and would have to guess the
+hash type, since picking the wrong one produces an account that exists and
+never authenticates. `ez_user_write` owns that sequence instead:
+
+- **The user class is read from `[UserSettings] UserClassID`,** not hardcoded.
+  An installation may hold several classes that carry accounts; that setting
+  names the one new accounts are made from. Values for its other attributes
+  (`first_name`, `last_name`, …) go in `attributes`, exactly as in
+  `ez_content_write`, and an unknown identifier is an error with the valid list
+  attached. The account attribute itself is refused there — it takes a raw
+  hash, and `login`/`password`/`email` are the supported way in.
+- **The password is hashed with `eZUser::hashType()`,** i.e. whatever
+  `[UserSettings] HashType` resolves to for this installation, through
+  `eZUser::createHash()`. Nothing here chooses a hash type of its own.
+- **Passwords never leave the call.** They are not in the result, not in the
+  audit line, not in the log, and not in any error message — an audit line
+  names the login and the user id, which is what an auditor needs. That also
+  drove one deviation from the kernel: `set_password` calls
+  `eZUserOperationCollection::password()` directly rather than through
+  `eZOperationHandler`, because the `user/password` operation lists
+  `new_password` among its keys, and a workflow that halts the operation would
+  persist the plain password into `ezoperation_memento`. The direct call is the
+  same one the kernel falls back to when the operation is unavailable.
+- **Removing the last group is refused.** Group membership is expressed as tree
+  locations; an account with none still authenticates but is listed nowhere in
+  the administration interface, so putting it back means hand-editing the tree.
+  Refusing is cheaper than recovering. `assign_group` first, or
+  `ez_content_write` `delete` if the account is meant to go.
+- **Disabling the write account itself is refused,** because the tool would go
+  down with it and could not be used to undo the change.
+- **The account caches are purged explicitly.** `ezmcpWriteGuard::invalidate()`
+  covers the content object and its view caches, but an account has two layers
+  it does not know about: the per-user policy cache under `var/cache`
+  (`eZUser::purgeUserCacheByUserId`) and the `$GLOBALS` handle the `ezuser`
+  datatype parks its `eZUser` instance in. Both outlive a single call in this
+  long-lived process, so both are dropped after every account write.
+
+Which policy each action checks — determined from the kernel, not assumed:
+
+| Action | Policy | Where the kernel locates it |
+|---|---|---|
+| `create` | `content/create` on the group node | `assertCanCreate()`, same as any content create |
+| `set_password` | `content/edit` on the user object | The administration interface changes a password by editing the user object. `user/password` gates the self-service view in `kernel/user/password.php`, which refuses any target but the current user, so checking it here would check the wrong thing. `user/register` likewise gates public self-registration, not administrative creation. |
+| `assign_group` | `content/create` on the group node | `eZContentOperationCollection::addAssignment()` checks exactly that — and *skips* nodes it may not create in, reporting success while changing nothing, which is why the check is made explicitly first |
+| `remove_group` | `content/remove` on the user object | `kernel/content/action.php`'s `RemoveAssignment` gate |
+| `set_enabled` | `content/edit` on the user object | Enabling is an edit of the account |
+
+## Testing
+
+```bash
+# protocol and tool round trip against a live kernel
+php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
+```
+
+The probe speaks real MCP over stdio and asserts the handshake, `tools/list`,
+and one `tools/call` per tool — including the negative cases (unknown class,
+path traversal). It keeps stdin open for the exchange; a plain shell pipe
+closes the stream and the event loop shuts down before answering anything.
+
+Environment-dependent facts do not fail it: if Solr is down, `ez_solr_query` is
+required to *say so*, not to succeed.
+
+It also asserts that a foreign-siteaccess read leaves nothing behind. The
+process outlives every call, so the check is an alternation — `exponential`, then
+`exponential_admin`, then `exponential` again with the first result compared byte for byte — and
+it ends by resolving a template, because that is where the eZINI damage this
+guards against surfaced first. Pass `--siteaccess=exponential_admin` to run the
+same checks in the other direction; the second siteaccess is taken from the
+allowlist, so both directions are covered by the same code.
+
+## Notes on the kernel
+
+- **stdout discipline.** With the stdio transport, stdout carries only
+  JSON-RPC. `ezmcpBootstrap` captures everything the kernel prints during
+  startup, and `ezmcpBootstrap::guardOutput()` wraps each tool call; captured
+  output is logged as a warning. All logging goes to `var/log/ezmcp.log`.
+- **Long-running process.** eZ Legacy expects request lifetimes. Static caches
+  in `eZINI`, `eZContentObject` and friends can go stale across many calls.
+  Nothing here resets them wholesale, so a server started before a change to
+  INI files, classes or extensions keeps answering from what it read at boot.
+  Restart it after such a change.
+- **Bootstrap.** The startup sequence follows `eep` (GPL-3) in shape. No eep
+  code is bundled — see [Status](#status) for the licensing note.

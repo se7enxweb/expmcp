@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension name="ezmcp">
+  <summary>MCP server exposing the Exponential kernel as agent tools (stdio + streamable HTTP)</summary>
+  <license>GPL-2.0</license>
+</extension>
