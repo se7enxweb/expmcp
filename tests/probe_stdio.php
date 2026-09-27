@@ -3,24 +3,47 @@
  * Protocol and tool probe for the stdio transport.
  *
  *   php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
+ *   php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
  *
- * Speaks real MCP over stdio: initialize, initialized, tools/list, then one
- * tools/call per registered tool. It keeps stdin open across the exchange,
- * which a plain shell pipe does not — a pipe closes immediately and the event
- * loop shuts down before answering anything.
+ * Speaks real MCP over stdio: initialize, initialized, tools/list, then the
+ * cases from tests/acceptance-cases.json. It keeps stdin open across the
+ * exchange, which a plain shell pipe does not — a pipe closes immediately and
+ * the event loop shuts down before answering anything.
+ *
+ * The server is checked against that contract, never against its own
+ * tools/list. A registered tool the contract does not name fails the probe
+ * just like a named tool that is missing, and every tool needs at least one
+ * positive case unless the contract excludes it with a reason. Without that,
+ * a new tool goes untested and a removed one goes unnoticed.
+ *
+ * What cannot be written as a single call stays in code below: the siteaccess
+ * alternation, calls that depend on an earlier answer, and the write gate.
+ *
+ * --allow-write starts the server with its write tools. The contract only
+ * holds refusals for them, so this mode changes nothing in the database.
  *
  * Assertions are written so that environment-dependent facts (Solr running,
  * specific content existing) do not fail the probe; only protocol and tool
  * contract violations do.
  *
- * Exits non-zero on the first failed expectation, so it is usable in CI.
+ * Exits non-zero when any expectation failed, so it is usable in CI.
  */
 
 declare( strict_types=1 );
 
 $rootDir    = dirname( __FILE__, 4 );
-$options    = getopt( '', array( 'siteaccess:' ) );
+$options    = getopt( '', array( 'siteaccess:', 'allow-write', 'cases:' ) );
 $siteAccess = isset( $options['siteaccess'] ) ? (string)$options['siteaccess'] : 'exponential';
+$allowWrite = isset( $options['allow-write'] );
+$mode       = $allowWrite ? 'write' : 'read_only';
+$casesFile  = isset( $options['cases'] ) ? (string)$options['cases'] : __DIR__ . '/acceptance-cases.json';
+
+$contract = json_decode( (string)@file_get_contents( $casesFile ), true );
+if ( !is_array( $contract ) || ( $contract['schema_version'] ?? null ) !== 1 )
+{
+    fwrite( STDERR, "probe: {$casesFile} is missing or not a schema_version 1 contract\n" );
+    exit( 1 );
+}
 
 $descriptors = array(
     0 => array( 'pipe', 'r' ),
@@ -28,11 +51,15 @@ $descriptors = array(
     2 => array( 'pipe', 'w' ),
 );
 
+// PHP_BINARY, not "php" from PATH: the server must run on the interpreter the
+// probe was started with, or a green probe says nothing about that version.
 $process = proc_open(
     sprintf(
-        'php %s --siteaccess=%s',
+        '%s %s --siteaccess=%s%s',
+        escapeshellarg( PHP_BINARY ),
         escapeshellarg( $rootDir . '/extension/ezmcp/bin/php/ezmcp_server.php' ),
-        escapeshellarg( $siteAccess )
+        escapeshellarg( $siteAccess ),
+        $allowWrite ? ' --allow-write' : ''
     ),
     $descriptors,
     $pipes,
@@ -48,8 +75,9 @@ if ( !is_resource( $process ) )
 stream_set_blocking( $pipes[1], false );
 stream_set_blocking( $pipes[2], false );
 
-$failures = 0;
-$nextId   = 1;
+$failures     = 0;
+$nextId       = 1;
+$stderrOutput = '';
 
 /**
  * Sends one JSON-RPC message and, when $id is given, waits for the matching
@@ -65,13 +93,25 @@ function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30
         return null;
     }
 
+    global $stderrOutput;
+
     $deadline = microtime( true ) + $timeout;
 
     while ( microtime( true ) < $deadline )
     {
+        // Drain stderr while waiting: the kernel's deprecation notices would
+        // otherwise fill the pipe buffer and block the server mid-answer.
+        $stderrOutput .= (string)stream_get_contents( $pipes[2] );
+
         $line = fgets( $pipes[1] );
         if ( $line === false )
         {
+            // A server that died will never answer; waiting out the timeout
+            // on every remaining call would only hide the reason.
+            if ( feof( $pipes[1] ) )
+            {
+                return null;
+            }
             usleep( 20000 );
             continue;
         }
@@ -87,9 +127,12 @@ function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30
 }
 
 /**
- * Calls a tool and returns its decoded payload, or null on failure.
+ * Calls a tool and returns everything a case may assert on: the decoded
+ * payload, and whether and how the call was refused. A tool reports ordinary
+ * failures as data ("error" in the payload); the transport reports them as
+ * isError or as a JSON-RPC error. All three count as a refusal.
  */
-function callTool( array $pipes, string $name, array $arguments = array() )
+function callToolRaw( array $pipes, string $name, array $arguments = array() )
 {
     global $nextId;
 
@@ -100,12 +143,45 @@ function callTool( array $pipes, string $name, array $arguments = array() )
         'params'  => array( 'name' => $name, 'arguments' => $arguments ?: new stdClass() ),
     ), $nextId );
 
-    if ( !is_array( $response ) || ( $response['result']['isError'] ?? true ) !== false )
+    $text = (string)( $response['result']['content'][0]['text'] ?? '' );
+    $data = json_decode( $text, true );
+
+    $errorText = null;
+    if ( !is_array( $response ) )
     {
-        return null;
+        $errorText = 'no response within the timeout';
+    }
+    elseif ( isset( $response['error'] ) )
+    {
+        $errorText = (string)( $response['error']['message'] ?? 'JSON-RPC error' );
+    }
+    elseif ( ( $response['result']['isError'] ?? true ) !== false )
+    {
+        $errorText = $text;
+    }
+    elseif ( is_array( $data ) && isset( $data['error'] ) && is_string( $data['error'] ) )
+    {
+        $errorText = $data['error'];
     }
 
-    return json_decode( (string)( $response['result']['content'][0]['text'] ?? '' ), true );
+    return array(
+        'answered'  => is_array( $response ),
+        'transport' => !is_array( $response ) || isset( $response['error'] ) || ( $response['result']['isError'] ?? true ) !== false,
+        'data'      => is_array( $data ) ? $data : null,
+        'text'      => $text,
+        'error'     => $errorText,
+    );
+}
+
+/**
+ * Calls a tool and returns its decoded payload, or null when the call failed
+ * at the transport. A payload carrying "error" is still returned.
+ */
+function callTool( array $pipes, string $name, array $arguments = array() )
+{
+    $raw = callToolRaw( $pipes, $name, $arguments );
+
+    return $raw['transport'] ? null : $raw['data'];
 }
 
 function check( string $label, bool $ok, string $detail = '' )
@@ -122,7 +198,176 @@ function check( string $label, bool $ok, string $detail = '' )
     fwrite( STDOUT, "  FAIL  {$label}" . ( $detail !== '' ? " — {$detail}" : '' ) . "\n" );
 }
 
-fwrite( STDOUT, "ezmcp probe (siteaccess: {$siteAccess})\n\n-- protocol --\n" );
+/**
+ * Resolves a dotted path ("policies.0.grants") in a decoded payload.
+ * Returns array( found, value ).
+ */
+function pathGet( $data, string $path )
+{
+    foreach ( explode( '.', $path ) as $segment )
+    {
+        if ( !is_array( $data ) || !array_key_exists( $segment, $data ) )
+        {
+            return array( false, null );
+        }
+        $data = $data[$segment];
+    }
+
+    return array( true, $data );
+}
+
+/**
+ * Recursive subset match: objects may carry more keys, lists and scalars must
+ * match exactly. Returns the first mismatching path, or null.
+ */
+function subsetMismatch( $expected, $actual, string $path = '' )
+{
+    if ( is_array( $expected ) && $expected !== array() && !array_is_list( $expected ) )
+    {
+        foreach ( $expected as $key => $value )
+        {
+            $child = $path === '' ? (string)$key : "{$path}.{$key}";
+            if ( !is_array( $actual ) || !array_key_exists( $key, $actual ) )
+            {
+                return "{$child} missing";
+            }
+            $mismatch = subsetMismatch( $value, $actual[$key], $child );
+            if ( $mismatch !== null )
+            {
+                return $mismatch;
+            }
+        }
+
+        return null;
+    }
+
+    return $expected === $actual
+        ? null
+        : ( $path === '' ? 'payload' : $path ) . ' is ' . json_encode( $actual ) . ', expected ' . json_encode( $expected );
+}
+
+/**
+ * Replaces "{siteaccess}" in every string of a case.
+ */
+function substitute( $value, string $siteAccess )
+{
+    if ( is_string( $value ) )
+    {
+        return str_replace( '{siteaccess}', $siteAccess, $value );
+    }
+    if ( is_array( $value ) )
+    {
+        foreach ( $value as $key => $item )
+        {
+            $value[$key] = substitute( $item, $siteAccess );
+        }
+    }
+
+    return $value;
+}
+
+/**
+ * Evaluates one contract case and returns a list of failure reasons.
+ */
+function evaluateCase( array $case, array $raw )
+{
+    $problems = array();
+    $data     = $raw['data'];
+
+    if ( !$raw['answered'] )
+    {
+        return array( 'no response within the timeout' );
+    }
+
+    if ( array_key_exists( 'error_contains', $case ) )
+    {
+        if ( $raw['error'] === null )
+        {
+            $problems[] = 'expected a refusal, got a successful answer';
+        }
+        elseif ( !str_contains( $raw['error'], (string)$case['error_contains'] ) )
+        {
+            $problems[] = 'refusal does not contain ' . json_encode( $case['error_contains'] ) . ': ' . $raw['error'];
+        }
+    }
+    elseif ( $raw['error'] !== null && !isset( $case['expect_one_of'] ) )
+    {
+        return array( 'refused: ' . $raw['error'] );
+    }
+
+    if ( isset( $case['expect_subset'] ) )
+    {
+        $mismatch = subsetMismatch( $case['expect_subset'], $data );
+        if ( $mismatch !== null )
+        {
+            $problems[] = $mismatch;
+        }
+    }
+
+    foreach ( (array)( $case['expect_present'] ?? array() ) as $path )
+    {
+        if ( !pathGet( $data, $path )[0] )
+        {
+            $problems[] = "{$path} missing";
+        }
+    }
+
+    foreach ( (array)( $case['expect_nonempty'] ?? array() ) as $path )
+    {
+        list( $found, $value ) = pathGet( $data, $path );
+        if ( !$found || empty( $value ) )
+        {
+            $problems[] = "{$path} " . ( $found ? 'is empty' : 'missing' );
+        }
+    }
+
+    if ( isset( $case['expect_one_of'] ) )
+    {
+        $present = array_values( array_filter(
+            (array)$case['expect_one_of'],
+            function ( $path ) use ( $data ) { return pathGet( $data, $path )[0]; }
+        ) );
+        if ( $present === array() )
+        {
+            $problems[] = 'none of ' . implode( ', ', (array)$case['expect_one_of'] ) . ' present';
+        }
+    }
+
+    foreach ( (array)( $case['expect_in'] ?? array() ) as $path => $allowed )
+    {
+        list( , $value ) = pathGet( $data, $path );
+        if ( !in_array( $value, (array)$allowed, true ) )
+        {
+            $problems[] = "{$path} is " . json_encode( $value ) . ', expected one of ' . json_encode( $allowed );
+        }
+    }
+
+    foreach ( array( 'expect_min_items' => 'at least', 'expect_max_items' => 'at most' ) as $key => $word )
+    {
+        foreach ( (array)( $case[$key] ?? array() ) as $path => $bound )
+        {
+            list( $found, $value ) = pathGet( $data, $path );
+            $count = is_array( $value ) ? count( $value ) : null;
+            $ok    = $count !== null && ( $key === 'expect_min_items' ? $count >= $bound : $count <= $bound );
+            if ( !$ok )
+            {
+                $problems[] = "{$path} should hold {$word} {$bound} items, has " . ( $found ? var_export( $count, true ) : 'none' );
+            }
+        }
+    }
+
+    foreach ( (array)( $case['expect_absent_text'] ?? array() ) as $fragment )
+    {
+        if ( str_contains( $raw['text'], (string)$fragment ) )
+        {
+            $problems[] = 'answer contains ' . json_encode( $fragment );
+        }
+    }
+
+    return $problems;
+}
+
+fwrite( STDOUT, "ezmcp probe (siteaccess: {$siteAccess}, mode: {$mode})\n\n-- protocol --\n" );
 
 // ── handshake ────────────────────────────────────────────────────────────────
 $init = rpc( $pipes, array(
@@ -140,9 +385,33 @@ check( 'initialize returns a result', is_array( $init ) && isset( $init['result'
 check( 'server identifies itself', isset( $init['result']['serverInfo']['name'] ) );
 check( 'tools capability advertised', isset( $init['result']['capabilities']['tools'] ) );
 
+if ( !is_array( $init ) )
+{
+    $stderrOutput .= (string)stream_get_contents( $pipes[2] );
+    fwrite( STDOUT, "\n  server did not answer the handshake; stderr:\n" . $stderrOutput . "\n\nprobe failed\n" );
+    exit( 1 );
+}
+
 rpc( $pipes, array( 'jsonrpc' => '2.0', 'method' => 'notifications/initialized' ) );
 
-// ── tools/list ───────────────────────────────────────────────────────────────
+// --allow-write is only one of three conditions. If the INI side is not set
+// up, the server stays read-only and every write case would fail for a reason
+// none of them names; say it once instead.
+if ( $mode === 'write' && ( callTool( $pipes, 'ez_system_info' )['write_enabled'] ?? false ) !== true )
+{
+    check(
+        'the server opened the write gate',
+        false,
+        '--allow-write was passed, but [Security] AllowWrite/WriteUserLogin in ezmcp.ini are not set up'
+        . ' (README, "Enabling write access"; the startup log in var/log/ezmcp.log names the missing condition)'
+    );
+    fwrite( STDOUT, "\nprobe failed ({$failures})\n" );
+    exit( 1 );
+}
+
+// ── inventory against the contract ───────────────────────────────────────────
+fwrite( STDOUT, "\n-- inventory ({$casesFile}) --\n" );
+
 $list      = rpc( $pipes, array( 'jsonrpc' => '2.0', 'id' => ++$nextId, 'method' => 'tools/list' ), $nextId );
 $toolNames = array();
 $schemas   = array();
@@ -153,63 +422,123 @@ foreach ( $list['result']['tools'] ?? array() as $tool )
     $schemas[$tool['name'] ?? ''] = $tool;
 }
 
-$expected = array(
-    'ez_system_info', 'ez_ini_resolve', 'ez_template_resolve',
-    'ez_class_list', 'ez_class_describe',
-    'ez_content_query', 'ez_content_get',
-    'ez_fetch', 'ez_solr_query', 'ez_log_tail',
-    'ez_role_describe', 'ez_trash',
-);
-
-foreach ( $expected as $name )
+// The write mode registers the read-only tools as well.
+$expected = array();
+foreach ( $contract['tools'] ?? array() as $name => $spec )
 {
-    check( "tools/list contains {$name}", in_array( $name, $toolNames, true ) );
+    if ( ( $spec['mode'] ?? '' ) === 'read_only' || $mode === 'write' )
+    {
+        $expected[] = $name;
+    }
 }
 
+$missing    = array_values( array_diff( $expected, $toolNames ) );
+$unexpected = array_values( array_diff( $toolNames, $expected ) );
+
+check( 'every contract tool is registered', $missing === array(), 'missing: ' . implode( ', ', $missing ) );
+check(
+    'no tool is registered that the contract does not name',
+    $unexpected === array(),
+    'add to acceptance-cases.json: ' . implode( ', ', $unexpected )
+);
+
 $undescribed = array();
-foreach ( $schemas as $name => $tool )
+$wrongInput  = array();
+foreach ( $expected as $name )
 {
-    if ( trim( (string)( $tool['description'] ?? '' ) ) === '' )
+    if ( !isset( $schemas[$name] ) )
+    {
+        continue;
+    }
+
+    if ( trim( (string)( $schemas[$name]['description'] ?? '' ) ) === '' )
     {
         $undescribed[] = $name;
     }
+
+    $actualRequired   = (array)( $schemas[$name]['inputSchema']['required'] ?? array() );
+    $expectedRequired = (array)( $contract['tools'][$name]['required'] ?? array() );
+    sort( $actualRequired );
+    sort( $expectedRequired );
+    if ( $actualRequired !== $expectedRequired )
+    {
+        $wrongInput[] = "{$name} requires [" . implode( ', ', $actualRequired ) . '], contract says ['
+                      . implode( ', ', $expectedRequired ) . ']';
+    }
 }
 check( 'every tool carries a description', $undescribed === array(), implode( ', ', $undescribed ) );
-
-// ── tools ────────────────────────────────────────────────────────────────────
-fwrite( STDOUT, "\n-- tools --\n" );
-
-$info = callTool( $pipes, 'ez_system_info' );
-check( 'ez_system_info reports the active siteaccess', ( $info['active_siteaccess'] ?? null ) === $siteAccess );
-check( 'ez_system_info reports write disabled by default', ( $info['write_enabled'] ?? true ) === false );
-
-$ini = callTool( $pipes, 'ez_ini_resolve', array(
-    'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
-) );
-check( 'ez_ini_resolve returns a value', isset( $ini['value'] ) );
-check(
-    'ez_ini_resolve reports provenance',
-    isset( $ini['defined_in'] ) && $ini['defined_in'] !== '',
-    'no defined_in in: ' . implode( ', ', array_keys( (array)$ini ) )
-);
-
-$iniArray = callTool( $pipes, 'ez_ini_resolve', array(
-    'file' => 'site.ini', 'block' => 'ExtensionSettings', 'setting' => 'ActiveExtensions',
-) );
-check( 'ez_ini_resolve handles arrays', ( $iniArray['is_array'] ?? false ) === true );
-check(
-    'ez_ini_resolve lists contributing files',
-    is_array( $iniArray['defined_in_files'] ?? null ) && count( $iniArray['defined_in_files'] ) > 1
-);
+check( 'required inputs match the contract', $wrongInput === array(), implode( '; ', $wrongInput ) );
 
 check(
-    'ez_ini_resolve advertises the siteaccess parameter',
+    'ez_ini_resolve advertises the optional siteaccess parameter',
     isset( $schemas['ez_ini_resolve']['inputSchema']['properties']['siteaccess'] )
 );
-check(
-    'ez_ini_resolve does not require the siteaccess parameter',
-    !in_array( 'siteaccess', (array)( $schemas['ez_ini_resolve']['inputSchema']['required'] ?? array() ), true )
-);
+
+// ── contract cases ───────────────────────────────────────────────────────────
+fwrite( STDOUT, "\n-- cases --\n" );
+
+$exclusions = (array)( $contract['exclusions'] ?? array() );
+$positive   = array();
+
+foreach ( $contract['cases'] ?? array() as $case )
+{
+    $case = substitute( $case, $siteAccess );
+    if ( !in_array( $mode, (array)( $case['modes'] ?? array( 'read_only', 'write' ) ), true ) )
+    {
+        continue;
+    }
+
+    $raw      = callToolRaw( $pipes, (string)$case['tool'], (array)( $case['arguments'] ?? array() ) );
+    $problems = evaluateCase( $case, $raw );
+
+    check( "{$case['tool']}: {$case['name']}", $problems === array(), implode( '; ', $problems ) );
+
+    if ( $problems === array() && !array_key_exists( 'error_contains', $case ) )
+    {
+        $positive[$case['tool']] = true;
+    }
+
+    if ( isset( $case['expect_one_of'] ) && $problems === array() )
+    {
+        $present = array_values( array_filter(
+            (array)$case['expect_one_of'],
+            function ( $path ) use ( $raw ) { return pathGet( $raw['data'], $path )[0]; }
+        ) );
+        fwrite( STDOUT, '        (answered with ' . implode( ', ', $present ) . ")\n" );
+    }
+}
+
+// A refusal proves the tool is wired, not that it works. Every tool needs a
+// passing positive case, or a stated reason why none can exist.
+$uncovered = array();
+foreach ( $expected as $name )
+{
+    if ( isset( $positive[$name] ) )
+    {
+        continue;
+    }
+    if ( isset( $exclusions[$name] ) )
+    {
+        fwrite( STDOUT, "  skip  {$name} has no positive case: {$exclusions[$name]}\n" );
+        continue;
+    }
+    $uncovered[] = $name;
+}
+check( 'every tool passed a positive case', $uncovered === array(), 'uncovered: ' . implode( ', ', $uncovered ) );
+
+// ── calls that depend on an earlier answer ───────────────────────────────────
+fwrite( STDOUT, "\n-- chained --\n" );
+
+$account = callTool( $pipes, 'ez_user_get', array( 'login' => 'admin' ) );
+if ( !empty( $account['user_id'] ) )
+{
+    $byId = callTool( $pipes, 'ez_user_get', array( 'user_id' => (int)$account['user_id'] ) );
+    check( 'ez_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
+}
+else
+{
+    check( 'ez_user_get resolves a user id', false, 'no user_id for admin to look up' );
+}
 
 // ── siteaccess parameter and state bleed ─────────────────────────────────────
 //
@@ -217,6 +546,16 @@ check(
 // siteaccess switch could corrupt — PLAN.md section 1 records exactly such an
 // incident. So the assertion is not merely "the other siteaccess answers", but
 // "asking for it leaves the booted one answering identically as before".
+fwrite( STDOUT, "\n-- siteaccess alternation --\n" );
+
+$info     = callTool( $pipes, 'ez_system_info' );
+$ini      = callTool( $pipes, 'ez_ini_resolve', array(
+    'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
+) );
+$iniArray = callTool( $pipes, 'ez_ini_resolve', array(
+    'file' => 'site.ini', 'block' => 'ExtensionSettings', 'setting' => 'ActiveExtensions',
+) );
+
 $others = array_values( array_intersect(
     array_diff( (array)( $info['allowed_siteaccesses'] ?? array() ), array( $siteAccess ) ),
     (array)( $info['available_siteaccesses'] ?? array() )
@@ -276,205 +615,32 @@ else
     );
 }
 
-$iniDenied = callTool( $pipes, 'ez_ini_resolve', array(
-    'file' => 'site.ini', 'siteaccess' => 'no_such_siteaccess_xyz',
-) );
-check(
-    'ez_ini_resolve refuses a siteaccess outside the allowlist',
-    $iniDenied === null,
-    'a siteaccess off the allowlist was served'
-);
-
-$tpl = callTool( $pipes, 'ez_template_resolve', array(
-    'template'   => 'node/view/full.tpl',
-    'conditions' => array( 'class_identifier' => 'folder' ),
-) );
-check( 'ez_template_resolve finds the template', ( $tpl['found'] ?? false ) === true );
-check( 'ez_template_resolve reports the design base', !empty( $tpl['design_base'] ) );
-check(
-    'ez_template_resolve resolves the override',
-    !empty( $tpl['effective_template'] ),
-    'effective_template missing'
-);
-
-$classes = callTool( $pipes, 'ez_class_list', array( 'limit' => 5 ) );
-check( 'ez_class_list returns classes', !empty( $classes['classes'] ) );
-check( 'ez_class_list reports a total', isset( $classes['total'] ) && $classes['total'] > 0 );
-check(
-    'ez_class_list honours the limit',
-    is_array( $classes['classes'] ?? null ) && count( $classes['classes'] ) <= 5
-);
-
-$class = callTool( $pipes, 'ez_class_describe', array( 'identifier' => 'folder' ) );
-check( 'ez_class_describe returns attributes', !empty( $class['attributes'] ) );
-check(
-    'ez_class_describe reports datatypes',
-    !empty( $class['attributes'][0]['datatype'] )
-);
-
-$missingClass = callTool( $pipes, 'ez_class_describe', array( 'identifier' => 'no_such_class_xyz' ) );
-check(
-    'ez_class_describe reports unknown classes as data, not as a crash',
-    isset( $missingClass['error'] )
-);
-
-$query = callTool( $pipes, 'ez_content_query', array( 'parent_node_id' => 2, 'limit' => 3 ) );
-check( 'ez_content_query returns nodes', isset( $query['nodes'] ) && is_array( $query['nodes'] ) );
-check( 'ez_content_query separates total from returned', isset( $query['total'], $query['returned'] ) );
-
-$firstNode = $query['nodes'][0]['node_id'] ?? null;
-if ( $firstNode !== null )
-{
-    $object = callTool( $pipes, 'ez_content_get', array( 'node_id' => $firstNode, 'max_value_length' => 100 ) );
-    check( 'ez_content_get returns a data map', !empty( $object['attributes'] ) );
-    check( 'ez_content_get echoes the node id', ( $object['node_id'] ?? null ) === $firstNode );
-}
-
-$fetch = callTool( $pipes, 'ez_fetch', array( 'module' => 'content', 'function' => 'list' ) );
-check( 'ez_fetch describes a fetch function', !empty( $fetch['parameters'] ) );
-check( 'ez_fetch reports operation types', !empty( $fetch['operation_types'] ) );
-
-$fetchRun = callTool( $pipes, 'ez_fetch', array(
-    'module' => 'content', 'function' => 'list',
-    'execute' => true, 'parameters' => array( 'parent_node_id' => 2 ), 'limit' => 2,
-) );
-check( 'ez_fetch executes a read-only fetch', isset( $fetchRun['result']['items'] ) );
-
-$solr = callTool( $pipes, 'ez_solr_query', array( 'q' => '*:*', 'limit' => 1 ) );
-// Solr may legitimately be down; the contract is that this is reported, not thrown.
-check(
-    'ez_solr_query returns either results or a stated error',
-    isset( $solr['num_found'] ) || isset( $solr['error'] ),
-    'neither num_found nor error present'
-);
-if ( isset( $solr['num_found'] ) )
-{
-    fwrite( STDOUT, "        (Solr reachable, {$solr['num_found']} documents)\n" );
-}
-else
-{
-    fwrite( STDOUT, "        (Solr unreachable — reported cleanly)\n" );
-}
-
-$logs = callTool( $pipes, 'ez_log_tail' );
-check( 'ez_log_tail lists log files', !empty( $logs['files'] ) );
-
-$roles = callTool( $pipes, 'ez_role_describe' );
-check( 'ez_role_describe lists roles', !empty( $roles['roles'] ) );
-
-$adminRole = callTool( $pipes, 'ez_role_describe', array( 'role' => 'Administrator' ) );
-check( 'ez_role_describe returns policies', !empty( $adminRole['policies'] ) );
-check(
-    'ez_role_describe spells out wildcard grants',
-    !empty( $adminRole['policies'][0]['grants'] ),
-    'no plain-language grant on the Administrator wildcard policy'
-);
-
-$userAccess = callTool( $pipes, 'ez_role_describe', array(
-    'login' => 'anonymous', 'module' => 'content', 'function' => 'create',
-) );
-check( 'ez_role_describe reports a user\'s roles', isset( $userAccess['roles'] ) );
-check(
-    'ez_role_describe reports effective access',
-    in_array( $userAccess['access'] ?? null, array( 'yes', 'no', 'limited' ), true ),
-    'got: ' . var_export( $userAccess['access'] ?? null, true )
-);
-
-$trash = callTool( $pipes, 'ez_trash' );
-check( 'ez_trash lists the trash', isset( $trash['total'], $trash['items'] ) );
-
-// ez_user_get is asserted only once it is registered. The probe has to stay
-// green while the registration is still being wired up, so its absence is a
-// skip rather than a failure — an assertion on a tool that does not exist yet
-// would block whoever is editing the factory.
-if ( in_array( 'ez_user_get', $toolNames, true ) )
-{
-    $account = callTool( $pipes, 'ez_user_get', array( 'login' => 'admin' ) );
-    check( 'ez_user_get resolves a login', ( $account['login'] ?? null ) === 'admin' );
-    check( 'ez_user_get reports the account id', !empty( $account['user_id'] ) );
-    check( 'ez_user_get reports enabled state', array_key_exists( 'enabled', (array)$account ) );
-    check( 'ez_user_get reports the hash type', !empty( $account['hash_type'] ) );
-    check(
-        'ez_user_get reports groups with node id and name',
-        !empty( $account['groups'][0]['node_id'] ) && isset( $account['groups'][0]['name'] )
-    );
-    check( 'ez_user_get reports roles', is_array( $account['roles'] ?? null ) );
-
-    // The hash is the one field this tool must never carry, whatever else it
-    // reports; assert on the serialised answer rather than on named keys.
-    $serialised = json_encode( $account );
-    check(
-        'ez_user_get never returns a password hash',
-        !str_contains( (string)$serialised, 'password_hash' ) && !str_contains( (string)$serialised, '$2y$' ),
-        'a hash-looking value made it into the response'
-    );
-
-    $byId = callTool( $pipes, 'ez_user_get', array( 'user_id' => (int)$account['user_id'] ) );
-    check( 'ez_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
-
-    $unknownUser = callTool( $pipes, 'ez_user_get', array( 'login' => 'no_such_login_xyz' ) );
-    check( 'ez_user_get reports an unknown login as data', isset( $unknownUser['error'] ) );
-
-    $noIdentifier = callTool( $pipes, 'ez_user_get' );
-    check( 'ez_user_get requires an identifier', isset( $noIdentifier['error'] ) );
-}
-else
-{
-    fwrite( STDOUT, "  skip  ez_user_get is not registered yet\n" );
-}
-
-$escape = callTool( $pipes, 'ez_log_tail', array( 'file' => '../../settings/override/site.ini.append.php' ) );
-check(
-    'ez_log_tail refuses paths outside var/log',
-    isset( $escape['error'] ),
-    'path traversal was not rejected'
-);
-
 // ── write gate ───────────────────────────────────────────────────────────────
 //
-// This probe runs without --allow-write, so the write tools must be absent.
-// Their absence is the assertion: a read-only server that still advertises
-// ez_content_write would be a gate failure, not a cosmetic issue.
-fwrite( STDOUT, "\n-- write gate --\n" );
+// Without --allow-write the write tools must be absent; the inventory check
+// above already demands that, since the contract lists them under mode
+// "write". Calling one anyway must be refused by the transport, not answered.
+if ( $mode === 'read_only' )
+{
+    fwrite( STDOUT, "\n-- write gate --\n" );
 
-$writeTools = array( 'ez_content_write', 'ez_cache_clear', 'ez_autoload_regen', 'ez_class_write', 'ez_user_write' );
-$leaked     = array_values( array_intersect( $writeTools, $toolNames ) );
+    $refused = rpc( $pipes, array(
+        'jsonrpc' => '2.0',
+        'id'      => ++$nextId,
+        'method'  => 'tools/call',
+        'params'  => array( 'name' => 'ez_content_write', 'arguments' => array( 'action' => 'delete', 'node_id' => 2 ) ),
+    ), $nextId );
 
-check(
-    'write tools are absent without --allow-write',
-    $leaked === array(),
-    'exposed: ' . implode( ', ', $leaked )
-);
-
-// ez_trash is registered either way, because listing is read-only. Its
-// write actions must refuse themselves rather than rely on absence.
-$trashWrite = callTool( $pipes, 'ez_trash', array( 'action' => 'restore', 'object_id' => 1 ) );
-check(
-    'ez_trash refuses restore on a read-only server',
-    isset( $trashWrite['error'] ) && str_contains( (string)$trashWrite['error'], 'write access' ),
-    'got: ' . var_export( $trashWrite['error'] ?? null, true )
-);
-check(
-    'ez_system_info reports the gate as closed',
-    ( $info['write_enabled'] ?? true ) === false
-);
-
-$refused = rpc( $pipes, array(
-    'jsonrpc' => '2.0',
-    'id'      => ++$nextId,
-    'method'  => 'tools/call',
-    'params'  => array( 'name' => 'ez_content_write', 'arguments' => array( 'action' => 'delete', 'node_id' => 2 ) ),
-), $nextId );
-
-check(
-    'calling an unregistered write tool is refused',
-    isset( $refused['error'] ) || ( $refused['result']['isError'] ?? false ) === true,
-    'the call was not refused'
-);
+    check(
+        'calling an unregistered write tool is refused',
+        isset( $refused['error'] ) || ( $refused['result']['isError'] ?? false ) === true,
+        'the call was not refused'
+    );
+}
 
 // ── teardown ─────────────────────────────────────────────────────────────────
 fclose( $pipes[0] );
-$stderrOutput = stream_get_contents( $pipes[2] );
+$stderrOutput .= (string)stream_get_contents( $pipes[2] );
 fclose( $pipes[1] );
 fclose( $pipes[2] );
 proc_close( $process );

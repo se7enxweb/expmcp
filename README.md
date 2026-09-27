@@ -85,8 +85,9 @@ decides, not the `--siteaccess` the process booted with.
 php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
 ```
 
-The probe exits non-zero on the first failed expectation. A green run means the
-handshake, `tools/list` and one `tools/call` per tool all work.
+The probe exits non-zero if any expectation failed. A green run means the
+handshake works, the registered tools match `tests/acceptance-cases.json`
+exactly, and every tool passed at least one real call.
 
 ### Enabling write access
 
@@ -409,15 +410,49 @@ Which policy each action checks — determined from the kernel, not assumed:
 ```bash
 # protocol and tool round trip against a live kernel
 php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
+
+# the same with the write tools registered; only refusals are called
+php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
 ```
 
-The probe speaks real MCP over stdio and asserts the handshake, `tools/list`,
-and one `tools/call` per tool — including the negative cases (unknown class,
-path traversal). It keeps stdin open for the exchange; a plain shell pipe
-closes the stream and the event loop shuts down before answering anything.
+The probe speaks real MCP over stdio. It keeps stdin open for the exchange; a
+plain shell pipe closes the stream and the event loop shuts down before
+answering anything. The server runs on the interpreter the probe was started
+with (`PHP_BINARY`), not on whatever `php` is first on the PATH.
+
+**The contract is `tests/acceptance-cases.json`, not the server's own
+`tools/list`.** It names every tool with its mode (`read_only` or `write`) and
+its required inputs, and holds the cases as data: tool, arguments, and what
+the answer must contain (`expect_subset`, `expect_present`, `expect_nonempty`,
+`expect_in`, `expect_min_items`/`expect_max_items`, `expect_absent_text`) or,
+for a refusal, `error_contains` (an empty fragment accepts any refusal).
+`expect_one_of` is the exception: it accepts a refusal as long as one of the
+named keys is present, which is how `ez_solr_query` may report Solr as down.
+The probe then demands:
+
+- the registered tools are exactly the contract's tools for that mode — a new
+  tool without an entry fails, just like a named tool that went missing;
+- `inputSchema.required` matches the contract for every tool;
+- every tool passed at least one positive case. A refusal proves the tool is
+  wired, not that it works. A tool that cannot be called harmlessly is listed
+  under `exclusions` with the reason, and the probe prints that reason on every
+  run instead of skipping silently.
+
+Adding a tool therefore means adding its entry and a case in the same change.
+
+Write mode changes nothing in the database: `ez_content_write`,
+`ez_class_write` and `ez_user_write` are called only with arguments they must
+refuse, `ez_cache_clear` only without arguments (which lists the caches) or
+with an unknown cache id, and `ez_autoload_regen` not at all. The write actions
+of `ez_trash` (`restore`, `purge`) are not called in this mode either: whether
+they change anything depends on what happens to be in the trash. Their refusal
+is tested in read-only mode.
 
 Environment-dependent facts do not fail it: if Solr is down, `ez_solr_query` is
 required to *say so*, not to succeed.
+
+What cannot be written as a single call stays in code: calls that depend on an
+earlier answer, the write gate, and the siteaccess alternation below.
 
 It also asserts that a foreign-siteaccess read leaves nothing behind. The
 process outlives every call, so the check is an alternation — `exponential`, then
