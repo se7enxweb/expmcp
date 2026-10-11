@@ -1,6 +1,6 @@
 # Tool reference
 
-ezmcp registers **13 read-only tools** on every server and **5 write tools**
+expmcp registers **13 read-only tools** on every server and **5 write tools**
 only when the write gate is open (see [security.md](security.md#the-write-gate)).
 This page describes each one: what it answers, its input schema, what it
 returns and how it reports errors.
@@ -9,15 +9,15 @@ The schemas below are the ones the server sends in its `tools/list` answer.
 You can print them yourself at any time:
 
 ```bash
-./console ext:ezmcp:tools -s <siteaccess> --json              # every tool, write tools marked
-./console ext:ezmcp:tools -s <siteaccess> --name=ez_fetch     # one tool, full description
+./console ext:expmcp:tools -s <siteaccess> --json              # every tool, write tools marked
+./console ext:expmcp:tools -s <siteaccess> --name=exp_fetch     # one tool, full description
 ```
 
 ## Conventions shared by all tools
 
 **Result envelope.** Every tool answers with one MCP `text` content item whose
 text is a JSON object (pretty printed). Clients that show raw results display
-that JSON; `ext:ezmcp:call` and the admin console decode it for you.
+that JSON; `ext:expmcp:call` and the admin console decode it for you.
 
 ```json
 {
@@ -47,13 +47,13 @@ MCP error.
 
 **Siteaccess.** Every tool runs on the siteaccess the server was started
 with (`--siteaccess`), and every call re-checks that it is on
-`[Security] AllowedSiteAccesses`. The one exception is `ez_ini_resolve`,
+`[Security] AllowedSiteAccesses`. The one exception is `exp_ini_resolve`,
 whose optional `siteaccess` argument resolves for another siteaccess; the
 allowlist is then checked against that one.
 
 **Contract.** Which tools exist, whether each is read-only or write, and
 their required arguments are fixed in `tests/acceptance-cases.json`. The
-self-test (`tests/probe_stdio.php`, `ext:ezmcp:selftest`, Setup > MCP >
+self-test (`tests/probe_stdio.php`, `ext:expmcp:selftest`, Setup > MCP >
 Self-test) fails when the server registers a tool the contract does not
 name, or misses one it does.
 
@@ -61,7 +61,7 @@ name, or misses one it does.
 kernel prints is written to the log as `Stray output during tool call`
 instead of corrupting the stdio stream.
 
-**Empty schemas.** `ez_system_info` and `ez_autoload_regen` take no
+**Empty schemas.** `exp_system_info` and `exp_autoload_regen` take no
 arguments. Their schema is sent as `{"type":"object","properties":[],"additionalProperties":false}`;
 call them with `{}`.
 
@@ -69,21 +69,21 @@ call them with `{}`.
 
 | Tool | Answers |
 |---|---|
-| [`ez_system_info`](#ez_system_info) | Siteaccesses, active extensions, database, versions, write state |
-| [`ez_ini_resolve`](#ez_ini_resolve) | The merged value of an INI setting and the file each value came from |
-| [`ez_template_resolve`](#ez_template_resolve) | Which `.tpl` renders, which paths were tried, which override wins |
-| [`ez_class_list`](#ez_class_list) | Which content classes exist |
-| [`ez_class_describe`](#ez_class_describe) | The attribute layout of one class |
-| [`ez_content_query`](#ez_content_query) | Which nodes exist below a node |
-| [`ez_content_get`](#ez_content_get) | The full data map of one object |
-| [`ez_fetch`](#ez_fetch) | What template fetch functions exist and what they return |
-| [`ez_solr_query`](#ez_solr_query) | What is in the Solr index |
-| [`ez_log_tail`](#ez_log_tail) | What the system logged under `var/log` |
-| [`ez_role_describe`](#ez_role_describe) | Roles, policies and the effective access of an account |
-| [`ez_trash`](#ez_trash) | What is in the trash (restore and purge need write access) |
-| [`ez_user_get`](#ez_user_get) | One account: email, enabled state, groups, roles, hash type (never the hash) |
+| [`exp_system_info`](#exp_system_info) | Siteaccesses, active extensions, database, versions, write state |
+| [`exp_ini_resolve`](#exp_ini_resolve) | The merged value of an INI setting and the file each value came from |
+| [`exp_template_resolve`](#exp_template_resolve) | Which `.tpl` renders, which paths were tried, which override wins |
+| [`exp_class_list`](#exp_class_list) | Which content classes exist |
+| [`exp_class_describe`](#exp_class_describe) | The attribute layout of one class |
+| [`exp_content_query`](#exp_content_query) | Which nodes exist below a node |
+| [`exp_content_get`](#exp_content_get) | The full data map of one object |
+| [`exp_fetch`](#exp_fetch) | What template fetch functions exist and what they return |
+| [`exp_solr_query`](#exp_solr_query) | What is in the Solr index |
+| [`exp_log_tail`](#exp_log_tail) | What the system logged under `var/log` |
+| [`exp_role_describe`](#exp_role_describe) | Roles, policies and the effective access of an account |
+| [`exp_trash`](#exp_trash) | What is in the trash (restore and purge need write access) |
+| [`exp_user_get`](#exp_user_get) | One account: email, enabled state, groups, roles, hash type (never the hash) |
 
-### ez_system_info
+### exp_system_info
 
 Live runtime state of the installation, to ground assumptions before doing
 anything else.
@@ -96,14 +96,14 @@ Output:
 |---|---|---|
 | `active_siteaccess` | string | The siteaccess this server runs on |
 | `available_siteaccesses` | string[] | `site.ini [SiteAccessSettings] AvailableSiteAccessList` |
-| `allowed_siteaccesses` | string[] | `ezmcp.ini [Security] AllowedSiteAccesses` |
+| `allowed_siteaccesses` | string[] | `expmcp.ini [Security] AllowedSiteAccesses` |
 | `write_enabled` | bool | Whether the write gate is open in this process |
 | `active_extensions` | string[] | `site.ini [ExtensionSettings] ActiveExtensions` |
 | `database` | object | `implementation`, `database` (name), `connected` (bool), `error` if the connection failed |
 | `versions` | object | `php`, `exponential` |
 | `root_dir` | string | Absolute installation root |
 
-### ez_ini_resolve
+### exp_ini_resolve
 
 Resolves an INI setting the way the running siteaccess sees it (kernel
 defaults, extensions, siteaccess and override directories merged) and says
@@ -142,8 +142,8 @@ layers. Example (an allowlist reset in a settings extension):
     "value": [ "admin", "editor" ],
     "is_array": true,
     "defined_in_files": [
-        "extension/ezmcp/settings/ezmcp.ini.append.php",
-        "extension/<settings extension>/settings/ezmcp.ini.append.php"
+        "extension/expmcp/settings/expmcp.ini.append.php",
+        "extension/<settings extension>/settings/expmcp.ini.append.php"
     ],
     "origins": [ ... ],
     "note": "The merged value has 2 entries but 7 placement records exist; element indices do not correspond one to one. Use defined_in_files for the contributing layers."
@@ -158,14 +158,14 @@ looked in), unknown block (`available_blocks`), unknown setting
 
 Existence is decided by what the merge produced, not by `eZINI::exists()`,
 so an INI that exists only as `*.ini.append.php` in an extension or
-override directory (such as `ezmcp.ini` itself) is found.
+override directory (such as `expmcp.ini` itself) is found.
 
 With `siteaccess`, the file is resolved through `eZSiteAccess::getIni()` on
 instances of its own, so a call for one siteaccess cannot change what the
 next call for another one sees; the self-test checks that by alternating
 between two allowed siteaccesses.
 
-### ez_template_resolve
+### exp_template_resolve
 
 Which template file actually renders a template path on this siteaccess,
 which design bases were searched, and which `override.ini` entry wins for a
@@ -192,7 +192,7 @@ Overrides are evaluated in declaration order and the first one whose
 conditions are all satisfied wins. A condition you did not pass cannot
 match.
 
-### ez_class_list
+### exp_class_list
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -202,7 +202,7 @@ match.
 Output: `total`, `returned`, `truncated`, `classes` (each `id`,
 `identifier`, `name`, `is_container`).
 
-### ez_class_describe
+### exp_class_describe
 
 The authoritative attribute layout of one class.
 
@@ -217,9 +217,9 @@ Output: `id`, `identifier`, `name`, `is_container`, `contentobject_name`
 `is_searchable`, `is_information_collector`, `can_translate`, `placement`).
 
 Errors: neither argument given; unknown class (with a `hint` to use
-`ez_class_list`).
+`exp_class_list`).
 
-### ez_content_query
+### exp_content_query
 
 Nodes below a node, filtered by class and depth. Hidden and invisible nodes
 are included.
@@ -238,7 +238,7 @@ Output: `parent_node_id`, `total`, `returned`, `offset`, `limit`,
 
 Error: the subtree could not be read (with a `hint` to check the node id).
 
-### ez_content_get
+### exp_content_get
 
 One object with its whole data map.
 
@@ -260,7 +260,7 @@ the attribute's `toString()`), and either `node_id`, `path_string`, `depth`
 
 Errors: no identifier given; nothing found.
 
-### ez_fetch
+### exp_fetch
 
 Introspects and runs template fetch functions (`fetch( module, function, hash(...) )`).
 
@@ -291,7 +291,7 @@ Fetch definitions are looked up in `kernel/<module>/function_definition.php`
 and in `extension/<ext>/modules/<module>/function_definition.php` of every
 active extension.
 
-### ez_solr_query
+### exp_solr_query
 
 A read-only query against the Solr core that ezfind uses.
 
@@ -316,7 +316,7 @@ empty".
 Errors (as data): ezfind not active for the siteaccess (`eZSolrBase` is
 unavailable); Solr unreachable (`error`, `server_uri`, `hint`, `query`).
 
-### ez_log_tail
+### exp_log_tail
 
 The end of a log file under `var/log`.
 
@@ -337,7 +337,7 @@ The path is resolved and must still lie inside `var/log`, so a name like
 `'...' is not a readable file inside var/log.` and the list of available
 files.
 
-### ez_role_describe
+### exp_role_describe
 
 Reads the permission system.
 
@@ -364,7 +364,7 @@ Output:
 
 Errors: unknown role (with `available`), unknown login.
 
-### ez_trash
+### exp_trash
 
 Lists the trash, and restores or purges trashed objects. It is always
 registered, so a client looking for deleted content finds it; `restore` and
@@ -398,10 +398,10 @@ On a read-only server: `{"error": "'purge' needs write access, which is off: the
 Restore checks the `restore` policy, purge the `remove` policy, of the write
 account. Both write an AUDIT line.
 
-### ez_user_get
+### exp_user_get
 
 One account, read back as the system sees it. Use it to check what
-`ez_user_write` did; `ez_role_describe` gives the policies behind the roles.
+`exp_user_write` did; `exp_role_describe` gives the policies behind the roles.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -428,13 +428,13 @@ afterwards so the next read is not stale.
 
 | Tool | Does |
 |---|---|
-| [`ez_content_write`](#ez_content_write) | `create` / `update` / `delete` content |
-| [`ez_class_write`](#ez_class_write) | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class |
-| [`ez_user_write`](#ez_user_write) | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
-| [`ez_cache_clear`](#ez_cache_clear) | Lists caches, or clears some or all |
-| [`ez_autoload_regen`](#ez_autoload_regen) | Runs `bin/php/ezpgenerateautoloads.php -e` |
+| [`exp_content_write`](#exp_content_write) | `create` / `update` / `delete` content |
+| [`exp_class_write`](#exp_class_write) | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class |
+| [`exp_user_write`](#exp_user_write) | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
+| [`exp_cache_clear`](#exp_cache_clear) | Lists caches, or clears some or all |
+| [`exp_autoload_regen`](#exp_autoload_regen) | Runs `bin/php/ezpgenerateautoloads.php -e` |
 
-### ez_content_write
+### exp_content_write
 
 | Argument | Type | Used by | Meaning |
 |---|---|---|---|
@@ -473,7 +473,7 @@ Safety rules:
 - A failed publish points at `var/log/error.log` (a required attribute is
   missing or a datatype rejected a value).
 
-### ez_class_write
+### exp_class_write
 
 | Argument | Type | Used by | Meaning |
 |---|---|---|---|
@@ -489,7 +489,7 @@ Safety rules:
 | `confirm_objects` | integer | remove_attribute | The object count a previous unconfirmed call reported |
 
 Permission: the write account needs `class/update`; otherwise the error
-suggests `ez_role_describe` with that login.
+suggests `exp_role_describe` with that login.
 
 Results:
 
@@ -510,9 +510,9 @@ Results:
   attribute); no stored object value is read or written. An unknown
   attribute is refused with `available`.
 
-### ez_user_write
+### exp_user_write
 
-Creates accounts and changes them. `ez_content_write` cannot do this: the
+Creates accounts and changes them. `exp_content_write` cannot do this: the
 `ezuser` datatype takes `login|email|hash|hash_type` and no plain password.
 
 | Argument | Type | Used by | Meaning |
@@ -551,7 +551,7 @@ Safety rules:
 - The per-user policy cache and the in-process account handle are purged
   after every write.
 
-### ez_cache_clear
+### exp_cache_clear
 
 | Argument | Type | Meaning |
 |---|---|---|
@@ -567,7 +567,7 @@ Safety rules:
 
 Clearing the content cache on a busy site causes a rebuild load spike.
 
-### ez_autoload_regen
+### exp_autoload_regen
 
 No arguments. Runs `bin/php/ezpgenerateautoloads.php -e` in a separate
 process (with the PHP binary the server runs on) and returns `exit_code`,

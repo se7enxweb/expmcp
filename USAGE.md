@@ -1,6 +1,6 @@
-# Using ezmcp
+# Using expmcp
 
-ezmcp lets an AI agent ask the running installation instead of guessing
+expmcp lets an AI agent ask the running installation instead of guessing
 from files. This page shows how to use it from three places: an AI client,
 the administration interface and the command line. Installation is in
 [INSTALL.md](INSTALL.md); every tool argument is in [doc/tools.md](doc/tools.md).
@@ -18,26 +18,26 @@ specific answer.
 
 | Ask | Tool | Typical arguments |
 |---|---|---|
-| Which siteaccesses and extensions are active? Is the database connected? | `ez_system_info` | none |
-| What is `SiteDesign` on this siteaccess, and which file sets it? | `ez_ini_resolve` | `{"file":"site.ini","block":"DesignSettings","setting":"SiteDesign"}` |
-| Which INI files contribute to `ActiveExtensions`? | `ez_ini_resolve` | `{"file":"site.ini","block":"ExtensionSettings","setting":"ActiveExtensions"}` |
-| Which template renders the full view of a folder, and which override wins? | `ez_template_resolve` | `{"template":"node/view/full.tpl","conditions":{"class_identifier":"folder"}}` |
-| Which content classes exist? Is there a class for events? | `ez_class_list` | `{"filter":"event"}` |
-| Describe the attributes of the article class. | `ez_class_describe` | `{"identifier":"article"}` |
-| What is below node 2, two levels deep? | `ez_content_query` | `{"parent_node_id":2,"depth":2}` |
-| Show me all articles below this folder. | `ez_content_query` | `{"parent_node_id":<node>,"class_identifier":["article"]}` |
-| What does this object contain right now? | `ez_content_get` | `{"node_id":<node>}` or `{"remote_id":"..."}` |
-| What does `fetch('content','list', ...)` return here? | `ez_fetch` | `{"module":"content","function":"list","execute":true,"parameters":{"parent_node_id":2}}` |
-| Is this object in the search index, and with which fields? | `ez_solr_query` | `{"q":"*:*","fq":["<field>:<value>"],"fl":["<field>",...],"limit":3}` (needs ezfind; field names depend on your Solr schema) |
-| Show the last errors in `var/log/error.log`. | `ez_log_tail` | `{"file":"error.log","lines":50}` |
-| Why may the anonymous user not read this? Why was a write refused? | `ez_role_describe` | `{"login":"anonymous","module":"content","function":"read"}` |
-| What is in the trash? | `ez_trash` | `{}` |
-| Which groups and roles does this account have, and is it enabled? | `ez_user_get` | `{"login":"<login>"}` |
-| What is `SiteDesign` on another siteaccess than the server runs on? | `ez_ini_resolve` | `{"file":"site.ini","block":"DesignSettings","setting":"SiteDesign","siteaccess":"<siteaccess>"}` |
+| Which siteaccesses and extensions are active? Is the database connected? | `exp_system_info` | none |
+| What is `SiteDesign` on this siteaccess, and which file sets it? | `exp_ini_resolve` | `{"file":"site.ini","block":"DesignSettings","setting":"SiteDesign"}` |
+| Which INI files contribute to `ActiveExtensions`? | `exp_ini_resolve` | `{"file":"site.ini","block":"ExtensionSettings","setting":"ActiveExtensions"}` |
+| Which template renders the full view of a folder, and which override wins? | `exp_template_resolve` | `{"template":"node/view/full.tpl","conditions":{"class_identifier":"folder"}}` |
+| Which content classes exist? Is there a class for events? | `exp_class_list` | `{"filter":"event"}` |
+| Describe the attributes of the article class. | `exp_class_describe` | `{"identifier":"article"}` |
+| What is below node 2, two levels deep? | `exp_content_query` | `{"parent_node_id":2,"depth":2}` |
+| Show me all articles below this folder. | `exp_content_query` | `{"parent_node_id":<node>,"class_identifier":["article"]}` |
+| What does this object contain right now? | `exp_content_get` | `{"node_id":<node>}` or `{"remote_id":"..."}` |
+| What does `fetch('content','list', ...)` return here? | `exp_fetch` | `{"module":"content","function":"list","execute":true,"parameters":{"parent_node_id":2}}` |
+| Is this object in the search index, and with which fields? | `exp_solr_query` | `{"q":"*:*","fq":["<field>:<value>"],"fl":["<field>",...],"limit":3}` (needs ezfind; field names depend on your Solr schema) |
+| Show the last errors in `var/log/error.log`. | `exp_log_tail` | `{"file":"error.log","lines":50}` |
+| Why may the anonymous user not read this? Why was a write refused? | `exp_role_describe` | `{"login":"anonymous","module":"content","function":"read"}` |
+| What is in the trash? | `exp_trash` | `{}` |
+| Which groups and roles does this account have, and is it enabled? | `exp_user_get` | `{"login":"<login>"}` |
+| What is `SiteDesign` on another siteaccess than the server runs on? | `exp_ini_resolve` | `{"file":"site.ini","block":"DesignSettings","setting":"SiteDesign","siteaccess":"<siteaccess>"}` |
 
 Good habits for prompts:
 
-- Ask for the runtime answer explicitly ("check with ezmcp", "resolve it on
+- Ask for the runtime answer explicitly ("check with expmcp", "resolve it on
   the admin siteaccess") when the source tree would suggest a different one.
 - For INI questions, ask for the *file a value came from*. That is the part
   reading the settings directory by hand gets wrong.
@@ -46,7 +46,7 @@ Good habits for prompts:
 - A result with an `error` key is an answer, not a crash. The agent is
   expected to read the hint and try again.
 
-One server answers for one siteaccess; only `ez_ini_resolve` can be asked
+One server answers for one siteaccess; only `exp_ini_resolve` can be asked
 about another allowed one (`"siteaccess"`). Register a second server for the
 other tools on another siteaccess.
 
@@ -59,25 +59,25 @@ they reported:
 
 | Request | What happens |
 |---|---|
-| "Create a folder 'Archive' below node 2." | `ez_content_write` `create` with `parent_node_id`, `class_identifier` and `attributes` (`{"name":"Archive"}`). Checked against `content/create` of the write account. Unknown attribute names are refused with the valid list |
-| "Change the title of node X." | `ez_content_write` `update`. Publishes a new version; reports `version_before` and `version_after` |
+| "Create a folder 'Archive' below node 2." | `exp_content_write` `create` with `parent_node_id`, `class_identifier` and `attributes` (`{"name":"Archive"}`). Checked against `content/create` of the write account. Unknown attribute names are refused with the valid list |
+| "Change the title of node X." | `exp_content_write` `update`. Publishes a new version; reports `version_before` and `version_after` |
 | "Delete node X." | First call: `performed: false`, `affected_nodes: N` (the whole subtree) and the request to repeat with `"confirm_nodes": N`. Second call with that number deletes, to the trash by default. A single node without children is deleted at once |
-| "Restore what was just deleted." | `ez_trash` `list`, then `restore` with `object_id` (optionally `parent_node_id`) |
-| "Empty that object from the trash." | `ez_trash` `purge` needs `"confirm": true`; it is irreversible |
+| "Restore what was just deleted." | `exp_trash` `list`, then `restore` with `object_id` (optionally `parent_node_id`) |
+| "Empty that object from the trash." | `exp_trash` `purge` needs `"confirm": true`; it is irreversible |
 | "Remove the attribute X from class Y." | First call reports `affected_objects: N` and asks for `"confirm_objects": N`, **even when N is 0**. The attribute's data in every object is deleted, without trash |
-| "Add a text line attribute 'subtitle' to the article class." | `ez_class_write` `add_attribute` with `datatype: "ezstring"`; the attribute is added to every existing object |
-| "Set the naming pattern of the folder class." | `ez_class_write` `set_field` with `field: "contentobject_name"` |
-| "Clear the template cache." | `ez_cache_clear` without arguments lists the cache ids and clears nothing; then `{"cache_id":["template"]}`. `{"all":true}` clears everything |
-| "Create an account for <name> in the editors group." | `ez_user_write` `create` with `login`, `password`, `email`, `parent_node_id` (the group node) and `attributes` (`first_name`, `last_name`). The password is hashed with the configured hash type and never appears in the result or the log; check with `ez_user_get` |
-| "Move this account to another group." | `ez_user_write` `assign_group`, then `remove_group`; removing the last group is refused |
-| "Make the search ignore attribute X of class Y." | `ez_class_write` `set_attribute_field` with `attribute_field: "is_searchable"`, `value: "0"` |
-| "Regenerate the autoloads." | `ez_autoload_regen`. New classes are visible to the running server only after it restarts |
+| "Add a text line attribute 'subtitle' to the article class." | `exp_class_write` `add_attribute` with `datatype: "ezstring"`; the attribute is added to every existing object |
+| "Set the naming pattern of the folder class." | `exp_class_write` `set_field` with `field: "contentobject_name"` |
+| "Clear the template cache." | `exp_cache_clear` without arguments lists the cache ids and clears nothing; then `{"cache_id":["template"]}`. `{"all":true}` clears everything |
+| "Create an account for <name> in the editors group." | `exp_user_write` `create` with `login`, `password`, `email`, `parent_node_id` (the group node) and `attributes` (`first_name`, `last_name`). The password is hashed with the configured hash type and never appears in the result or the log; check with `exp_user_get` |
+| "Move this account to another group." | `exp_user_write` `assign_group`, then `remove_group`; removing the last group is refused |
+| "Make the search ignore attribute X of class Y." | `exp_class_write` `set_attribute_field` with `attribute_field: "is_searchable"`, `value: "0"` |
+| "Regenerate the autoloads." | `exp_autoload_regen`. New classes are visible to the running server only after it restarts |
 
 Review what the agent proposes before it repeats a call with a
 confirmation number. Every completed write is an AUDIT line in the log:
 
 ```bash
-./console ext:ezmcp:log -s <siteaccess> --audit
+./console ext:expmcp:log -s <siteaccess> --audit
 ```
 
 ## In the administration interface (Setup > MCP)
@@ -93,11 +93,11 @@ Open **Setup > MCP** (policy `mcp/dashboard`). The tabs:
 3. **Console** (policy `mcp/console`) — pick a read-only tool and an allowed
    siteaccess, fill in the arguments (form or JSON) and run it. You see
    exactly the JSON an agent would get, the time it took and the command
-   that ran. Example: tool `ez_class_list`, JSON `{"limit": 2}` returns
+   that ran. Example: tool `exp_class_list`, JSON `{"limit": 2}` returns
    `total`, `returned: 2` and two classes.
 4. **Log** — the server log, newest first; filter by lowest level, AUDIT
    only, or a search text.
-5. **Settings** — `ezmcp.ini` as each allowed siteaccess resolves it, with
+5. **Settings** — `expmcp.ini` as each allowed siteaccess resolves it, with
    the file every value comes from. Use it to find out why a setting does
    not take effect.
 6. **Self-test** (policy `mcp/console`) — run the protocol probe for a
@@ -115,43 +115,43 @@ Full reference: [doc/cli.md](doc/cli.md).
 
 ```bash
 # Is everything in place?
-./console ext:ezmcp:status -s <siteaccess>
+./console ext:expmcp:status -s <siteaccess>
 
 # Which tools are there, and what arguments do they take?
-./console ext:ezmcp:tools -s <siteaccess> --read-only
-./console ext:ezmcp:tools -s <siteaccess> --name=ez_template_resolve
+./console ext:expmcp:tools -s <siteaccess> --read-only
+./console ext:expmcp:tools -s <siteaccess> --name=exp_template_resolve
 
 # Ask the server something, exactly as an agent would
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_system_info
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_ini_resolve \
-    --args='{"file":"ezmcp.ini","block":"Security"}'
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_template_resolve \
+./console ext:expmcp:call -s <siteaccess> --tool=exp_system_info
+./console ext:expmcp:call -s <siteaccess> --tool=exp_ini_resolve \
+    --args='{"file":"expmcp.ini","block":"Security"}'
+./console ext:expmcp:call -s <siteaccess> --tool=exp_template_resolve \
     --args='{"template":"node/view/full.tpl","conditions":{"class_identifier":"folder"}}'
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_content_query \
+./console ext:expmcp:call -s <siteaccess> --tool=exp_content_query \
     --args='{"parent_node_id":2,"depth":2,"limit":3}'
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_role_describe \
+./console ext:expmcp:call -s <siteaccess> --tool=exp_role_describe \
     --args='{"login":"anonymous","module":"content","function":"read"}'
 
 # The whole JSON-RPC response instead of the decoded result
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_class_list --args='{"limit":2}' --raw
+./console ext:expmcp:call -s <siteaccess> --tool=exp_class_list --args='{"limit":2}' --raw
 
 # Health and housekeeping
-./console ext:ezmcp:selftest -s <siteaccess> --summary
-./console ext:ezmcp:log -s <siteaccess> --level=warning --lines=20
-./console ext:ezmcp:log-rotate -s <siteaccess> --dry-run
-./console ext:ezmcp:prune -s <siteaccess> --dry-run
+./console ext:expmcp:selftest -s <siteaccess> --summary
+./console ext:expmcp:log -s <siteaccess> --level=warning --lines=20
+./console ext:expmcp:log-rotate -s <siteaccess> --dry-run
+./console ext:expmcp:prune -s <siteaccess> --dry-run
 ```
 
-`ext:ezmcp:call --allow-write` runs a write tool through a write-enabled
+`ext:expmcp:call --allow-write` runs a write tool through a write-enabled
 server (it still needs `[Security] AllowWrite=true`). It changes the CMS;
 use it with the same care as the admin interface.
 
 Without the root `./console`, call the scripts directly, for example
-`php extension/ezmcp/bin/php/call.php -s <siteaccess> --tool=ez_system_info`.
+`php extension/expmcp/bin/php/call.php -s <siteaccess> --tool=exp_system_info`.
 
 ## Reading results
 
-A typical answer, from `ez_ini_resolve`:
+A typical answer, from `exp_ini_resolve`:
 
 ```json
 {
@@ -165,7 +165,7 @@ A typical answer, from `ez_ini_resolve`:
 }
 ```
 
-and a refusal, from `ez_trash` on a read-only server:
+and a refusal, from `exp_trash` on a read-only server:
 
 ```json
 {

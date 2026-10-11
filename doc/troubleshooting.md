@@ -4,29 +4,29 @@ Start with the status and the self-test; between them they name most
 problems:
 
 ```bash
-./console ext:ezmcp:status -s <siteaccess>
-./console ext:ezmcp:selftest -s <siteaccess>
-./console ext:ezmcp:log -s <siteaccess> --level=warning --lines=20
+./console ext:expmcp:status -s <siteaccess>
+./console ext:expmcp:selftest -s <siteaccess>
+./console ext:expmcp:log -s <siteaccess> --level=warning --lines=20
 ```
 
 The server writes start-up errors to stderr as one line beginning with
-`ezmcp:` and to `var/log/ezmcp.log`. An AI client usually shows only "failed
+`expmcp:` and to `var/log/expmcp.log`. An AI client usually shows only "failed
 to connect"; run the same command in a terminal to see the line.
 
 ## The SDK or vendor/autoload.php is missing
 
-Symptoms: `ext:ezmcp:status` shows `SDK  NOT INSTALLED (composer install in extension/ezmcp)`;
-the dashboard says "None found. Run composer install in extension/ezmcp.";
+Symptoms: `ext:expmcp:status` shows `SDK  NOT INSTALLED (composer install in extension/expmcp)`;
+the dashboard says "None found. Run composer install in extension/expmcp.";
 the server stops with a class-not-found error for a `PhpMcp\...` class.
 
 Fix:
 
 ```bash
-cd extension/ezmcp
+cd extension/expmcp
 composer install
 ```
 
-Run it inside `extension/ezmcp`, **not** in the installation root. The
+Run it inside `extension/expmcp`, **not** in the installation root. The
 extension's `vendor/` is not committed, so every fresh checkout needs this
 step.
 
@@ -34,10 +34,10 @@ The server also needs the installation's own root `vendor/autoload.php`. If
 that is missing it stops at once:
 
 ```
-ezmcp: vendor/autoload.php missing — run 'composer install'.
+expmcp: vendor/autoload.php missing — run 'composer install'.
 ```
 
-## No ezmcp class can be found / the module "mcp" does not exist
+## No expmcp class can be found / the module "mcp" does not exist
 
 Symptoms: `Class "expMcpAdmin" not found` from a CLI command; `mcp/dashboard`
 answers with "module not found"; no MCP entry under Setup.
@@ -59,41 +59,41 @@ module do not.
 ## Siteaccess is not allowed
 
 ```
-ezmcp: Siteaccess 'site' is not permitted by [Security] AllowedSiteAccesses in ezmcp.ini. Allowed: admin, editor
-FAIL The siteaccess site is not on the allowlist of ezmcp.ini.
+expmcp: Siteaccess 'site' is not permitted by [Security] AllowedSiteAccesses in expmcp.ini. Allowed: admin, editor
+FAIL The siteaccess site is not on the allowlist of expmcp.ini.
 ```
 
 Add it to `[Security] AllowedSiteAccesses[]` in your override (see
 [configuration.md](configuration.md#security)). If the message says
 `The allowlist is empty, which denies every siteaccess.`, your list starts
-with the reset line but has no entries, or ezmcp's settings are not read at
+with the reset line but has no entries, or expmcp's settings are not read at
 all on that siteaccess (next section).
 
 If you added the siteaccess and it is still refused, check what that
 siteaccess really resolves:
 
 ```bash
-./console ext:ezmcp:call -s <allowed siteaccess> --tool=ez_ini_resolve \
-    --args='{"file":"ezmcp.ini","block":"Security","setting":"AllowedSiteAccesses"}'
+./console ext:expmcp:call -s <allowed siteaccess> --tool=exp_ini_resolve \
+    --args='{"file":"expmcp.ini","block":"Security","setting":"AllowedSiteAccesses"}'
 ```
 
 and clear the INI cache (`php bin/php/ezcache.php --clear-tag=ini`).
 
 ## The extension is not active on that siteaccess
 
-ezmcp can be active globally (`ActiveExtensions[]=ezmcp`) or per
-siteaccess (`ActiveAccessExtensions[]=ezmcp`). When it is not active on the
+expmcp can be active globally (`ActiveExtensions[]=expmcp`) or per
+siteaccess (`ActiveAccessExtensions[]=expmcp`). When it is not active on the
 siteaccess you start the server or a CLI command with:
 
-- the extension's own `ezmcp.ini` defaults are not read, only values from
+- the extension's own `expmcp.ini` defaults are not read, only values from
   `settings/override` or other active extensions;
 - the module `mcp` and its menu entry do not exist there;
 - the cronjob part `mcp` is unknown there
   (`php runcronjobs.php -s <siteaccess> mcp` prints
   `Notice: No scripts found for execution.`);
-- `ext:ezmcp:*` commands still run (the extension autoload map is shared by
+- `ext:expmcp:*` commands still run (the extension autoload map is shared by
   all siteaccesses), but report the settings that siteaccess resolves, and
-  `ext:ezmcp:status` exits with 1 when that siteaccess is not allowed.
+  `ext:expmcp:status` exits with 1 when that siteaccess is not allowed.
 
 Per-siteaccess activation has to be added to **each** siteaccess's own
 `settings/siteaccess/<name>/site.ini.append.php`. `ActiveAccessExtensions`
@@ -101,7 +101,7 @@ is not carried over from one siteaccess to another (for example through
 `ExtensionSettingsSiteAccess`), so a second administration siteaccess needs
 its own line.
 
-The dashboard and `ext:ezmcp:status` list where the extension is active and
+The dashboard and `ext:expmcp:status` list where the extension is active and
 how ("access extension", "Active everywhere").
 
 ## Write tools do not appear
@@ -111,7 +111,7 @@ missing at every start:
 
 ```
 INFO      Read-only: the --allow-write command line flag was not given
-INFO      Read-only: [Security] AllowWrite is not "true" in ezmcp.ini
+INFO      Read-only: [Security] AllowWrite is not "true" in expmcp.ini
 INFO      Read-only: the http transport cannot authenticate callers, so writes are confined to stdio
 ```
 
@@ -124,14 +124,14 @@ INFO      Listening {"transport":"stdio","siteaccess":"<siteaccess>","write":tru
 
 Check, in order:
 
-1. `AllowWrite=true` resolves on that siteaccess (`ez_ini_resolve`, or the
+1. `AllowWrite=true` resolves on that siteaccess (`exp_ini_resolve`, or the
    Settings view). The value must be exactly `true`.
 2. The client starts the server with `--allow-write` (`claude mcp get <name>`
    shows the arguments).
 3. The transport is stdio.
 
 A write that is refused although the tools exist is a policy question:
-`ez_role_describe` with `login` = the write account, `module` and
+`exp_role_describe` with `login` = the write account, `module` and
 `function` shows what the account may do.
 
 `--allow-write` with `--transport=http` does not start at all; that is
@@ -140,9 +140,9 @@ intended (see [security.md](security.md#the-write-gate)).
 ## The client disconnects or reports a protocol error (stdout discipline)
 
 With stdio, a single byte on stdout that is not JSON-RPC breaks the
-connection. ezmcp captures kernel output, but check:
+connection. expmcp captures kernel output, but check:
 
-- `./console ext:ezmcp:log -s <siteaccess> --grep="Stray output"` or
+- `./console ext:expmcp:log -s <siteaccess> --grep="Stray output"` or
   `--grep="wrote to stdout"` — captured output is logged as a warning, with
   the text. It points at the code that printed.
 - PHP's own start-up messages (a missing module, a deprecation from
@@ -154,13 +154,13 @@ connection. ezmcp captures kernel output, but check:
 Run the probe; it reports a malformed answer as a failed handshake or check:
 
 ```bash
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
+php extension/expmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
 ```
 
 ## HTTP: the port is in use
 
 ```
-ezmcp: Failed to start StreamableHttp listener on 127.0.0.1:8080: Failed to listen on "tcp://127.0.0.1:8080": Address already in use (EADDRINUSE)
+expmcp: Failed to start StreamableHttp listener on 127.0.0.1:8080: Failed to listen on "tcp://127.0.0.1:8080": Address already in use (EADDRINUSE)
 ```
 
 Port 8080 is a common default of other servers (application servers, PHP
@@ -181,14 +181,14 @@ decision, not a bug: put a reverse proxy in front (see
 
 ## Results are stale after a change made elsewhere
 
-The server is a long-running process. It reads `ezmcp.ini` and other INI
+The server is a long-running process. It reads `expmcp.ini` and other INI
 files once, and the kernel keeps static caches of objects and classes. A
 change made outside the server (an INI file, a class edited in the
 administration interface, new PHP code) may not be visible to a server that
 is already running.
 
 Restart the server: in Claude Code, reconnect it from `/mcp` or start a new
-session. Writes made *through* ezmcp clear the caches of the touched objects
+session. Writes made *through* expmcp clear the caches of the touched objects
 themselves.
 
 The same applies to the web side: on a server with persistent PHP workers,
@@ -198,13 +198,13 @@ restart the workers after updating the extension.
 ## The log stays empty or is not written
 
 The log is written by whichever system user starts the server. If
-`var/log/ezmcp.log` was created by one user (say, your shell user) and the
+`var/log/expmcp.log` was created by one user (say, your shell user) and the
 web server runs as another, servers started from the admin console cannot
 write to it. They still work, but do not log; the dashboard shows "Not
 writable for the web server".
 
 Fix: run the CLI commands and the cronjob as the web server's user, or let
-`./console ext:ezmcp:log-rotate -s <siteaccess> --force` recreate the log
+`./console ext:expmcp:log-rotate -s <siteaccess> --force` recreate the log
 writable for every user.
 
 ## The console or self-test times out
@@ -216,9 +216,9 @@ else.
 
 If the PHP binary is wrong (FPM instead of the CLI), set
 `[AdminSettings] PhpBinary` to the CLI binary; the dashboard and
-`ext:ezmcp:status` show which binary is used.
+`ext:expmcp:status` show which binary is used.
 
-## ez_solr_query says Solr is not usable
+## exp_solr_query says Solr is not usable
 
 ```json
 { "error": "Solr did not return a usable response.", "server_uri": "...", "hint": "..." }

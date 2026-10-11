@@ -2,7 +2,7 @@
 
 The module `mcp` lets administrators inspect and try the MCP server from the
 administration interface, without a terminal. It exists on every siteaccess
-that activates ezmcp (globally or as an access extension) and nowhere else.
+that activates expmcp (globally or as an access extension) and nowhere else.
 
 Entry: **Setup > MCP** in the left menu, or `/<admin siteaccess>/mcp/dashboard`.
 Every view has tabs to the others.
@@ -13,7 +13,7 @@ Every view has tabs to the others.
 | Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments |
 | Console | `mcp/console` | `mcp/console` | Runs one read-only tool and shows its JSON |
 | Log | `mcp/log` | `mcp/dashboard` | The end of the server log, filtered and paged |
-| Settings | `mcp/settings` | `mcp/dashboard` | `ezmcp.ini` as resolved per allowed siteaccess, with the file of every value |
+| Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved per allowed siteaccess, with the file of every value |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs the protocol probe and keeps the result |
 
 ## Permissions
@@ -42,7 +42,7 @@ Sections:
   starts it with (`[AdminSettings] PhpBinary`).
 - **Transport** — default transport, HTTP host, port, path, JSON or SSE,
   sessions or stateless.
-- **Siteaccesses** — the siteaccesses where ezmcp is active (globally or as
+- **Siteaccesses** — the siteaccesses where expmcp is active (globally or as
   an access extension) or that are on the allowlist, with both facts per
   row. Siteaccesses that are neither are left out.
 - **Write gate** — the three conditions (`AllowWrite`, `--allow-write`, stdio)
@@ -59,7 +59,7 @@ Sections:
   console and the tool list.
 
 Detection of per-siteaccess activation reads the line
-`ActiveAccessExtensions[]=ezmcp` in `settings/siteaccess/<name>/site.ini.append.php`
+`ActiveAccessExtensions[]=expmcp` in `settings/siteaccess/<name>/site.ini.append.php`
 (honouring a reset line), so it does not have to load every siteaccess.
 
 ## Tools
@@ -90,10 +90,10 @@ server wrote to stderr, and the command that was run.
 A tool and a siteaccess can be preselected in the URL:
 
 ```
-/mcp/console/(tool)/ez_ini_resolve/(siteaccess)/<siteaccess>
+/mcp/console/(tool)/exp_ini_resolve/(siteaccess)/<siteaccess>
 ```
 
-How it runs: the console starts `bin/php/ezmcp_server.php --siteaccess=<name>`
+How it runs: the console starts `bin/php/server.php --siteaccess=<name>`
 as a separate process (at `nice` priority, with `[AdminSettings] ConsoleTimeout`),
 does the handshake, `tools/list` and one `tools/call` over stdio, and closes
 it. It never starts the server with `--allow-write`, so write tools are not
@@ -103,7 +103,7 @@ without that extension active the console runs nothing.
 
 ## Log
 
-The end of `var/log/ezmcp.log` (the last `[AdminSettings] LogReadBytes`
+The end of `var/log/expmcp.log` (the last `[AdminSettings] LogReadBytes`
 bytes), newest first, `LogPageSize` entries per page.
 
 Filters (also usable as URL parameters):
@@ -122,9 +122,9 @@ entry before it.
 
 ## Settings
 
-`ezmcp.ini` as the server sees it on each allowed siteaccess: every block,
+`expmcp.ini` as the server sees it on each allowed siteaccess: every block,
 every value and the file it was defined in. The values come from the
-server's own `ez_ini_resolve` tool, started for that siteaccess, so they are
+server's own `exp_ini_resolve` tool, started for that siteaccess, so they are
 the merged settings of *that* siteaccess (kernel, extensions, siteaccess and
 override directories), not of the siteaccess the page runs on.
 
@@ -140,17 +140,17 @@ the registered tools and every case of the tool contract
 write gate. Shows every check, the counts (passed, failed, skipped) and the
 time, and stores the result for the dashboard.
 Time limit: `[AdminSettings] SelfTestTimeout`. The same test runs from the
-command line (`ext:ezmcp:selftest`) and from the cronjob part `mcp`.
+command line (`ext:expmcp:selftest`) and from the cronjob part `mcp`.
 
 ## Look and translations
 
 Templates are in `design/admin/templates/mcp/`, which every administration
-design falls back to (`DesignExtensions[]=ezmcp`). Their style is scoped to
+design falls back to (`DesignExtensions[]=expmcp`). Their style is scoped to
 `.exp-mcp-page` and uses the admin design's colour tokens where present.
 
 Translations: `translations/ger-DE/translation.ts` and
 `translations/eng-US/translation.ts` (contexts `extension/mcp`,
-`extension/mcp/<view>`), enabled by `TranslationExtensions[]=ezmcp`. The
+`extension/mcp/<view>`), enabled by `TranslationExtensions[]=expmcp`. The
 module follows the interface language.
 
 ## After activating or updating
@@ -170,14 +170,14 @@ keep the classes they loaded at start.
 
 The module keeps small JSON files in `<var dir>/mcp/`:
 `selftest-last.json`, `settings-<siteaccess>.json`, `tools-<siteaccess>.json`.
-The cronjob part `mcp` and `ext:ezmcp:prune` remove stale temporary files
+The cronjob part `mcp` and `ext:expmcp:prune` remove stale temporary files
 there; the stored results are kept.
 
 ## What is written where
 
 The server log is written by the system user that starts the server. When
 the console or self-test runs from the web server, that is the web server's
-user; from a shell, it is yours. If `var/log/ezmcp.log` was created by a
+user; from a shell, it is yours. If `var/log/expmcp.log` was created by a
 user the web server cannot write as, servers started from the admin run
-without logging, and the dashboard says so. `ext:ezmcp:log-rotate` and the
+without logging, and the dashboard says so. `ext:expmcp:log-rotate` and the
 cronjob recreate the log writable for every user.

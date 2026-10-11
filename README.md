@@ -1,4 +1,4 @@
-# ezmcp
+# expmcp
 
 An MCP server that exposes the running Exponential kernel as tools for an AI
 agent. It reports **runtime state** — resolved configuration, actual content,
@@ -15,11 +15,11 @@ against a live kernel.
 
 Around the server: an administration module (Setup > MCP) with dashboard,
 tool list, console, log viewer, resolved settings and self-test; command line
-tools (`./console ext:ezmcp:*`); and a cronjob part `mcp` for log rotation,
+tools (`./console ext:expmcp:*`); and a cronjob part `mcp` for log rotation,
 cleanup and a periodic self-test. See [Administration](#administration).
 
 No eep code is bundled. eep was read as a reference for kernel call sequences
-and its bootstrap shape; everything here is written fresh, which keeps ezmcp at
+and its bootstrap shape; everything here is written fresh, which keeps expmcp at
 GPL-2.0 as declared in `extension.xml` rather than inheriting eep's GPL-3.
 
 ## Installation
@@ -32,21 +32,21 @@ Requires PHP 8.1+. All commands run from the **repository root**.
 composer install
 ```
 
-This pulls `php-mcp/server:^3.3` and ReactPHP. `ezmcp` has no dependency on
-other extensions — `ez_solr_query` needs `ezfind` to be active for the
+This pulls `php-mcp/server:^3.3` and ReactPHP. `expmcp` has no dependency on
+other extensions — `exp_solr_query` needs `ezfind` to be active for the
 siteaccess, but reports that as an error rather than failing to start, so load
 order does not matter here.
 
 Alternatively, install the dependency into the extension itself
-(`cd extension/ezmcp && composer install`), using its own `composer.json`.
-The server loads `extension/ezmcp/vendor/autoload.php` after the root
+(`cd extension/expmcp && composer install`), using its own `composer.json`.
+The server loads `extension/expmcp/vendor/autoload.php` after the root
 autoloader, so the root project needs no change.
 
 **2. Activate the extension** in `settings/override/site.ini.append.php`:
 
 ```
 [ExtensionSettings]
-ActiveExtensions[]=ezmcp
+ActiveExtensions[]=expmcp
 ```
 
 **3. Regenerate the extension autoloads.**
@@ -56,7 +56,7 @@ php bin/php/ezpgenerateautoloads.php -e
 ```
 
 Not optional, and the step most likely to be missed: `var/autoload/ezp_extension.php`
-is generated rather than committed, so on a fresh checkout no `ezmcp*` class is
+is generated rather than committed, so on a fresh checkout no `expmcp*` class is
 resolvable and the server aborts during bootstrap.
 
 **4. Clear the caches.**
@@ -66,8 +66,8 @@ php bin/php/ezcache.php --clear-all
 ```
 
 **5. Configure the siteaccess allowlist.** The shipped
-`extension/ezmcp/settings/ezmcp.ini.append.php` is the extension default and
-should not be edited. Create `settings/override/ezmcp.ini.append.php` instead:
+`extension/expmcp/settings/expmcp.ini.append.php` is the extension default and
+should not be edited. Create `settings/override/expmcp.ini.append.php` instead:
 
 ```php
 <?php /* #?ini charset="utf-8"?
@@ -82,18 +82,18 @@ AllowedSiteAccesses[]=exponential_admin
 
 The list is fail-closed — a siteaccess that is not on it is refused by every
 tool, including the read-only ones. The shipped default is empty, so out of the
-box ezmcp answers nothing until this step is done: the names belong to the
+box expmcp answers nothing until this step is done: the names belong to the
 installation, not to the extension. The leading `AllowedSiteAccesses[]` resets
 whatever was inherited; without it your entries are appended to it.
 
 List every siteaccess you want reachable, not just the one the server starts
-under: `ez_ini_resolve` can be asked for any of them, and it is this list that
+under: `exp_ini_resolve` can be asked for any of them, and it is this list that
 decides, not the `--siteaccess` the process booted with.
 
 **6. Verify against the live kernel.**
 
 ```bash
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
+php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential
 ```
 
 The probe exits non-zero if any expectation failed. A green run means the
@@ -106,15 +106,15 @@ Read-only needs nothing beyond the above. Writes require all three conditions
 below; the startup log names whichever one is missing.
 
 1. **Create or pick an eZ account** for the writes to run as. Its own
-   `eZUser`/`eZRole` policies are the only permission model — ezmcp adds none.
+   `eZUser`/`eZRole` policies are the only permission model — expmcp adds none.
    Check what it may do first:
 
    ```bash
-   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential
-   # then, from the client: ez_role_describe {"login": "<account>"}
+   php extension/expmcp/bin/php/server.php --siteaccess=exponential
+   # then, from the client: exp_role_describe {"login": "<account>"}
    ```
 
-2. **Name it** in `settings/override/ezmcp.ini.append.php`:
+2. **Name it** in `settings/override/expmcp.ini.append.php`:
 
    ```
    [Security]
@@ -125,7 +125,7 @@ below; the startup log names whichever one is missing.
 3. **Start with `--allow-write` on the stdio transport:**
 
    ```bash
-   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential --allow-write
+   php extension/expmcp/bin/php/server.php --siteaccess=exponential --allow-write
    ```
 
 `--allow-write --transport=http` is refused outright, not downgraded — see
@@ -135,16 +135,16 @@ below; the startup log names whichever one is missing.
 
 ```bash
 # stdio — for a local agent that launches the server itself
-php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential
+php extension/expmcp/bin/php/server.php --siteaccess=exponential
 
 # streamable HTTP — for a remote server
-php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential --transport=http --port=8080
+php extension/expmcp/bin/php/server.php --siteaccess=exponential --transport=http --port=8080
 ```
 
 | Option | Meaning |
 |---|---|
 | `--siteaccess=<name>` | Siteaccess to run under (required) |
-| `--transport=stdio\|http` | Default from `ezmcp.ini` |
+| `--transport=stdio\|http` | Default from `expmcp.ini` |
 | `--host=<ip>` | HTTP only; loopback addresses only, see below |
 | `--port=<n>` | HTTP only, default 8080 |
 | `--path=<path>` | HTTP only, default `/mcp` |
@@ -159,19 +159,19 @@ expects it (often `.mcp.json` in the project root):
 ```json
 {
   "mcpServers": {
-    "ezmcp": {
+    "expmcp": {
       "command": "php",
-      "args": ["extension/ezmcp/bin/php/ezmcp_server.php", "--siteaccess=exponential"]
+      "args": ["extension/expmcp/bin/php/server.php", "--siteaccess=exponential"]
     },
-    "ezmcp-admin": {
+    "expmcp-admin": {
       "command": "php",
-      "args": ["extension/ezmcp/bin/php/ezmcp_server.php", "--siteaccess=exponential_admin"]
+      "args": ["extension/expmcp/bin/php/server.php", "--siteaccess=exponential_admin"]
     }
   }
 }
 ```
 
-One process serves one siteaccess for everything except `ez_ini_resolve`, so a
+One process serves one siteaccess for everything except `exp_ini_resolve`, so a
 second entry is how the admin siteaccess becomes reachable for the other tools.
 The two processes are independent: each boots its own kernel and holds its own
 caches, and neither can see the other's state.
@@ -179,7 +179,7 @@ caches, and neither can see the other's state.
 For a remote instance, point at the proxied HTTPS URL instead:
 
 ```json
-{ "mcpServers": { "ezmcp": { "url": "https://mcp.example.com/mcp" } } }
+{ "mcpServers": { "expmcp": { "url": "https://mcp.example.com/mcp" } } }
 ```
 
 ## Security
@@ -191,7 +191,7 @@ This is a property of `php-mcp/server` 3.3.0, not a configuration mistake:
 - The transport hardcodes `Access-Control-Allow-Origin: *`
   (`StreamableHttpServerTransport.php:157`) and validates no `Origin` header.
 - Its request handler is `private`, and the version installed here accepts no
-  middleware, so ezmcp cannot insert an auth check of its own.
+  middleware, so expmcp cannot insert an auth check of its own.
 
 **Consequence:** binding to loopback does *not* make the HTTP transport safe on
 a workstation. Any web page open in a browser on that machine can POST to
@@ -223,7 +223,7 @@ location /mcp {
 Write-capable tools require **three independent conditions**. If any is unmet,
 they are not registered at all — they do not exist to the client:
 
-1. `[Security] AllowWrite=true` in `ezmcp.ini`,
+1. `[Security] AllowWrite=true` in `expmcp.ini`,
 2. `--allow-write` on the command line, and
 3. the **stdio** transport.
 
@@ -236,12 +236,12 @@ worse off than one who gets an error.
 The startup log states which condition closed the gate:
 
 ```
-INFO  Read-only: [Security] AllowWrite is not "true" in ezmcp.ini
+INFO  Read-only: [Security] AllowWrite is not "true" in expmcp.ini
 ```
 
 Write operations run as `[Security] WriteUserLogin` through the regular
-`eZUser`/`eZRole` policy check — ezmcp implements no permission model of its
-own. With an unprivileged account the refusal is the account's, not ezmcp's:
+`eZUser`/`eZRole` policy check — expmcp implements no permission model of its
+own. With an unprivileged account the refusal is the account's, not expmcp's:
 
 ```
 "error": "The write account 'anonymous' may not create 'folder' under node 2."
@@ -268,7 +268,7 @@ Running anything needs the `mcp/console` policy and a valid form token.
 An empty list denies everything; the default is fail-closed.
 
 The gate is applied to the siteaccess actually being read, not to the one the
-process started with, so `ez_ini_resolve`'s `siteaccess` argument cannot reach
+process started with, so `exp_ini_resolve`'s `siteaccess` argument cannot reach
 past the list. A name that is allowlisted but not in
 `[SiteAccessSettings] AvailableSiteAccessList` is refused as well: it would
 otherwise resolve against the bare `settings/` layer and look like a real
@@ -280,30 +280,30 @@ answer.
 
 | Tool | Answers |
 |---|---|
-| `ez_system_info` | Siteaccesses, active extensions, database handler and connection state, versions |
-| `ez_ini_resolve` | What is setting X for siteaccess Y, **and which file it came from** — `siteaccess` may name any allowlisted one |
-| `ez_template_resolve` | Which `.tpl` actually renders this, which candidates were tried, which override wins — for the started siteaccess only |
-| `ez_class_list` | What content classes exist |
-| `ez_class_describe` | The attribute layout of a class, with datatypes and flags |
-| `ez_content_query` | What content exists below a node, filtered by class and depth |
-| `ez_content_get` | The full data map of one object |
-| `ez_fetch` | What fetch functions a module offers, their parameters, and their results |
-| `ez_solr_query` | What is actually in the Solr index |
-| `ez_log_tail` | What the running system logged |
-| `ez_role_describe` | Roles, policies, and **why an account may or may not do something** |
-| `ez_trash` | What is in the trash (`list`; `restore`/`purge` need write access) |
-| `ez_user_get` | One account: email, enabled state, groups, roles, hash type — never the hash |
+| `exp_system_info` | Siteaccesses, active extensions, database handler and connection state, versions |
+| `exp_ini_resolve` | What is setting X for siteaccess Y, **and which file it came from** — `siteaccess` may name any allowlisted one |
+| `exp_template_resolve` | Which `.tpl` actually renders this, which candidates were tried, which override wins — for the started siteaccess only |
+| `exp_class_list` | What content classes exist |
+| `exp_class_describe` | The attribute layout of a class, with datatypes and flags |
+| `exp_content_query` | What content exists below a node, filtered by class and depth |
+| `exp_content_get` | The full data map of one object |
+| `exp_fetch` | What fetch functions a module offers, their parameters, and their results |
+| `exp_solr_query` | What is actually in the Solr index |
+| `exp_log_tail` | What the running system logged |
+| `exp_role_describe` | Roles, policies, and **why an account may or may not do something** |
+| `exp_trash` | What is in the trash (`list`; `restore`/`purge` need write access) |
+| `exp_user_get` | One account: email, enabled state, groups, roles, hash type — never the hash |
 
 Notes on behaviour that is easy to get wrong:
 
-- **`ez_ini_resolve` takes an optional `siteaccess`,** so one process can
+- **`exp_ini_resolve` takes an optional `siteaccess`,** so one process can
   compare `exponential` against `exponential_admin` without a second server. It resolves through
   `eZSiteAccess::getIni()`, which builds the foreign environment on eZINI
   instances that carry their own override directories, so a call for one
   siteaccess cannot change what the next call for another one sees — the probe
   asserts that by alternating between the two. Omitting the parameter keeps the
   started siteaccess, so existing calls behave exactly as before.
-- **`ez_template_resolve` deliberately has no `siteaccess` parameter.** Design
+- **`exp_template_resolve` deliberately has no `siteaccess` parameter.** Design
   base discovery is not siteaccess-clean in the kernel: `allDesignBases()` takes
   a siteaccess, but the extension list it searches comes from
   `designExtensions()`, which reads `design.ini` for the *booted* siteaccess.
@@ -315,18 +315,18 @@ Notes on behaviour that is easy to get wrong:
   wrong list is written to the shared design-base cache and would then mislead
   the live site. Use a second server entry (see above) for another siteaccess's
   templates.
-- **`ez_ini_resolve` reports provenance under `defined_in`** (scalars) and
+- **`exp_ini_resolve` reports provenance under `defined_in`** (scalars) and
   `defined_in_files` (arrays). For arrays it also returns per-element origins,
   but placement records and merged values do not correspond one to one —
   `ResetArrays[]` and overrides make the counts diverge, which the tool states
   explicitly rather than papering over.
-- **`ez_solr_query` defaults `fl` to `*`.** Without an explicit field list this
+- **`exp_solr_query` defaults `fl` to `*`.** Without an explicit field list this
   core's request handler returns documents with no fields, which reads as
   "found but empty". Dense vector fields are replaced by
   `<vector, N dimensions>` so a page of floats cannot swamp the response.
-- **`ez_fetch` only executes fetches declared read-only** in their
+- **`exp_fetch` only executes fetches declared read-only** in their
   `function_definition.php`. Anything else is described but refused.
-- **`ez_log_tail` is confined to `var/log`** by real-path containment, so a
+- **`exp_log_tail` is confined to `var/log`** by real-path containment, so a
   name like `../../settings/...` is rejected rather than served.
 - All list-style tools clamp to `[ToolSettings]` limits (default 25, max 200)
   and report `total` separately from what they returned.
@@ -335,11 +335,11 @@ Notes on behaviour that is easy to get wrong:
 
 | Tool | Does |
 |---|---|
-| `ez_content_write` | `create` / `update` / `delete` content |
-| `ez_class_write` | `set_field` / `add_attribute` / `remove_attribute` on a content class |
-| `ez_user_write` | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
-| `ez_cache_clear` | Clears caches by id, or all |
-| `ez_autoload_regen` | Runs `ezpgenerateautoloads.php -e` |
+| `exp_content_write` | `create` / `update` / `delete` content |
+| `exp_class_write` | `set_field` / `add_attribute` / `remove_attribute` on a content class |
+| `exp_user_write` | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
+| `exp_cache_clear` | Clears caches by id, or all |
+| `exp_autoload_regen` | Runs `ezpgenerateautoloads.php -e` |
 
 Safety behaviour that is deliberate, not incidental:
 
@@ -351,15 +351,15 @@ Safety behaviour that is deliberate, not incidental:
   ignores attributes it does not recognise, which turns a typo into a write
   that appears to succeed and changes nothing. The tool rejects them and lists
   the valid identifiers.
-- **`ez_cache_clear` with no arguments lists caches and clears nothing.** That
+- **`exp_cache_clear` with no arguments lists caches and clears nothing.** That
   is how the ids are discovered; "no arguments" must never mean "everything".
-- **`ez_autoload_regen` runs out of process** and says so — classes it adds are
+- **`exp_autoload_regen` runs out of process** and says so — classes it adds are
   not visible to the running server until it restarts.
 - **In-process caches are dropped after each write** (`eZContentObject::clearCache`,
   `eZContentCacheManager::clearObjectViewCacheArray`), because the server is
   long-lived and would otherwise serve the pre-write object to the next read.
 
-`ez_class_write` is the most dangerous tool here and is gated hardest:
+`exp_class_write` is the most dangerous tool here and is gated hardest:
 
 - **`remove_attribute` deletes that attribute's stored value from every object
   of the class**, irreversibly, without going to trash. It reports the object
@@ -370,22 +370,22 @@ Safety behaviour that is deliberate, not incidental:
 - Class changes are checked against the `class/update` policy, not an object
   policy, since that is where eZ locates them.
 
-`ez_trash` is the recovery path for `ez_content_write`'s delete. `purge` is
+`exp_trash` is the recovery path for `exp_content_write`'s delete. `purge` is
 irreversible and requires `confirm: true`.
 
 ### Accounts
 
-`ez_content_write` cannot create a user. The `ezuser` datatype's `fromString`
+`exp_content_write` cannot create a user. The `ezuser` datatype's `fromString`
 takes `login|email|hash|hash_type` and refuses a plain password, so a caller
 going through content would have to hash by hand — and would have to guess the
 hash type, since picking the wrong one produces an account that exists and
-never authenticates. `ez_user_write` owns that sequence instead:
+never authenticates. `exp_user_write` owns that sequence instead:
 
 - **The user class is read from `[UserSettings] UserClassID`,** not hardcoded.
   An installation may hold several classes that carry accounts; that setting
   names the one new accounts are made from. Values for its other attributes
   (`first_name`, `last_name`, …) go in `attributes`, exactly as in
-  `ez_content_write`, and an unknown identifier is an error with the valid list
+  `exp_content_write`, and an unknown identifier is an error with the valid list
   attached. The account attribute itself is refused there — it takes a raw
   hash, and `login`/`password`/`email` are the supported way in.
 - **The password is hashed with `eZUser::hashType()`,** i.e. whatever
@@ -404,10 +404,10 @@ never authenticates. `ez_user_write` owns that sequence instead:
   locations; an account with none still authenticates but is listed nowhere in
   the administration interface, so putting it back means hand-editing the tree.
   Refusing is cheaper than recovering. `assign_group` first, or
-  `ez_content_write` `delete` if the account is meant to go.
+  `exp_content_write` `delete` if the account is meant to go.
 - **Disabling the write account itself is refused,** because the tool would go
   down with it and could not be used to undo the change.
-- **The account caches are purged explicitly.** `ezmcpWriteGuard::invalidate()`
+- **The account caches are purged explicitly.** `expMcpWriteGuard::invalidate()`
   covers the content object and its view caches, but an account has two layers
   it does not know about: the per-user policy cache under `var/cache`
   (`eZUser::purgeUserCacheByUserId`) and the `$GLOBALS` handle the `ezuser`
@@ -428,10 +428,10 @@ Which policy each action checks — determined from the kernel, not assumed:
 
 ```bash
 # protocol and tool round trip against a live kernel
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
+php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential
 
 # the same with the write tools registered; only refusals are called
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
+php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
 ```
 
 The probe speaks real MCP over stdio. It keeps stdin open for the exchange; a
@@ -446,7 +446,7 @@ the answer must contain (`expect_subset`, `expect_present`, `expect_nonempty`,
 `expect_in`, `expect_min_items`/`expect_max_items`, `expect_absent_text`) or,
 for a refusal, `error_contains` (an empty fragment accepts any refusal).
 `expect_one_of` is the exception: it accepts a refusal as long as one of the
-named keys is present, which is how `ez_solr_query` may report Solr as down.
+named keys is present, which is how `exp_solr_query` may report Solr as down.
 The probe then demands:
 
 - the registered tools are exactly the contract's tools for that mode — a new
@@ -459,19 +459,19 @@ The probe then demands:
 
 Adding a tool therefore means adding its entry and a case in the same change.
 
-The self-test of Setup > MCP, `./console ext:ezmcp:selftest` and the cronjob
+The self-test of Setup > MCP, `./console ext:expmcp:selftest` and the cronjob
 part `mcp` run this same probe in read-only mode and keep its result for the
 dashboard; the `skip` lines of excluded tools are counted, not failed.
 
-Write mode changes nothing in the database: `ez_content_write`,
-`ez_class_write` and `ez_user_write` are called only with arguments they must
-refuse, `ez_cache_clear` only without arguments (which lists the caches) or
-with an unknown cache id, and `ez_autoload_regen` not at all. The write actions
-of `ez_trash` (`restore`, `purge`) are not called in this mode either: whether
+Write mode changes nothing in the database: `exp_content_write`,
+`exp_class_write` and `exp_user_write` are called only with arguments they must
+refuse, `exp_cache_clear` only without arguments (which lists the caches) or
+with an unknown cache id, and `exp_autoload_regen` not at all. The write actions
+of `exp_trash` (`restore`, `purge`) are not called in this mode either: whether
 they change anything depends on what happens to be in the trash. Their refusal
 is tested in read-only mode.
 
-Environment-dependent facts do not fail it: if Solr is down, `ez_solr_query` is
+Environment-dependent facts do not fail it: if Solr is down, `exp_solr_query` is
 required to *say so*, not to succeed.
 
 What cannot be written as a single call stays in code: calls that depend on an
@@ -494,8 +494,8 @@ allowlist, so both directions are covered by the same code.
 | Dashboard | `mcp/dashboard` | `mcp/dashboard` | SDK version, where the extension is active, the allowlist, the three write-gate conditions, transport, the log, the last self-test, and a ready `claude mcp add` line for every allowed siteaccess |
 | Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments; write tools marked as gated, and which tools a started server really registered |
 | Console | `mcp/console` | `mcp/console` | Runs one **read-only** tool on one allowed siteaccess and shows the JSON result |
-| Log | `mcp/log` | `mcp/dashboard` | The end of `var/log/ezmcp.log`, newest first, with level filter, search, paging and AUDIT lines highlighted |
-| Settings | `mcp/settings` | `mcp/dashboard` | `ezmcp.ini` as resolved on each allowed siteaccess, with the file every value comes from |
+| Log | `mcp/log` | `mcp/dashboard` | The end of `var/log/expmcp.log`, newest first, with level filter, search, paging and AUDIT lines highlighted |
+| Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved on each allowed siteaccess, with the file every value comes from |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs `tests/probe_stdio.php` for one allowed siteaccess and keeps the result for the dashboard |
 
 The module exists on every siteaccess that activates the extension. The
@@ -506,17 +506,17 @@ process. Details in [doc/admin-module.md](doc/admin-module.md).
 ### Command line
 
 ```bash
-./console ext:ezmcp:status     -s <siteaccess>            # dashboard as text (--json)
-./console ext:ezmcp:tools      -s <siteaccess>            # tools and arguments (--name, --json, --read-only)
-./console ext:ezmcp:call       -s <siteaccess> --tool=ez_system_info [--args='{...}'] [--raw]
-./console ext:ezmcp:selftest   -s <siteaccess>            # the probe, result kept for the dashboard
-./console ext:ezmcp:log        -s <siteaccess> --level=warning --audit --grep=<text>
-./console ext:ezmcp:log-rotate -s <siteaccess> --dry-run
-./console ext:ezmcp:prune      -s <siteaccess> --dry-run
+./console ext:expmcp:status     -s <siteaccess>            # dashboard as text (--json)
+./console ext:expmcp:tools      -s <siteaccess>            # tools and arguments (--name, --json, --read-only)
+./console ext:expmcp:call       -s <siteaccess> --tool=exp_system_info [--args='{...}'] [--raw]
+./console ext:expmcp:selftest   -s <siteaccess>            # the probe, result kept for the dashboard
+./console ext:expmcp:log        -s <siteaccess> --level=warning --audit --grep=<text>
+./console ext:expmcp:log-rotate -s <siteaccess> --dry-run
+./console ext:expmcp:prune      -s <siteaccess> --dry-run
 ```
 
 Each is a script in `bin/php/` and can also be run as
-`php extension/ezmcp/bin/php/<name>.php -s <siteaccess>`. Reference:
+`php extension/expmcp/bin/php/<name>.php -s <siteaccess>`. Reference:
 [doc/cli.md](doc/cli.md).
 
 ### Cronjob
@@ -532,9 +532,9 @@ the admin module, and runs the self-test. Hourly is enough. See
 ## Notes on the kernel
 
 - **stdout discipline.** With the stdio transport, stdout carries only
-  JSON-RPC. `ezmcpBootstrap` captures everything the kernel prints during
-  startup, and `ezmcpBootstrap::guardOutput()` wraps each tool call; captured
-  output is logged as a warning. All logging goes to `var/log/ezmcp.log`.
+  JSON-RPC. `expMcpBootstrap` captures everything the kernel prints during
+  startup, and `expMcpBootstrap::guardOutput()` wraps each tool call; captured
+  output is logged as a warning. All logging goes to `var/log/expmcp.log`.
 - **Long-running process.** eZ Legacy expects request lifetimes. Static caches
   in `eZINI`, `eZContentObject` and friends can go stale across many calls.
   Nothing here resets them wholesale, so a server started before a change to
@@ -551,7 +551,7 @@ the admin module, and runs the self-test. Hourly is enough. See
 | [USAGE.md](USAGE.md) | Asking an agent, the admin views, the command line, write tools and their confirmations |
 | [doc/tools.md](doc/tools.md) | Every tool: arguments, results, errors |
 | [doc/security.md](doc/security.md) | Allowlist, write gate, write account, HTTP transport, audit |
-| [doc/configuration.md](doc/configuration.md) | Every `ezmcp.ini` setting |
+| [doc/configuration.md](doc/configuration.md) | Every `expmcp.ini` setting |
 | [doc/cli.md](doc/cli.md) | Command line tools and the server's options |
 | [doc/cronjobs.md](doc/cronjobs.md) | The cronjob part `mcp` |
 | [doc/admin-module.md](doc/admin-module.md) | Setup > MCP |

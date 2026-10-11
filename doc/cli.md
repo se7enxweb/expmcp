@@ -1,67 +1,67 @@
 # Command line
 
 All commands run from the installation root. Each one is a script in
-`extension/ezmcp/bin/php/`. On an Exponential 6 installation with the root
-`./console`, they are also reachable as `./console ext:ezmcp:<name>`:
+`extension/expmcp/bin/php/`. On an Exponential 6 installation with the root
+`./console`, they are also reachable as `./console ext:expmcp:<name>`:
 
 ```bash
 ./console list | grep mcp
 ```
 
 ```
-  cron:mcp                                   Rotate var/log/ezmcp.log once it reaches [LogSettings] RotateSize, keeping Ro... (+2 more)
-ext:ezmcp  — extension/ezmcp/bin
-  ext:ezmcp:call            Run one MCP tool on a siteaccess through the real stdio server and print the JSON result
-  ext:ezmcp:ezmcp_server    Start the MCP server for one siteaccess (stdio for a local AI client, or HTTP); see --help
-  ext:ezmcp:log             Show the end of the MCP server log, filtered by --level, --audit or --grep
-  ext:ezmcp:log-rotate      Rotate the MCP server log at [LogSettings] RotateSize (--force rotates now, --dry-run shows)
-  ext:ezmcp:prune           Remove stale self-test and state files of the MCP admin module (--dry-run shows them)
-  ext:ezmcp:selftest        Run the MCP self-test (protocol probe) for a siteaccess and record the result for the dashboard
-  ext:ezmcp:status          Show the MCP server status: SDK, siteaccesses, allowlist, write gate, transport, log, last self-test
-  ext:ezmcp:tools           List the MCP tools with their arguments (--name=<tool> for one, --json for the schemas)
+  cron:mcp                                   Rotate var/log/expmcp.log once it reaches [LogSettings] RotateSize, keeping Ro... (+2 more)
+ext:expmcp  — extension/expmcp/bin
+  ext:expmcp:call            Run one MCP tool on a siteaccess through the real stdio server and print the JSON result
+  ext:expmcp:server    Start the MCP server for one siteaccess (stdio for a local AI client, or HTTP); see --help
+  ext:expmcp:log             Show the end of the MCP server log, filtered by --level, --audit or --grep
+  ext:expmcp:log-rotate      Rotate the MCP server log at [LogSettings] RotateSize (--force rotates now, --dry-run shows)
+  ext:expmcp:prune           Remove stale self-test and state files of the MCP admin module (--dry-run shows them)
+  ext:expmcp:selftest        Run the MCP self-test (protocol probe) for a siteaccess and record the result for the dashboard
+  ext:expmcp:status          Show the MCP server status: SDK, siteaccesses, allowlist, write gate, transport, log, last self-test
+  ext:expmcp:tools           List the MCP tools with their arguments (--name=<tool> for one, --json for the schemas)
 ```
 
 The two forms are equivalent:
 
 ```bash
-./console ext:ezmcp:status -s <siteaccess>
-php extension/ezmcp/bin/php/status.php -s <siteaccess>
+./console ext:expmcp:status -s <siteaccess>
+php extension/expmcp/bin/php/status.php -s <siteaccess>
 ```
 
 Common rules:
 
 - **`-s <siteaccess>` (or `--siteaccess=<siteaccess>`) matters.** The
-  commands read `ezmcp.ini` as that siteaccess resolves it, and `call`,
+  commands read `expmcp.ini` as that siteaccess resolves it, and `call`,
   `selftest` and the cronjob start the server for it. Use a siteaccess where
-  ezmcp is active and that is on the allowlist.
-- `./console help ext:ezmcp:<name>` or `--help` shows every option.
+  expmcp is active and that is on the allowlist.
+- `./console help ext:expmcp:<name>` or `--help` shows every option.
 - These are ordinary kernel CLI scripts: run as **root** they stop and ask
   for `--allow-root-user` (`-r`). Prefer running them as the user that owns
   the installation (the web server's user), so files they create in `var/`
   stay writable for the web server.
 - Exit code 0 means PASS, 1 means FAIL; the last line says which.
 
-The MCP server itself (`ezmcp_server.php`) is not a kernel CLI script and
+The MCP server itself (`bin/php/server.php`) is not a kernel CLI script and
 does not use `-s`; see [Starting the server](#starting-the-server).
 
-## ext:ezmcp:status
+## ext:expmcp:status
 
 The dashboard as text: SDK, where the extension is active, the allowlist,
 the write gate, transport, log and the last self-test, and a ready
 `claude mcp add` line for each allowed siteaccess.
 
 ```bash
-./console ext:ezmcp:status -s <siteaccess>
-./console ext:ezmcp:status -s <siteaccess> --json
+./console ext:expmcp:status -s <siteaccess>
+./console ext:expmcp:status -s <siteaccess> --json
 ```
 
 ```
-MCP server (exponential-ezmcp 0.2.0), siteaccess admin
+MCP server (exponential-expmcp 0.2.0), siteaccess admin
 
 Server software
   SDK                    php-mcp/server 3.3.0, php-mcp/schema 1.0.2
-  Autoloader             extension/ezmcp/vendor/autoload.php
-  Entry point            extension/ezmcp/bin/php/ezmcp_server.php
+  Autoloader             extension/expmcp/vendor/autoload.php
+  Entry point            extension/expmcp/bin/php/server.php
   PHP binary             /usr/bin/php
   Tools                  13 read-only, 5 write (gated)
 
@@ -81,7 +81,7 @@ Write gate (all three must hold)
   Write account          <login>
 
 Log
-  File                   var/log/ezmcp.log, 42.4 KB
+  File                   var/log/expmcp.log, 42.4 KB
   Entries                516 info, 1 warnings, 1 errors, 0 AUDIT
 
 Last self-test
@@ -89,7 +89,7 @@ Last self-test
   When                   2026-10-11 05:33:35, siteaccess admin, admin
 
 Connect from Claude Code
-  claude mcp add --scope local exponential-admin -- php /path/to/exponential/extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=admin
+  claude mcp add --scope local exponential-admin -- php /path/to/exponential/extension/expmcp/bin/php/server.php --siteaccess=admin
 ```
 
 (Example output; `admin` and `editor` are the siteaccess names of the
@@ -97,7 +97,7 @@ installation it was taken from.)
 
 Exit code 1 when the SDK is not installed or no siteaccess is allowed.
 
-## ext:ezmcp:tools
+## ext:expmcp:tools
 
 Every tool with description and arguments, read from the server's own
 registrations. Write tools are listed and marked, because they exist only
@@ -111,13 +111,13 @@ when the gate is open.
 | `--read-only` | Leave out the write tools |
 
 ```bash
-./console ext:ezmcp:tools -s <siteaccess> --read-only
-./console ext:ezmcp:tools -s <siteaccess> --name=ez_class_list --schema
-./console ext:ezmcp:tools -s <siteaccess> --json > tools.json
+./console ext:expmcp:tools -s <siteaccess> --read-only
+./console ext:expmcp:tools -s <siteaccess> --name=exp_class_list --schema
+./console ext:expmcp:tools -s <siteaccess> --json > tools.json
 ```
 
 ```
-ez_ini_resolve  [read-only]
+exp_ini_resolve  [read-only]
   Resolves an Exponential INI setting for a siteaccess and reports which file each value came from, in load o...
     file *                 string
     block                  string
@@ -125,27 +125,27 @@ ez_ini_resolve  [read-only]
 ```
 
 `*` marks a required argument. The last line counts the tools listed, for
-example `13 tool(s); * = required argument. Run one with ext:ezmcp:call (write tools need --allow-write).`
+example `13 tool(s); * = required argument. Run one with ext:expmcp:call (write tools need --allow-write).`
 
-## ext:ezmcp:call
+## ext:expmcp:call
 
 Runs one tool through the real server over stdio, exactly as an AI client
 would, and prints the JSON result.
 
 | Option | Meaning |
 |---|---|
-| `--tool=<name>` | The tool, e.g. `ez_system_info` |
+| `--tool=<name>` | The tool, e.g. `exp_system_info` |
 | `--args='<json>'` | Arguments as a JSON object, default `{}` |
 | `--raw` | Print the whole JSON-RPC response instead of the decoded result |
 | `--allow-write` | Start the server with `--allow-write` (write tools; needs `[Security] AllowWrite=true`) |
 | `--timeout=<s>` | Seconds the call may take, default `[AdminSettings] ConsoleTimeout` |
 
 ```bash
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_system_info
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_ini_resolve \
+./console ext:expmcp:call -s <siteaccess> --tool=exp_system_info
+./console ext:expmcp:call -s <siteaccess> --tool=exp_ini_resolve \
     --args='{"file":"site.ini","block":"SiteSettings","setting":"DefaultAccess"}'
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_class_list --args='{"limit":2}'
-./console ext:ezmcp:call -s <siteaccess> --tool=ez_class_describe --args='{"identifier":"no_such_class"}' --raw
+./console ext:expmcp:call -s <siteaccess> --tool=exp_class_list --args='{"limit":2}'
+./console ext:expmcp:call -s <siteaccess> --tool=exp_class_describe --args='{"identifier":"no_such_class"}' --raw
 ```
 
 ```
@@ -158,7 +158,7 @@ would, and prints the JSON result.
     "is_array": false,
     "defined_in": "settings/override/site.ini.append.php"
 }
-PASS ez_ini_resolve on admin: 32 ms call, 455 ms start to stop, 13 tools registered
+PASS exp_ini_resolve on admin: 32 ms call, 455 ms start to stop, 13 tools registered
 ```
 
 The final line reports the time of the call and of the whole server start,
@@ -174,27 +174,27 @@ prints the JSON and then `FAIL`, with exit code 1:
 {
     "error": "eZSolrBase is unavailable — the ezfind extension is not active for this siteaccess."
 }
-FAIL ez_solr_query on admin: 25 ms call, 937 ms start to stop, 13 tools registered, the tool reported an error
+FAIL exp_solr_query on admin: 25 ms call, 937 ms start to stop, 13 tools registered, the tool reported an error
 ```
 
 Refusals happen before the server starts:
 
 ```
-FAIL ez_cache_clear is a write tool. Pass --allow-write (and set [Security] AllowWrite=true) to run it.
-FAIL The siteaccess site is not on the allowlist of ezmcp.ini.
+FAIL exp_cache_clear is a write tool. Pass --allow-write (and set [Security] AllowWrite=true) to run it.
+FAIL The siteaccess site is not on the allowlist of expmcp.ini.
 ```
 
 With `--allow-write` the call **can change content**. It acts as
 `[Security] WriteUserLogin` and is logged as an AUDIT line.
 
-## ext:ezmcp:selftest
+## ext:expmcp:selftest
 
 Runs the protocol probe (`tests/probe_stdio.php`) for the siteaccess and
 stores the result where the dashboard shows it.
 
 ```bash
-./console ext:ezmcp:selftest -s <siteaccess>
-./console ext:ezmcp:selftest -s <siteaccess> --summary
+./console ext:expmcp:selftest -s <siteaccess>
+./console ext:expmcp:selftest -s <siteaccess> --summary
 ```
 
 ```
@@ -204,7 +204,7 @@ PASS self-test on admin: 42 ok, 0 failed, 0 skipped, 2.9 s
 Without `--summary` every check is printed (see
 [the probe](#testsprobe_stdiophp)). The server is started read-only.
 
-## ext:ezmcp:log
+## ext:expmcp:log
 
 The end of the server log, oldest of the shown entries first.
 
@@ -214,25 +214,25 @@ The end of the server log, oldest of the shown entries first.
 | `--level=<level>` | Lowest level: `debug`, `info`, `notice`, `warning`, `error` (default `debug`, everything) |
 | `--audit` | Only AUDIT lines (completed writes) |
 | `--grep=<text>` | Only entries containing this text (case-insensitive) |
-| `--regex=<pattern>` | Only entries matching this PCRE pattern, given with delimiters, e.g. `"/ez_(class\|ini)_/i"` |
+| `--regex=<pattern>` | Only entries matching this PCRE pattern, given with delimiters, e.g. `"/exp_(class\|ini)_/i"` |
 | `--json` | Entries as JSON |
 
 ```bash
-./console ext:ezmcp:log -s <siteaccess> --lines=3 --level=warning
-./console ext:ezmcp:log -s <siteaccess> --audit
-./console ext:ezmcp:log -s <siteaccess> --grep="Read-only"
-./console ext:ezmcp:log -s <siteaccess> --regex='/^Read-only: the --allow-write/' --lines=1
+./console ext:expmcp:log -s <siteaccess> --lines=3 --level=warning
+./console ext:expmcp:log -s <siteaccess> --audit
+./console ext:expmcp:log -s <siteaccess> --grep="Read-only"
+./console ext:expmcp:log -s <siteaccess> --regex='/^Read-only: the --allow-write/' --lines=1
 ```
 
 An invalid pattern stops with
 `FAIL --regex is not a valid PCRE pattern (give it with delimiters, e.g. "/text/i").`
 
-The last line summarises: `3 of 824 entries shown, var/log/ezmcp.log, 69.2 KB`.
+The last line summarises: `3 of 824 entries shown, var/log/expmcp.log, 69.2 KB`.
 
-## ext:ezmcp:log-rotate
+## ext:expmcp:log-rotate
 
-Rotates the log once it reaches `[LogSettings] RotateSize`: `ezmcp.log`
-becomes `ezmcp.log.1`, older copies move up, copies beyond `RotateKeep` are
+Rotates the log once it reaches `[LogSettings] RotateSize`: `expmcp.log`
+becomes `expmcp.log.1`, older copies move up, copies beyond `RotateKeep` are
 removed, and a new empty log writable for every user is created.
 
 | Option | Meaning |
@@ -241,15 +241,15 @@ removed, and a new empty log writable for every user is created.
 | `--dry-run` | Only say what would be done |
 
 ```bash
-./console ext:ezmcp:log-rotate -s <siteaccess> --dry-run
+./console ext:expmcp:log-rotate -s <siteaccess> --dry-run
 ```
 
 ```
-var/log/ezmcp.log: 69.6 KB, RotateSize 10.0 MB, RotateKeep 5
+var/log/expmcp.log: 69.6 KB, RotateSize 10.0 MB, RotateKeep 5
 PASS not rotated: below RotateSize
 ```
 
-## ext:ezmcp:prune
+## ext:expmcp:prune
 
 Removes files the admin module left in its state directory
 (`<var dir>/mcp/`) when a request was killed half-way, older than
@@ -262,7 +262,7 @@ settings, tool lists) are kept.
 | `--dry-run` | Only list what would be removed |
 
 ```bash
-./console ext:ezmcp:prune -s <siteaccess> --dry-run
+./console ext:expmcp:prune -s <siteaccess> --dry-run
 ```
 
 ```
@@ -272,16 +272,16 @@ PASS 0 file(s) to remove, 7 kept, in var/site/mcp (age >= 3600 s)
 ## Starting the server
 
 ```bash
-php extension/ezmcp/bin/php/ezmcp_server.php --help
+php extension/expmcp/bin/php/server.php --help
 ```
 
 ```
-ezmcp — MCP server for Exponential
+expmcp — MCP server for Exponential
 
-  php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=<name> [options]
+  php extension/expmcp/bin/php/server.php --siteaccess=<name> [options]
 
   --siteaccess=<name>       Siteaccess to run under (required, must be on
-                            [Security] AllowedSiteAccesses in ezmcp.ini)
+                            [Security] AllowedSiteAccesses in expmcp.ini)
   --transport=stdio|http    Transport, default [TransportSettings] DefaultTransport
   --host=<ip>               HTTP only, loopback addresses only,
                             default [TransportSettings] Host
@@ -292,9 +292,9 @@ ezmcp — MCP server for Exponential
   --help                    This text
 ```
 
-It can also be started as `./console ext:ezmcp:ezmcp_server --siteaccess=<name>`;
+It can also be started as `./console ext:expmcp:server --siteaccess=<name>`;
 the console's own banner goes to stderr, so stdout stays clean for the
-protocol. For client registrations the direct `php .../ezmcp_server.php`
+protocol. For client registrations the direct `php .../bin/php/server.php`
 form is the simpler one.
 
 You rarely start the stdio server by hand: the AI client starts it (see
@@ -304,7 +304,7 @@ a terminal it waits for JSON-RPC on stdin.
 The HTTP transport runs until stopped:
 
 ```bash
-php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=<siteaccess> --transport=http --port=8099
+php extension/expmcp/bin/php/server.php --siteaccess=<siteaccess> --transport=http --port=8099
 ```
 
 ```bash
@@ -314,7 +314,7 @@ curl -s -X POST http://127.0.0.1:8099/mcp \
 ```
 
 ```
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-ezmcp","version":"0.2.0"},"instructions":"..."}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"0.2.0"},"instructions":"..."}}
 ```
 
 The response carries an `Mcp-Session-Id` header that later requests must
@@ -335,42 +335,42 @@ the handshake, that exactly the contracted tools are registered with their
 required inputs, every case of the contract (positive ones and refusals such
 as an unknown class or a path outside `var/log`), calls that depend on an
 earlier answer, a siteaccess alternation that proves a foreign
-`ez_ini_resolve` read leaves nothing behind, and the write gate. Every tool
+`exp_ini_resolve` read leaves nothing behind, and the write gate. Every tool
 needs at least one passing positive case, unless the contract excludes it
 with a reason; the probe then prints a `skip` line with that reason. It
 exits non-zero when any check failed, so it fits CI.
 
 ```bash
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=<siteaccess> --allow-write   # write tools registered, only refusals called
+php extension/expmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
+php extension/expmcp/tests/probe_stdio.php --siteaccess=<siteaccess> --allow-write   # write tools registered, only refusals called
 ```
 
 ```
-ezmcp probe (siteaccess: admin, mode: read_only)
+expmcp probe (siteaccess: admin, mode: read_only)
 
 -- protocol --
   ok    initialize returns a result
   ok    server identifies itself
   ok    tools capability advertised
 
--- inventory (extension/ezmcp/tests/acceptance-cases.json) --
+-- inventory (extension/expmcp/tests/acceptance-cases.json) --
   ok    every contract tool is registered
   ok    no tool is registered that the contract does not name
   ...
 -- cases --
-  ok    ez_system_info: system info reports the booted siteaccess
+  ok    exp_system_info: system info reports the booted siteaccess
   ...
-  ok    ez_solr_query: solr answers or states why it cannot
+  ok    exp_solr_query: solr answers or states why it cannot
         (answered with error)
   ...
-  ok    ez_user_get: user get resolves a login
+  ok    exp_user_get: user get resolves a login
   ok    every tool passed a positive case
 
 -- chained --
-  ok    ez_user_get resolves a user id
+  ok    exp_user_get resolves a user id
 
 -- siteaccess alternation --
-  ok    ez_ini_resolve answers for editor
+  ok    exp_ini_resolve answers for editor
   ...
 -- write gate --
   ok    calling an unregistered write tool is refused
@@ -383,6 +383,6 @@ with a `skip` line when the allowlist holds only one. The self-test runs the
 probe in read-only mode.
 
 Facts that depend on the environment do not fail it: if Solr is down,
-`ez_solr_query` only has to say so. The probe keeps stdin open for the
+`exp_solr_query` only has to say so. The probe keeps stdin open for the
 whole exchange; a plain shell pipe would close the stream before the server
 answers.

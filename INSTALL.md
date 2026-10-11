@@ -1,4 +1,4 @@
-# Installing ezmcp
+# Installing expmcp
 
 Commands run from the **installation root** unless a step says otherwise.
 Siteaccess names in angle brackets (`<siteaccess>`) are placeholders; where
@@ -14,29 +14,29 @@ administration siteaccess.
 - Composer, to install the extension's own dependencies.
 - The installation's root `vendor/autoload.php` (present in every Composer
   based Exponential installation).
-- Optional: `ezfind` with a running Solr for `ez_solr_query`;
+- Optional: `ezfind` with a running Solr for `exp_solr_query`;
   `ezformtoken` for the admin console and self-test (both refuse to run
   without it).
 
 ## 2. Put the extension in place
 
-The extension lives in `extension/ezmcp/`, for example as a Git checkout:
+The extension lives in `extension/expmcp/`, for example as a Git checkout:
 
 ```bash
-git clone https://github.com/ekked/ezmcp.git extension/ezmcp
+git clone https://github.com/ekked/ezmcp.git extension/expmcp
 ```
 
 ## 3. Install the dependencies (inside the extension)
 
 ```bash
-cd extension/ezmcp
+cd extension/expmcp
 composer install
 cd ../..
 ```
 
 This installs `php-mcp/server` 3.3 with ReactPHP and `opis/json-schema` into
-`extension/ezmcp/vendor/` (not committed). Run Composer **inside
-`extension/ezmcp`, not in the installation root**: the extension brings its
+`extension/expmcp/vendor/` (not committed). Run Composer **inside
+`extension/expmcp`, not in the installation root**: the extension brings its
 own `composer.json` and lock file, and the root project's dependencies stay
 untouched. The server loads the root autoloader first and then the
 extension's.
@@ -49,7 +49,7 @@ Choose one of the two.
 
 ```ini
 [ExtensionSettings]
-ActiveExtensions[]=ezmcp
+ActiveExtensions[]=expmcp
 ```
 
 **Per siteaccess**, usually only the administration siteaccess(es), in
@@ -57,7 +57,7 @@ ActiveExtensions[]=ezmcp
 
 ```ini
 [ExtensionSettings]
-ActiveAccessExtensions[]=ezmcp
+ActiveAccessExtensions[]=expmcp
 ```
 
 Per-siteaccess activation is the narrower choice: the admin module, its menu
@@ -66,13 +66,13 @@ entry and the cronjob part then exist only there. Every siteaccess needs
 siteaccess (`[SiteAccessSettings] ExtensionSettingsSiteAccess`, for example,
 does not carry it).
 
-ezmcp depends on no other extension, so its position in the list does not
+expmcp depends on no other extension, so its position in the list does not
 matter.
 
 ## 5. Configure
 
-The extension's `settings/ezmcp.ini.append.php` holds the defaults; do not
-edit it. Create your own `ezmcp.ini.append.php` in one of:
+The extension's `settings/expmcp.ini.append.php` holds the defaults; do not
+edit it. Create your own `expmcp.ini.append.php` in one of:
 
 - `settings/override/` — global and highest priority;
 - `settings/siteaccess/<siteaccess>/` — one siteaccess;
@@ -81,7 +81,7 @@ edit it. Create your own `ezmcp.ini.append.php` in one of:
 `settings/override` wins over every extension's settings, so a value set
 there cannot be changed from a settings extension. To see which file a value
 comes from after the fact, use the Settings view of the admin module or
-`ez_ini_resolve` (see [doc/configuration.md](doc/configuration.md)).
+`exp_ini_resolve` (see [doc/configuration.md](doc/configuration.md)).
 
 The one setting you must set is the **siteaccess allowlist**:
 
@@ -100,7 +100,7 @@ AllowedSiteAccesses[]=<siteaccess>
 - The leading empty `AllowedSiteAccesses[]` **resets** the array. Without it
   your entries are appended to whatever an earlier settings layer set (the
   extension's own default is empty, so nothing is allowed until you list it).
-- List only siteaccesses where ezmcp is active.
+- List only siteaccesses where expmcp is active.
 
 If another server already listens on port 8080 and you plan to use the HTTP
 transport, set `[TransportSettings] Port` too. Every setting is described in
@@ -145,7 +145,7 @@ may start processes on the server.
 As the user that owns the installation (the web server's user):
 
 ```bash
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
+php extension/expmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
 ```
 
 The probe checks the server against `tests/acceptance-cases.json` and ends with
@@ -153,8 +153,8 @@ The probe checks the server against `tests/acceptance-cases.json` and ends with
 and a `FAIL` line for every check that failed. Then:
 
 ```bash
-./console ext:ezmcp:status -s <siteaccess>
-./console ext:ezmcp:selftest -s <siteaccess> --summary
+./console ext:expmcp:status -s <siteaccess>
+./console ext:expmcp:selftest -s <siteaccess> --summary
 ```
 
 ```
@@ -162,7 +162,7 @@ PASS self-test on <siteaccess>: 42 ok, 0 failed, 0 skipped, 2.9 s
 ```
 
 (On an installation without the root `./console`, run
-`php extension/ezmcp/bin/php/status.php -s <siteaccess>` and so on.)
+`php extension/expmcp/bin/php/status.php -s <siteaccess>` and so on.)
 
 In the administration interface, open **Setup > MCP**.
 
@@ -171,18 +171,18 @@ In the administration interface, open **Setup > MCP**.
 Register one server per siteaccess. From the installation root:
 
 ```bash
-claude mcp add --scope local ezmcp -- php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=<siteaccess>
+claude mcp add --scope local expmcp -- php extension/expmcp/bin/php/server.php --siteaccess=<siteaccess>
 ```
 
 - `--scope local` keeps the registration private to you and this project
   directory; `--scope project` writes it to `.mcp.json` for everyone who
   opens the project; `--scope user` makes it available in all your projects
-  (then use an absolute path to `ezmcp_server.php`).
+  (then use an absolute path to `bin/php/server.php`).
 - The relative path works because Claude Code starts the server in the
   project directory. If you start Claude Code elsewhere, use the absolute
-  path; `ext:ezmcp:status` and the dashboard print the full command with it.
+  path; `ext:expmcp:status` and the dashboard print the full command with it.
 - Check with `claude mcp list` (the server should show as connected) and
-  `claude mcp get ezmcp`; remove with `claude mcp remove ezmcp`.
+  `claude mcp get expmcp`; remove with `claude mcp remove expmcp`.
 - Inside a session, `/mcp` shows the server and its tools and reconnects it.
 
 The equivalent `.mcp.json` in the project root:
@@ -190,23 +190,23 @@ The equivalent `.mcp.json` in the project root:
 ```json
 {
   "mcpServers": {
-    "ezmcp": {
+    "expmcp": {
       "command": "php",
-      "args": ["extension/ezmcp/bin/php/ezmcp_server.php", "--siteaccess=<siteaccess>"]
+      "args": ["extension/expmcp/bin/php/server.php", "--siteaccess=<siteaccess>"]
     }
   }
 }
 ```
 
 Any other MCP client that can start a stdio server is configured the same
-way: command `php`, arguments `extension/ezmcp/bin/php/ezmcp_server.php`
+way: command `php`, arguments `extension/expmcp/bin/php/server.php`
 and `--siteaccess=<siteaccess>`, working directory the installation root.
 
 For a remote installation behind an authenticating reverse proxy (see
 [doc/security.md](doc/security.md)):
 
 ```bash
-claude mcp add --transport http ezmcp-remote https://mcp.example.com/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http expmcp-remote https://mcp.example.com/mcp --header "Authorization: Bearer <token>"
 ```
 
 ## 10. Optional: enable write access
@@ -214,10 +214,10 @@ claude mcp add --transport http ezmcp-remote https://mcp.example.com/mcp --heade
 Read [doc/security.md](doc/security.md) first. Writes need **all three**:
 
 1. An account for the writes, with exactly the rights the agent should have.
-   ezmcp has no permission model of its own; that account's roles and
+   expmcp has no permission model of its own; that account's roles and
    policies decide. Check what it may do with the read-only server:
-   `ez_role_describe {"login": "<account>"}`.
-2. In your `ezmcp.ini.append.php`:
+   `exp_role_describe {"login": "<account>"}`.
+2. In your `expmcp.ini.append.php`:
 
    ```ini
    [Security]
@@ -228,7 +228,7 @@ Read [doc/security.md](doc/security.md) first. Writes need **all three**:
 3. The server started with `--allow-write`, on the stdio transport:
 
    ```bash
-   claude mcp add --scope local ezmcp-write -- php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=<siteaccess> --allow-write
+   claude mcp add --scope local expmcp-write -- php extension/expmcp/bin/php/server.php --siteaccess=<siteaccess> --allow-write
    ```
 
 If any of the three is missing, the write tools are simply not registered,
@@ -247,7 +247,7 @@ the self-test. Hourly, as the installation's owner:
 17 * * * *  cd /path/to/exponential && nice -n 15 php runcronjobs.php -q -s <siteaccess> mcp
 ```
 
-Use a siteaccess where ezmcp is active. Details in
+Use a siteaccess where expmcp is active. Details in
 [doc/cronjobs.md](doc/cronjobs.md).
 
 ## Updating
@@ -255,11 +255,11 @@ Use a siteaccess where ezmcp is active. Details in
 After pulling a new version:
 
 ```bash
-cd extension/ezmcp && composer install && cd ../..
+cd extension/expmcp && composer install && cd ../..
 php bin/php/ezpgenerateautoloads.php -e
 php bin/php/ezcache.php --clear-tag=ini
 php bin/php/ezcache.php --clear-id=template,template-override,design_base
-php extension/ezmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
+php extension/expmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
 ```
 
 Then reconnect running MCP clients (`/mcp` in Claude Code), because each
@@ -268,9 +268,9 @@ changelog in [doc/changelog/](doc/changelog/).
 
 ## Uninstalling
 
-Remove the `ActiveExtensions[]=ezmcp` / `ActiveAccessExtensions[]=ezmcp`
-lines and your `ezmcp.ini.append.php`, unregister the server from your
+Remove the `ActiveExtensions[]=expmcp` / `ActiveAccessExtensions[]=expmcp`
+lines and your `expmcp.ini.append.php`, unregister the server from your
 clients (`claude mcp remove <name>`), remove the cron line, regenerate the
-autoloads and clear the caches as in step 6. ezmcp creates no database
-tables; it leaves `var/log/ezmcp.log*` and `<var dir>/mcp/`, which can be
+autoloads and clear the caches as in step 6. expmcp creates no database
+tables; it leaves `var/log/expmcp.log*` and `<var dir>/mcp/`, which can be
 deleted.

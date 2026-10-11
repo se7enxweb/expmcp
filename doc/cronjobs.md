@@ -1,13 +1,13 @@
 # Cronjobs
 
-ezmcp ships one cronjob part, `mcp`, for housekeeping. It is a part of its
+expmcp ships one cronjob part, `mcp`, for housekeeping. It is a part of its
 own, so it runs only when you ask for it; nothing is added to the default
 cronjob part.
 
 ```ini
-# extension/ezmcp/settings/cronjob.ini.append.php
+# extension/expmcp/settings/cronjob.ini.append.php
 [CronjobSettings]
-ExtensionDirectories[]=ezmcp
+ExtensionDirectories[]=expmcp
 
 [CronjobPart-mcp]
 Scripts[]=mcp_log_rotate.php
@@ -17,13 +17,13 @@ Scripts[]=mcp_selftest.php
 
 | Script | Does | Settings |
 |---|---|---|
-| `mcp_log_rotate.php` | Rotates `var/log/ezmcp.log` once it reaches `RotateSize`, keeping `RotateKeep` copies; creates a new empty log writable for every user | `[LogSettings] RotateSize`, `RotateKeep` |
+| `mcp_log_rotate.php` | Rotates `var/log/expmcp.log` once it reaches `RotateSize`, keeping `RotateKeep` copies; creates a new empty log writable for every user | `[LogSettings] RotateSize`, `RotateKeep` |
 | `mcp_prune.php` | Removes files a killed admin request left in `<var dir>/mcp/`, older than `PruneAge` | `[AdminSettings] PruneAge` |
 | `mcp_selftest.php` | Runs the self-test (the protocol probe, read-only) and stores the result for the dashboard; a failure is printed as an error and written to the debug log | `[AdminSettings] CronSelfTestSiteAccess`, `SelfTestTimeout` |
 
 ## Running it
 
-Run it with a siteaccess **where ezmcp is active**, because the part is
+Run it with a siteaccess **where expmcp is active**, because the part is
 defined in the extension's own settings:
 
 ```bash
@@ -32,19 +32,19 @@ php runcronjobs.php -s <siteaccess> mcp
 
 ```
 Running cronjob part 'mcp'
-Running extension/ezmcp/cronjobs/mcp_log_rotate.php at: 10/11/2026 05:35 am
-ezmcp log var/log/ezmcp.log (63.9 KB): not rotated, below RotateSize
-Completing extension/ezmcp/cronjobs/mcp_log_rotate.php at: 10/11/2026 05:35 am
+Running extension/expmcp/cronjobs/mcp_log_rotate.php at: 10/11/2026 05:35 am
+expmcp log var/log/expmcp.log (63.9 KB): not rotated, below RotateSize
+Completing extension/expmcp/cronjobs/mcp_log_rotate.php at: 10/11/2026 05:35 am
 Elapsed time: 00:00:00
 
-Running extension/ezmcp/cronjobs/mcp_prune.php at: 10/11/2026 05:35 am
-ezmcp state var/site/mcp: 0 stale file(s) removed, 5 kept
-Completing extension/ezmcp/cronjobs/mcp_prune.php at: 10/11/2026 05:35 am
+Running extension/expmcp/cronjobs/mcp_prune.php at: 10/11/2026 05:35 am
+expmcp state var/site/mcp: 0 stale file(s) removed, 5 kept
+Completing extension/expmcp/cronjobs/mcp_prune.php at: 10/11/2026 05:35 am
 Elapsed time: 00:00:00
 
-Running extension/ezmcp/cronjobs/mcp_selftest.php at: 10/11/2026 05:35 am
-ezmcp self-test on admin: passed, 42 ok, 0 failed, 0 skipped, 2.3 s
-Completing extension/ezmcp/cronjobs/mcp_selftest.php at: 10/11/2026 05:35 am
+Running extension/expmcp/cronjobs/mcp_selftest.php at: 10/11/2026 05:35 am
+expmcp self-test on admin: passed, 42 ok, 0 failed, 0 skipped, 2.3 s
+Completing extension/expmcp/cronjobs/mcp_selftest.php at: 10/11/2026 05:35 am
 Elapsed time: 00:00:02
 ```
 
@@ -71,5 +71,5 @@ web server and the command line:
 an error), so cron mails it.
 
 The same jobs can be run one at a time from the command line:
-`ext:ezmcp:log-rotate`, `ext:ezmcp:prune` and `ext:ezmcp:selftest` (see
+`ext:expmcp:log-rotate`, `ext:expmcp:prune` and `ext:expmcp:selftest` (see
 [cli.md](cli.md)).
