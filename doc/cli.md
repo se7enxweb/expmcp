@@ -56,7 +56,7 @@ the write gate, transport, log and the last self-test, and a ready
 ```
 
 ```
-MCP server (exponential-expmcp 0.3.0), siteaccess admin
+MCP server (exponential-expmcp 0.3.1), siteaccess admin
 
 Server software
   SDK                    php-mcp/server 3.3.0, php-mcp/schema 1.0.2

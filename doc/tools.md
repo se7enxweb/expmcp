@@ -1,6 +1,6 @@
 # Tool reference
 
-expmcp 0.3.0 has **47 native tools**: 37 read-only (one of them, `exp_content_job`,
+expmcp 0.3.1 has **47 native tools**: 37 read-only (one of them, `exp_content_job`,
 hybrid like `exp_trash`) and 10 write tools that exist only when the write gate is
 open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
@@ -76,6 +76,15 @@ name, or misses one it does.
 **Output discipline.** Each call runs with stdout captured; anything the
 kernel prints is written to the log as `Stray output during tool call`
 instead of corrupting the stdio stream.
+
+**In-process bridge.** Ten read tools are declared bridge-safe
+(`bridgeSafe()` of their class): `exp_access_check`, `exp_class_describe`,
+`exp_class_list`, `exp_content_get`, `exp_content_meta`, `exp_content_query`,
+`exp_content_relations`, `exp_content_versions`, `exp_search` and `exp_url`.
+Another extension can call them in its own process through `expMcpBridge`, as
+the current user and limited to what he may read; each of their sections
+below says what bridge mode changes. Every other tool is refused there. The
+servers are not affected. See [bridge.md](bridge.md).
 
 **Empty schemas.** `exp_system_info` and `exp_autoload_regen` take no
 arguments. Their schema is sent as `{"type":"object","properties":[],"additionalProperties":false}`;
@@ -235,6 +244,8 @@ match.
 
 ### exp_class_list
 
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode class definitions are the same for every user and hold no content.
+
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `filter` | string | no | Case-insensitive substring of identifier or name |
@@ -244,6 +255,8 @@ Output: `total`, `returned`, `truncated`, `classes` (each `id`,
 `identifier`, `name`, `is_container`).
 
 ### exp_class_describe
+
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode class definitions are the same for every user and hold no content.
 
 The authoritative attribute layout of one class.
 
@@ -261,6 +274,8 @@ Errors: neither argument given; unknown class (with a `hint` to use
 `exp_class_list`).
 
 ### exp_content_query
+
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode the current user's content/read limitation applies to the rows and the total; hidden nodes count only where the siteaccess shows them (`site.ini [SiteAccessSettings] ShowHiddenNodes`).
 
 Nodes below a node, filtered by class and depth. Hidden and invisible nodes
 are included.
@@ -295,6 +310,8 @@ An unknown sort field or a malformed filter entry is refused as data with
 the valid choices.
 
 ### exp_content_get
+
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode only an object (or node) the current user may read; anything else is answered like a miss. The value of a user account attribute (`ezuser`: login, email, password hash) is `[redacted]` while `[Privacy] RedactPersonalData` is on.
 
 One object with its whole data map.
 
@@ -476,6 +493,8 @@ Errors: neither argument given; unknown login or id (the error names it).
 
 ### exp_content_versions
 
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode the object must be readable; only versions the current user may read are listed or returned (the published one with content/read, every other with content/versionread). `drafts` and `pending` check the newest 2000 versions and page what is left (`scan_capped` says when the cap was reached).
+
 The versions of one object, and the drafts and pending versions of the
 installation. The first place to look when published content differs from
 what an editor expects: a draft never published, a version stuck in
@@ -508,6 +527,8 @@ Creators are reported by id only.
 
 ### exp_content_relations
 
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode the object must be readable; locations and related objects the current user may not read are left out and the totals count what is left (at most 2000 related objects are checked, `scan_capped`).
+
 Where an object lives, and its relations in both directions. `reverse` is
 the question to ask before deleting or moving: which objects embed, link or
 relate to this one.
@@ -535,6 +556,8 @@ large query. Relations of the current version; reverse relations count
 from the current version of the other objects.
 
 ### exp_url
+
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode `resolve` and `node` answer only for nodes the current user may read (anything else reads like an unknown path); `wildcards` needs content/urltranslator and `links` the url module.
 
 URL aliases, wildcards and the external link list.
 
@@ -566,6 +589,8 @@ answers what a request to that path would get, not whether the user may
 read the node (use `exp_access_check` for that).
 
 ### exp_content_meta
+
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode sections, states and languages are vocabulary and answer as on the servers; `object` and an object's `tags` need a readable object; the tag tree needs tags/read.
 
 The metadata vocabulary of the installation, and where one object stands
 in it.
@@ -628,6 +653,8 @@ matcher in the mode the kernel itself uses for "where would this address
 lead", which never redirects; it changes no global state.
 
 ### exp_access_check
+
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode checks the current user unless another user is named; naming another user needs the role module. Personal data in the answer is redacted as configured.
 
 Whether a user may do something with one object or node, and if not,
 which policy and limitation refuses it — without signing anybody in. The
@@ -720,6 +747,8 @@ the cluster store instead. The runtime figures are those of the PHP that
 runs the MCP server (the command line), not the web server's.
 
 ### exp_search
+
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode runs as the current user instead of `[Services] ServiceUserLogin` (`as_user` is `(current user)`), and every hit is checked once more against his read access (`withheld` counts what that check removed).
 
 The site search through the configured engine (the built-in one, Solr
 through eZ Find, ...).

@@ -13,6 +13,17 @@
  */
 class expMcpUrlTool extends expMcpToolBase
 {
+    /**
+     * Bridge-safe: in bridge mode "resolve" and "node" answer only for
+     * nodes the current user may read (anything else reads like an unknown
+     * path), "wildcards" needs content/urltranslator and "links" the url
+     * module, as in the administration interface.
+     */
+    public static function bridgeSafe()
+    {
+        return array( 'exp_url' => array( 'run', 'description', 'inputSchema' ) );
+    }
+
     public static function description()
     {
         return 'Answers URL questions. "resolve" (default) translates a path the way a request would '
@@ -54,7 +65,7 @@ class expMcpUrlTool extends expMcpToolBase
                     {
                         return array( 'error' => 'resolve needs "path".', 'hint' => 'Use "/" for the index page.' );
                     }
-                    return $this->resolve( (string)$path );
+                    return $this->runAsCurrentUser ? $this->resolveForUser( (string)$path ) : $this->resolve( (string)$path );
 
                 case 'node':
                     if ( $node_id === null )
@@ -64,9 +75,17 @@ class expMcpUrlTool extends expMcpToolBase
                     return $this->nodeAliases( (int)$node_id, (bool)$include_history );
 
                 case 'wildcards':
+                    if ( $this->runAsCurrentUser && !$this->userHasAccessTo( 'content', 'urltranslator' ) )
+                    {
+                        return array( 'error' => 'The current user may not read the wildcard rules (policy content/urltranslator).' );
+                    }
                     return $this->wildcards( $limit, $offset );
 
                 case 'links':
+                    if ( $this->runAsCurrentUser && !$this->userHasAccessTo( 'url', 'list' ) )
+                    {
+                        return array( 'error' => 'The current user may not read the link list (policy url).' );
+                    }
                     return $this->links( (bool)$invalid_only, $limit, $offset );
 
                 default:
@@ -162,6 +181,36 @@ class expMcpUrlTool extends expMcpToolBase
         return $answer;
     }
 
+    /**
+     * Bridge mode: resolve() for the current user. A path that leads to a
+     * node he may not read is answered exactly like a path that leads
+     * nowhere.
+     */
+    private function resolveForUser( $path )
+    {
+        $answer = $this->resolve( $path );
+        if ( $answer['node_id'] === null )
+        {
+            return $answer;
+        }
+
+        $node = eZContentObjectTreeNode::fetch( (int)$answer['node_id'] );
+        if ( $node instanceof eZContentObjectTreeNode && $this->userMayReadNode( $node ) )
+        {
+            return $answer;
+        }
+
+        return array_merge( $answer, array(
+            'found'          => false,
+            'matched_by'     => null,
+            'system_url'     => null,
+            'node_id'        => null,
+            'is_redirect'    => false,
+            'redirect_to'    => null,
+            'wildcard_match' => false,
+        ) );
+    }
+
     private static function nodeIdOf( $internal )
     {
         return preg_match( '#^content/view/[a-z]+/(\d+)#', (string)$internal, $m ) ? (int)$m[1] : null;
@@ -170,6 +219,10 @@ class expMcpUrlTool extends expMcpToolBase
     private function nodeAliases( $nodeId, $history )
     {
         $node = eZContentObjectTreeNode::fetch( $nodeId );
+        if ( $this->runAsCurrentUser && ( !$node instanceof eZContentObjectTreeNode || !$this->userMayReadNode( $node ) ) )
+        {
+            return array( 'error' => self::NOT_READABLE );
+        }
         if ( !$node instanceof eZContentObjectTreeNode )
         {
             return array( 'error' => "Node {$nodeId} does not exist." );

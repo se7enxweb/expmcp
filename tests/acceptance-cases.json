@@ -1506,5 +1506,48 @@
             },
             "error_contains": "needs write access"
         }
-    ]
+    ],
+
+    "bridge": {
+        "about": "In-process bridge contract for tests/bridge_inprocess.php (not used by the stdio probe). The test creates a user 'restricted' whose only role reads one subtree ({allowed_node_id}) and compares him with 'admin' on a second subtree ({forbidden_node_id}). Expectations: error (true: an answer with an error key; false: none), error_contains, equals (key => value), min (key => number), max (key => number), rows_readable (the list key whose every row the restricted user may read), rows_outside_forbidden (the list key none of whose rows lies in the forbidden subtree).",
+        "safe": [ "exp_access_check", "exp_class_describe", "exp_class_list", "exp_content_get", "exp_content_meta", "exp_content_query", "exp_content_relations", "exp_content_versions", "exp_search", "exp_url" ],
+        "cases": [
+            { "name": "query below the forbidden subtree is empty for the restricted user", "tool": "exp_content_query", "user": "restricted", "arguments": { "parent_node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "total": 0, "returned": 0 } } },
+            { "name": "query below the forbidden subtree has rows for admin", "tool": "exp_content_query", "user": "admin", "arguments": { "parent_node_id": "{forbidden_node_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "query below the allowed subtree has rows for the restricted user", "tool": "exp_content_query", "user": "restricted", "arguments": { "parent_node_id": "{allowed_node_id}" }, "expect": { "error": false, "min": { "total": 1 }, "rows_readable": "nodes" } },
+            { "name": "query of the whole tree leaves the forbidden subtree out", "tool": "exp_content_query", "user": "restricted", "arguments": { "parent_node_id": 2, "depth": 3, "limit": 200 }, "expect": { "error": false, "rows_readable": "nodes", "rows_outside_forbidden": "nodes" } },
+            { "name": "get of the forbidden node reads like a miss", "tool": "exp_content_get", "user": "restricted", "arguments": { "node_id": "{forbidden_node_id}" }, "expect": { "error": true, "error_contains": "may not read it" } },
+            { "name": "get of the forbidden object reads like a miss", "tool": "exp_content_get", "user": "restricted", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "get of a missing node reads the same", "tool": "exp_content_get", "user": "restricted", "arguments": { "node_id": 999999999 }, "expect": { "error": true, "error_contains": "may not read it" } },
+            { "name": "admin gets the forbidden node", "tool": "exp_content_get", "user": "admin", "arguments": { "node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "node_id": "{forbidden_node_id}" } } },
+            { "name": "the restricted user gets the allowed node", "tool": "exp_content_get", "user": "restricted", "arguments": { "node_id": "{allowed_node_id}" }, "expect": { "error": false } },
+            { "name": "search hits are all readable for the restricted user", "tool": "exp_search", "user": "restricted", "arguments": { "text": "{forbidden_child_word}", "limit": 50 }, "expect": { "error": false, "equals": { "as_user": "(current user)" }, "rows_readable": "items", "rows_outside_forbidden": "items" } },
+            { "name": "search answers admin", "tool": "exp_search", "user": "admin", "arguments": { "text": "{forbidden_child_word}", "limit": 50 }, "expect": { "error": false } },
+            { "name": "locations of the forbidden object are refused", "tool": "exp_content_relations", "user": "restricted", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "admin reads the locations of the forbidden object", "tool": "exp_content_relations", "user": "admin", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "relations of an allowed object list only readable objects", "tool": "exp_content_relations", "user": "restricted", "arguments": { "action": "relations", "object_id": "{allowed_related_object_id}", "limit": 200 }, "expect": { "error": false, "rows_readable": "items" } },
+            { "name": "reverse relations of an allowed object list only readable objects", "tool": "exp_content_relations", "user": "restricted", "arguments": { "action": "reverse", "object_id": "{allowed_related_object_id}", "limit": 200 }, "expect": { "error": false, "rows_readable": "items" } },
+            { "name": "versions of the forbidden object are refused", "tool": "exp_content_versions", "user": "restricted", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "admin lists the versions of the forbidden object", "tool": "exp_content_versions", "user": "admin", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "versions of the allowed object are listed", "tool": "exp_content_versions", "user": "restricted", "arguments": { "node_id": "{allowed_node_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "a version of the forbidden object cannot be read", "tool": "exp_content_versions", "user": "restricted", "arguments": { "action": "get", "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "drafts list only readable objects", "tool": "exp_content_versions", "user": "restricted", "arguments": { "action": "drafts", "limit": 200 }, "expect": { "error": false, "rows_readable": "items" } },
+            { "name": "metadata of the forbidden object is refused", "tool": "exp_content_meta", "user": "restricted", "arguments": { "action": "object", "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "sections are vocabulary", "tool": "exp_content_meta", "user": "restricted", "arguments": { "action": "sections" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "admin reads the metadata of the forbidden object", "tool": "exp_content_meta", "user": "admin", "arguments": { "action": "object", "object_id": "{forbidden_object_id}" }, "expect": { "error": false } },
+            { "name": "aliases of the forbidden node are refused", "tool": "exp_url", "user": "restricted", "arguments": { "action": "node", "node_id": "{forbidden_node_id}" }, "expect": { "error": true } },
+            { "name": "the forbidden path resolves to nothing", "tool": "exp_url", "user": "restricted", "arguments": { "action": "resolve", "path": "{forbidden_path}" }, "expect": { "error": false, "equals": { "found": false, "node_id": null } } },
+            { "name": "admin resolves the forbidden path", "tool": "exp_url", "user": "admin", "arguments": { "action": "resolve", "path": "{forbidden_path}" }, "expect": { "error": false, "equals": { "found": true, "node_id": "{forbidden_node_id}" } } },
+            { "name": "the restricted user resolves the allowed path", "tool": "exp_url", "user": "restricted", "arguments": { "action": "resolve", "path": "{allowed_path}" }, "expect": { "error": false, "equals": { "found": true, "node_id": "{allowed_node_id}" } } },
+            { "name": "the link list needs the url module", "tool": "exp_url", "user": "restricted", "arguments": { "action": "links" }, "expect": { "error": true } },
+            { "name": "the wildcard rules need content/urltranslator", "tool": "exp_url", "user": "restricted", "arguments": { "action": "wildcards" }, "expect": { "error": true } },
+            { "name": "admin reads the link list", "tool": "exp_url", "user": "admin", "arguments": { "action": "links", "limit": 1 }, "expect": { "error": false } },
+            { "name": "the restricted user may not read the forbidden node", "tool": "exp_access_check", "user": "restricted", "arguments": { "node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "allowed": false, "user_id": "{restricted_user_id}" } } },
+            { "name": "the restricted user may read the allowed node", "tool": "exp_access_check", "user": "restricted", "arguments": { "node_id": "{allowed_node_id}" }, "expect": { "error": false, "equals": { "allowed": true } } },
+            { "name": "the restricted user cannot check another user", "tool": "exp_access_check", "user": "restricted", "arguments": { "login": "admin", "node_id": "{allowed_node_id}" }, "expect": { "error": true } },
+            { "name": "admin checks the restricted user", "tool": "exp_access_check", "user": "admin", "arguments": { "user_id": "{restricted_user_id}", "node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "allowed": false } } },
+            { "name": "class list for the restricted user", "tool": "exp_class_list", "user": "restricted", "arguments": {}, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "class describe for the restricted user", "tool": "exp_class_describe", "user": "restricted", "arguments": { "identifier": "folder" }, "expect": { "error": false } }
+        ]
+    }
 }

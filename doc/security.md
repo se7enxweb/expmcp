@@ -291,6 +291,14 @@ same process stays the current user of the write tools. Choose an account with e
 rights the agent should have; it also needs `ezjscore/call`, because the web route of the services
 requires it and the bridge is never more permissive than that route.
 
+## The in-process bridge
+
+A tool called in another extension's process through `expMcpBridge` runs in bridge mode: as
+`eZUser::currentUser()` (never the service or write account), limited to what that user may read,
+hidden nodes as the siteaccess shows them, and never writing. Only the ten tools that declare
+themselves in `bridgeSafe()` are offered; the allowlist still applies. Details in
+[bridge.md](bridge.md).
+
 ## Personal data
 
 `[Privacy] RedactPersonalData=true` (the default) replaces personal data with `"[redacted]"` before an

@@ -9,6 +9,19 @@
  */
 class expMcpContentTool extends expMcpToolBase
 {
+    /**
+     * Both tools are bridge-safe: the query applies the current user's read
+     * limitation and the siteaccess's hidden-node rule, the get answers only
+     * an object the user may read.
+     */
+    public static function bridgeSafe()
+    {
+        return array(
+            'exp_content_query' => array( 'runQuery', 'queryDescription', 'queryInputSchema' ),
+            'exp_content_get'   => array( 'runGet', 'getDescription', 'getInputSchema' ),
+        );
+    }
+
     // ── exp_content_query ─────────────────────────────────────────────────────
 
     public static function queryDescription()
@@ -77,8 +90,24 @@ class expMcpContentTool extends expMcpToolBase
                 'Offset'           => $offset,
                 'AsObject'         => true,
                 'LoadDataMap'      => false,
-                'IgnoreVisibility' => true,
+                'IgnoreVisibility' => $this->showsHiddenNodes(),
             );
+
+            // Bridge mode: the current user's read limitation, asked fresh
+            // and passed explicitly (the kernel's own lookup is memoized per
+            // request), applies to the rows and to the total alike.
+            if ( $this->runAsCurrentUser )
+            {
+                $limitation = $this->readLimitation();
+                if ( $limitation === null )
+                {
+                    return array(
+                        'parent_node_id' => $parent, 'total' => 0, 'returned' => 0, 'offset' => $offset,
+                        'limit' => $limit, 'has_more' => false, 'nodes' => array(),
+                    );
+                }
+                $params['Limitation'] = $limitation;
+            }
 
             if ( $depth !== null && (int)$depth > 0 )
             {
@@ -247,16 +276,31 @@ class expMcpContentTool extends expMcpToolBase
 
             if ( !$object instanceof eZContentObject )
             {
-                return array( 'error' => 'No content object found for the given identifier.' );
+                return array( 'error' => $this->runAsCurrentUser ? self::NOT_READABLE : 'No content object found for the given identifier.' );
+            }
+
+            // Bridge mode: only what the current user may read, and a node
+            // only as the siteaccess shows it; a refusal reads like a miss.
+            if ( $this->runAsCurrentUser
+                 && ( $node instanceof eZContentObjectTreeNode ? !$this->userMayReadNode( $node ) : !$this->userMayReadObject( $object ) ) )
+            {
+                return array( 'error' => self::NOT_READABLE );
             }
 
             $attributes = array();
             foreach ( $object->fetchDataMap() as $identifier => $attribute )
             {
+                $datatype = (string)$attribute->attribute( 'data_type_string' );
+                // The account attribute exports login, email and password
+                // hash; in bridge mode that leaves the process for a model
+                // provider, so it is withheld while personal data is redacted.
+                $value = ( $this->runAsCurrentUser && $datatype === 'ezuser' && $this->redacting() )
+                    ? '[redacted]'
+                    : $this->truncate( $attribute->toString(), $maxLen );
                 $attributes[] = array(
                     'identifier' => (string)$identifier,
-                    'datatype'   => (string)$attribute->attribute( 'data_type_string' ),
-                    'value'      => $this->truncate( $attribute->toString(), $maxLen ),
+                    'datatype'   => $datatype,
+                    'value'      => $value,
                 );
             }
 

@@ -10,6 +10,18 @@
  */
 class expMcpAccessCheckTool extends expMcpToolBase
 {
+    /**
+     * Bridge-safe: it reads policies, never content. In bridge mode it
+     * checks the current user unless another user is named, and naming
+     * another user needs the role module (as reading his roles in the
+     * administration interface does); personal data in the answer is
+     * redacted as configured.
+     */
+    public static function bridgeSafe()
+    {
+        return array( 'exp_access_check' => array( 'run', 'description', 'inputSchema' ) );
+    }
+
     public static function description()
     {
         return 'Checks whether a user may read, edit, remove, hide, translate, ... one object or node, and '
@@ -70,6 +82,22 @@ class expMcpAccessCheckTool extends expMcpToolBase
                 return array( 'error' => 'Provide "node_id" or "object_id".' );
             }
 
+            if ( $this->runAsCurrentUser )
+            {
+                $self  = $this->currentUser();
+                $other = ( $login !== null && $login !== '' && $login !== (string)$self->attribute( 'login' ) )
+                      || ( $user_id !== null && (int)$user_id !== (int)$self->attribute( 'contentobject_id' ) );
+                if ( $other && !$this->userHasAccessTo( 'role', 'view' ) )
+                {
+                    return array( 'error' => 'In the bridge the access of another user can only be checked with the role module policy.' );
+                }
+                if ( !$other )
+                {
+                    $login   = null;
+                    $user_id = (int)$self->attribute( 'contentobject_id' );
+                }
+            }
+
             if ( $login !== null && $login !== '' )
             {
                 $user = eZUser::fetchByName( (string)$login );
@@ -97,7 +125,7 @@ class expMcpAccessCheckTool extends expMcpToolBase
             $report = expContentAccessReport::check( $subject, $userId, $function,
                                                      $language !== null && $language !== '' ? (string)$language : false );
 
-            return array(
+            $answer = array(
                 'login'      => $user instanceof eZUser ? (string)$user->attribute( 'login' ) : null,
                 'user_id'    => $userId,
                 'node_id'    => $node_id !== null ? (int)$node_id : null,
@@ -109,6 +137,8 @@ class expMcpAccessCheckTool extends expMcpToolBase
                 'refused_by' => array_values( (array)( $report['refused_by'] ?? array() ) ),
                 'error'      => $report['error'] ?? null,
             );
+
+            return $this->runAsCurrentUser ? $this->redact( $answer ) : $answer;
         } );
     }
 }

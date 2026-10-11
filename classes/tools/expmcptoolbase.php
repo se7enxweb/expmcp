@@ -36,14 +36,98 @@ abstract class expMcpToolBase
         'login', 'user_login', 'actor', 'actor_login', 'remote_host', 'hostname',
     );
 
-    public function __construct( expMcpSecurity $security, Psr\Log\LoggerInterface $logger, $siteAccess, eZINI $ini,
-                                 ?expMcpWriteGuard $writeGuard = null )
+    /**
+     * Bridge mode: the tool runs inside the caller's own process (an
+     * in-process client such as a web module) as eZUser::currentUser(),
+     * answers only what that user may read, and never writes. Off for the
+     * stdio and HTTP servers, which keep their behavior unchanged.
+     *
+     * @var bool
+     */
+    protected $runAsCurrentUser = false;
+
+    /**
+     * Every argument may be left out (bridge construction): the settings
+     * default to expmcp.ini, the logger to a logger that drops everything,
+     * the siteaccess to the current one and the security gate to a read-only
+     * one for the "bridge" transport. The servers keep passing all of them.
+     */
+    public function __construct( ?expMcpSecurity $security = null, ?Psr\Log\LoggerInterface $logger = null, $siteAccess = null,
+                                 ?eZINI $ini = null, ?expMcpWriteGuard $writeGuard = null )
     {
-        $this->security   = $security;
-        $this->logger     = $logger;
-        $this->siteAccess = $siteAccess;
-        $this->ini        = $ini;
+        $this->ini        = $ini ?? eZINI::instance( 'expmcp.ini' );
+        $this->security   = $security ?? new expMcpSecurity( $this->ini, false, expMcpSecurity::TRANSPORT_BRIDGE );
+        $this->logger     = $logger ?? new Psr\Log\NullLogger();
+        $this->siteAccess = $siteAccess ?? self::currentSiteAccessName();
         $this->writeGuard = $writeGuard;
+    }
+
+    /**
+     * The tools of this class that are safe in bridge mode, as
+     * name => array( method, description method, input schema method ).
+     * A tool is listed only when, in bridge mode, every answer it gives is
+     * limited to what the current user may read and it writes nothing.
+     * Default: none.
+     *
+     * @return array
+     */
+    public static function bridgeSafe()
+    {
+        return array();
+    }
+
+    /**
+     * A tool object in bridge mode: no security object or logger needed,
+     * runs as the current user, read-only.
+     *
+     * @throws RuntimeException when the class declares no bridge-safe tool
+     */
+    public static function forBridge( $siteAccess = null, ?eZINI $ini = null )
+    {
+        if ( static::bridgeSafe() === array() )
+        {
+            throw new RuntimeException( static::class . ' declares no tool that is safe for the in-process bridge.' );
+        }
+
+        $tool = new static( null, null, $siteAccess, $ini, null );
+        $tool->setRunAsCurrentUser( true );
+
+        return $tool;
+    }
+
+    /**
+     * Switches bridge mode on or off. On also drops the write guard: a tool
+     * in bridge mode never writes.
+     *
+     * @return static
+     */
+    public function setRunAsCurrentUser( $on )
+    {
+        $this->runAsCurrentUser = (bool)$on;
+        if ( $this->runAsCurrentUser )
+        {
+            $this->writeGuard = null;
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return bool whether the tool runs in bridge mode
+     */
+    public function runsAsCurrentUser()
+    {
+        return $this->runAsCurrentUser;
+    }
+
+    /**
+     * @return string the name of the siteaccess this request runs under, '' when none
+     */
+    public static function currentSiteAccessName()
+    {
+        $current = class_exists( 'eZSiteAccess' ) ? eZSiteAccess::current() : null;
+
+        return is_array( $current ) && isset( $current['name'] ) ? (string)$current['name'] : '';
     }
 
     /**
@@ -195,7 +279,150 @@ abstract class expMcpToolBase
             throw new RuntimeException( 'No content object found for the given identifier.' );
         }
 
+        // Bridge mode: what the user may not read is answered exactly like
+        // what does not exist, so a refusal does not tell that it is there.
+        if ( $this->runAsCurrentUser
+             && ( $node instanceof eZContentObjectTreeNode ? !$this->userMayReadNode( $node ) : !$this->userMayReadObject( $object ) ) )
+        {
+            throw new RuntimeException( self::NOT_READABLE );
+        }
+
         return array( 'object' => $object, 'node' => $node );
+    }
+
+    /** The answer of bridge mode for content that is missing or that the user may not read. */
+    const NOT_READABLE = 'No content found for the given identifier, or the current user may not read it.';
+
+    /**
+     * @return eZUser the user the tool acts for in bridge mode
+     */
+    protected function currentUser()
+    {
+        return eZUser::currentUser();
+    }
+
+    /**
+     * Whether hidden and invisible nodes count: always outside bridge mode
+     * (the servers inspect the whole installation); in bridge mode as the
+     * siteaccess shows them to its users (site.ini [SiteAccessSettings]
+     * ShowHiddenNodes).
+     */
+    protected function showsHiddenNodes()
+    {
+        if ( !$this->runAsCurrentUser )
+        {
+            return true;
+        }
+
+        return eZINI::instance( 'site.ini' )->variable( 'SiteAccessSettings', 'ShowHiddenNodes' ) === 'true';
+    }
+
+    /**
+     * Whether the current user may read the node: content/read on it, and
+     * the node visible unless the siteaccess shows hidden nodes. Asked of
+     * the kernel each time (not the per-object permission memo), so a
+     * second user in the same process gets his own answer.
+     */
+    protected function userMayReadNode( eZContentObjectTreeNode $node )
+    {
+        if ( !$this->showsHiddenNodes() && (int)$node->attribute( 'is_invisible' ) )
+        {
+            return false;
+        }
+
+        $userId = (int)$this->currentUser()->attribute( 'contentobject_id' );
+
+        return (int)$node->checkAccess( 'read', false, false, false, false, $userId ) === 1;
+    }
+
+    /**
+     * Whether the current user may read the object: content/read on it, and
+     * at least one visible location unless the siteaccess shows hidden
+     * nodes (an object without locations counts by its access alone).
+     */
+    protected function userMayReadObject( eZContentObject $object )
+    {
+        $userId = (int)$this->currentUser()->attribute( 'contentobject_id' );
+        if ( (int)$object->checkAccess( 'read', false, false, false, false, $userId ) !== 1 )
+        {
+            return false;
+        }
+
+        if ( $this->showsHiddenNodes() )
+        {
+            return true;
+        }
+
+        $nodes = (array)$object->assignedNodes( false );
+        if ( $nodes === array() )
+        {
+            return true;
+        }
+        foreach ( $nodes as $row )
+        {
+            if ( !(int)( $row['is_invisible'] ?? 0 ) )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the current user may read this version: content/read on the
+     * object, and content/versionread for every version but the published one.
+     */
+    protected function userMayReadVersion( eZContentObjectVersion $version, ?eZContentObject $object = null )
+    {
+        $object = $object ?? $version->contentObject();
+        if ( !$object instanceof eZContentObject || !$this->userMayReadObject( $object ) )
+        {
+            return false;
+        }
+        if ( (int)$version->attribute( 'status' ) === eZContentObjectVersion::STATUS_PUBLISHED )
+        {
+            return true;
+        }
+
+        $userId = (int)$this->currentUser()->attribute( 'contentobject_id' );
+
+        return (int)$version->checkAccess( 'versionread', false, false, false, false, $userId ) === 1;
+    }
+
+    /**
+     * Whether the current user holds a policy for module/function (a
+     * limited policy counts as granted). For the parts of a bridge-safe
+     * tool that are site administration rather than content.
+     */
+    protected function userHasAccessTo( $module, $function )
+    {
+        $access = $this->currentUser()->hasAccessTo( (string)$module, (string)$function );
+
+        return isset( $access['accessWord'] ) && $access['accessWord'] !== 'no';
+    }
+
+    /**
+     * The read limitation of the current user for tree fetches in bridge
+     * mode, asked fresh: array() for unlimited, the policies for limited,
+     * null when the user may read nothing.
+     *
+     * @return array|null
+     */
+    protected function readLimitation()
+    {
+        $access = $this->currentUser()->hasAccessTo( 'content', 'read' );
+        $word   = $access['accessWord'] ?? 'no';
+        if ( $word === 'yes' )
+        {
+            return array();
+        }
+        if ( $word === 'limited' )
+        {
+            return (array)( $access['policies'] ?? array() );
+        }
+
+        return null;
     }
 
     /**
@@ -204,6 +431,11 @@ abstract class expMcpToolBase
      */
     protected function assertWritable( $action )
     {
+        if ( $this->runAsCurrentUser )
+        {
+            throw new RuntimeException( sprintf( "'%s' needs write access, which the in-process bridge never has.", $action ) );
+        }
+
         if ( $this->writeGuard instanceof expMcpWriteGuard )
         {
             return;
@@ -302,10 +534,17 @@ abstract class expMcpToolBase
 
     /**
      * Runs $fn as the configured read identity ([Services] ServiceUserLogin;
-     * anonymous when empty) and puts the previous user back afterwards.
+     * anonymous when empty) and puts the previous user back afterwards. In
+     * bridge mode it runs $fn as the current user instead.
      */
     protected function asServiceUser( callable $fn )
     {
+        // Bridge mode: no switch, the current user's own policies decide.
+        if ( $this->runAsCurrentUser )
+        {
+            return $fn( $this->currentUser() );
+        }
+
         return expMcpIdentity::runAs( expMcpIdentity::serviceLogin( $this->ini ), $fn );
     }
 }

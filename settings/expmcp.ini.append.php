@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=0.3.0
+Version=0.3.1
 
 # Wie lange eine Sitzung gilt, in Sekunden. Vorgabe 30 Tage.
 #

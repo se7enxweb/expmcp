@@ -10,6 +10,16 @@
  */
 class expMcpSearchTool extends expMcpToolBase
 {
+    /**
+     * Bridge-safe: in bridge mode the search runs as the current user (the
+     * engine applies his policies), and every hit is checked once more
+     * against his read access before it is returned.
+     */
+    public static function bridgeSafe()
+    {
+        return array( 'exp_search' => array( 'run', 'description', 'inputSchema' ) );
+    }
+
     public static function description()
     {
         return 'Runs the site search (the configured engine, e.g. the built-in one or Solr) for a text, '
@@ -107,7 +117,8 @@ class expMcpSearchTool extends expMcpToolBase
             }
             catch ( RuntimeException $e )
             {
-                return array( 'error' => $e->getMessage(), 'hint' => 'Check [Services] ServiceUserLogin in expmcp.ini.' );
+                return array( 'error' => $e->getMessage(),
+                              'hint'  => $this->runAsCurrentUser ? 'The search failed for the current user.' : 'Check [Services] ServiceUserLogin in expmcp.ini.' );
             }
 
             if ( !is_array( $result ) )
@@ -115,21 +126,55 @@ class expMcpSearchTool extends expMcpToolBase
                 return array( 'error' => 'The search engine gave no answer.', 'engine' => get_class( $engine ) );
             }
 
-            $rows = array();
+            $rows     = array();
+            $withheld = 0;
             foreach ( (array)( $result['SearchResult'] ?? array() ) as $hit )
             {
-                $rows[] = $this->hit( $hit );
+                $row = $this->hit( $hit );
+                if ( $this->runAsCurrentUser && !$this->hitReadable( $hit, $row ) )
+                {
+                    $withheld++;
+                    continue;
+                }
+                $rows[] = $row;
             }
-            $total = (int)( $result['SearchCount'] ?? count( $rows ) );
+            $total = max( 0, (int)( $result['SearchCount'] ?? count( $rows ) ) - $withheld );
 
             return array(
                 'engine'  => get_class( $engine ),
                 'text'    => $text,
-                'as_user' => $login === '' ? '(anonymous)' : $login,
+                'as_user' => $this->runAsCurrentUser ? '(current user)' : ( $login === '' ? '(anonymous)' : $login ),
                 'sort'    => $sortName,
             ) + $this->page( $rows, $total, $offset, $limit )
+              + ( $withheld > 0 ? array( 'withheld' => $withheld ) : array() )
               + ( !empty( $result['StopWordArray'] ) ? array( 'stop_words' => array_values( (array)$result['StopWordArray'] ) ) : array() );
         } );
+    }
+
+    /**
+     * Bridge mode: whether the current user may read a hit. A hit that names
+     * no node or object is withheld, since it cannot be checked.
+     */
+    private function hitReadable( $hit, array $row )
+    {
+        if ( $hit instanceof eZContentObjectTreeNode )
+        {
+            return $this->userMayReadNode( $hit );
+        }
+        if ( !empty( $row['node_id'] ) )
+        {
+            $node = eZContentObjectTreeNode::fetch( (int)$row['node_id'] );
+
+            return $node instanceof eZContentObjectTreeNode && $this->userMayReadNode( $node );
+        }
+        if ( !empty( $row['object_id'] ) )
+        {
+            $object = eZContentObject::fetch( (int)$row['object_id'] );
+
+            return $object instanceof eZContentObject && $this->userMayReadObject( $object );
+        }
+
+        return false;
     }
 
     private function hit( $hit )

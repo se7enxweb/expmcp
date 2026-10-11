@@ -21,6 +21,19 @@ class expMcpContentVersionsTool extends expMcpToolBase
         7 => 'queued',
     );
 
+    /** Bridge mode: at most this many drafts or pending versions are read and checked for one answer. */
+    const BRIDGE_SCAN_MAX = 2000;
+
+    /**
+     * Bridge-safe: in bridge mode the object must be readable, and only
+     * versions the current user may read are listed or returned (the
+     * published one with content/read, every other with content/versionread).
+     */
+    public static function bridgeSafe()
+    {
+        return array( 'exp_content_versions' => array( 'run', 'description', 'inputSchema' ) );
+    }
+
     public static function description()
     {
         return 'Lists and reads content versions. "list" (default) gives every version of one object '
@@ -93,6 +106,12 @@ class expMcpContentVersionsTool extends expMcpToolBase
     {
         $all = $object->versions( true, array( 'sort' => array( 'version' => 'desc' ) ) );
         $all = is_array( $all ) ? $all : array();
+        if ( $this->runAsCurrentUser )
+        {
+            $all = array_values( array_filter( $all, function ( $version ) use ( $object ) {
+                return $version instanceof eZContentObjectVersion && $this->userMayReadVersion( $version, $object );
+            } ) );
+        }
 
         $rows = array();
         foreach ( array_slice( $all, $offset, $limit ) as $version )
@@ -116,7 +135,8 @@ class expMcpContentVersionsTool extends expMcpToolBase
     {
         $number  = $versionNumber === null ? (int)$object->attribute( 'current_version' ) : (int)$versionNumber;
         $version = eZContentObjectVersion::fetchVersion( $number, (int)$object->attribute( 'id' ) );
-        if ( !$version instanceof eZContentObjectVersion )
+        if ( !$version instanceof eZContentObjectVersion
+             || ( $this->runAsCurrentUser && !$this->userMayReadVersion( $version, $object ) ) )
         {
             return array(
                 'error' => "Object {$object->attribute( 'id' )} has no version {$number}.",
@@ -157,11 +177,36 @@ class expMcpContentVersionsTool extends expMcpToolBase
             $filters['contentobject_id'] = (int)$object->attribute( 'id' );
         }
 
-        $total = (int)eZPersistentObject::count( eZContentObjectVersion::definition(), $filters );
-        $list  = eZPersistentObject::fetchObjectList(
-            eZContentObjectVersion::definition(), null, $filters,
-            array( 'modified' => 'desc' ), array( 'offset' => $offset, 'length' => $limit ), true
-        );
+        $scanCapped = false;
+        if ( $this->runAsCurrentUser )
+        {
+            // Bridge mode: read the newest versions (up to a cap), keep the
+            // ones the current user may read, page here.
+            $scan = eZPersistentObject::fetchObjectList(
+                eZContentObjectVersion::definition(), null, $filters,
+                array( 'modified' => 'desc' ), array( 'offset' => 0, 'length' => self::BRIDGE_SCAN_MAX ), true
+            );
+            $scan       = is_array( $scan ) ? $scan : array();
+            $scanCapped = count( $scan ) >= self::BRIDGE_SCAN_MAX;
+            $readable   = array();
+            foreach ( $scan as $version )
+            {
+                if ( $version instanceof eZContentObjectVersion && $this->userMayReadVersion( $version ) )
+                {
+                    $readable[] = $version;
+                }
+            }
+            $total = count( $readable );
+            $list  = array_slice( $readable, $offset, $limit );
+        }
+        else
+        {
+            $total = (int)eZPersistentObject::count( eZContentObjectVersion::definition(), $filters );
+            $list  = eZPersistentObject::fetchObjectList(
+                eZContentObjectVersion::definition(), null, $filters,
+                array( 'modified' => 'desc' ), array( 'offset' => $offset, 'length' => $limit ), true
+            );
+        }
 
         $rows = array();
         foreach ( is_array( $list ) ? $list : array() as $version )
@@ -175,7 +220,8 @@ class expMcpContentVersionsTool extends expMcpToolBase
         }
 
         return array( 'status' => self::STATUS_NAMES[$status] )
-             + $this->page( $rows, $total, $offset, $limit );
+             + $this->page( $rows, $total, $offset, $limit )
+             + ( $scanCapped ? array( 'scan_capped' => self::BRIDGE_SCAN_MAX ) : array() );
     }
 
     private function versionRow( eZContentObjectVersion $version )

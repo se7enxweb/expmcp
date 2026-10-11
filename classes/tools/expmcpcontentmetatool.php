@@ -8,6 +8,17 @@
  */
 class expMcpContentMetaTool extends expMcpToolBase
 {
+    /**
+     * Bridge-safe: sections, states and languages are the installation's
+     * vocabulary, not content; in bridge mode "object" and an object's
+     * "tags" need an object the current user may read, and the tag tree
+     * needs the tags/read policy.
+     */
+    public static function bridgeSafe()
+    {
+        return array( 'exp_content_meta' => array( 'run', 'description', 'inputSchema' ) );
+    }
+
     public static function description()
     {
         return 'Lists the metadata vocabulary of the installation and of one object. "sections": every '
@@ -59,6 +70,10 @@ class expMcpContentMetaTool extends expMcpToolBase
                         if ( !self::featureAvailable( 'eztags' ) )
                         {
                             return $this->unavailable( 'the extension eztags', 'Listing tags' );
+                        }
+                        if ( !$named && $this->runAsCurrentUser && !$this->userHasAccessTo( 'tags', 'read' ) )
+                        {
+                            return array( 'error' => 'The current user may not read the tag tree (policy tags/read).' );
                         }
                         return $named
                             ? $this->objectTags( $this->resolveObject( $node_id, $object_id, $remote_id )['object'] )

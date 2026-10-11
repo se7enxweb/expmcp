@@ -9,6 +9,18 @@
  */
 class expMcpClassTool extends expMcpToolBase
 {
+    /**
+     * Both tools are bridge-safe: class definitions are the schema of the
+     * installation, the same for every user, and no content.
+     */
+    public static function bridgeSafe()
+    {
+        return array(
+            'exp_class_list'     => array( 'runList', 'listDescription', 'listInputSchema' ),
+            'exp_class_describe' => array( 'runDescribe', 'describeDescription', 'describeInputSchema' ),
+        );
+    }
+
     // ── exp_class_list ────────────────────────────────────────────────────────
 
     public static function listDescription()

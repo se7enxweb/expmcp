@@ -18,6 +18,12 @@
  */
 class expMcpSecurity
 {
+    /**
+     * The transport of a tool called in process by another extension
+     * (expMcpBridge). It never writes: transportAllowsWrite() is stdio only.
+     */
+    const TRANSPORT_BRIDGE = 'bridge';
+
     /** @var bool Value of the --allow-write command line flag. */
     private $writeFlag;
 
@@ -74,7 +80,11 @@ class expMcpSecurity
             $reasons[] = 'the --allow-write command line flag was not given';
         }
 
-        if ( !$this->transportAllowsWrite() )
+        if ( $this->transport === self::TRANSPORT_BRIDGE )
+        {
+            $reasons[] = 'tools called in process through the bridge are read-only';
+        }
+        elseif ( !$this->transportAllowsWrite() )
         {
             $reasons[] = sprintf(
                 'the %s transport cannot authenticate callers, so writes are confined to stdio',

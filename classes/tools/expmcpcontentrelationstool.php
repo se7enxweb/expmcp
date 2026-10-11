@@ -18,6 +18,19 @@ class expMcpContentRelationsTool extends expMcpToolBase
     /** Above this many related objects the relation types are not worked out per object. */
     const TYPE_DETAIL_MAX = 1000;
 
+    /** Bridge mode: at most this many related objects are read and checked for one answer. */
+    const BRIDGE_SCAN_MAX = 2000;
+
+    /**
+     * Bridge-safe: in bridge mode the object must be readable, locations
+     * and related objects the current user may not read are left out, and
+     * the totals count only what is left.
+     */
+    public static function bridgeSafe()
+    {
+        return array( 'exp_content_relations' => array( 'run', 'description', 'inputSchema' ) );
+    }
+
     public static function description()
     {
         return 'Reports the tree locations and relations of one object (node_id, object_id or remote_id). '
@@ -90,6 +103,10 @@ class expMcpContentRelationsTool extends expMcpToolBase
             {
                 continue;
             }
+            if ( $this->runAsCurrentUser && !$this->userMayReadNode( $node ) )
+            {
+                continue;
+            }
             $rows[] = array(
                 'node_id'        => (int)$node->attribute( 'node_id' ),
                 'parent_node_id' => (int)$node->attribute( 'parent_node_id' ),
@@ -105,7 +122,7 @@ class expMcpContentRelationsTool extends expMcpToolBase
         return array(
             'object_id'    => (int)$object->attribute( 'id' ),
             'name'         => (string)$object->attribute( 'name' ),
-            'main_node_id' => $mainNodeId,
+            'main_node_id' => $this->runAsCurrentUser && !in_array( $mainNodeId, array_column( $rows, 'node_id' ), true ) ? null : $mainNodeId,
             'total'        => count( $rows ),
             'locations'    => $rows,
         );
@@ -114,16 +131,42 @@ class expMcpContentRelationsTool extends expMcpToolBase
     private function relations( eZContentObject $object, $reverse, $type, $limit, $offset )
     {
         $mask   = $type === 'all' ? true : self::TYPES[$type];
-        $params = array( 'AllRelations' => $mask, 'IgnoreVisibility' => true );
+        $params = array( 'AllRelations' => $mask, 'IgnoreVisibility' => $this->showsHiddenNodes() );
 
-        $total = $reverse
-            ? (int)$object->reverseRelatedObjectCount( false, 0, $params )
-            : (int)$object->relatedObjectCount( false, 0, false, $params );
+        $scanCapped = false;
+        if ( $this->runAsCurrentUser )
+        {
+            // Bridge mode: the kernel's counts and pages know nothing of the
+            // user, so the related objects are read (up to a cap), checked
+            // one by one, and paged here.
+            $scan = $params + array( 'Limit' => self::BRIDGE_SCAN_MAX, 'Offset' => 0 );
+            $all  = $reverse
+                ? $object->reverseRelatedObjectList( false, 0, false, $scan )
+                : $object->relatedObjects( false, false, 0, false, $scan );
+            $all        = is_array( $all ) ? $all : array();
+            $scanCapped = count( $all ) >= self::BRIDGE_SCAN_MAX;
+            $readable   = array();
+            foreach ( $all as $related )
+            {
+                if ( $related instanceof eZContentObject && $this->userMayReadObject( $related ) )
+                {
+                    $readable[] = $related;
+                }
+            }
+            $total = count( $readable );
+            $list  = array_slice( $readable, $offset, $limit );
+        }
+        else
+        {
+            $total = $reverse
+                ? (int)$object->reverseRelatedObjectCount( false, 0, $params )
+                : (int)$object->relatedObjectCount( false, 0, false, $params );
 
-        $paged = $params + array( 'Limit' => $limit, 'Offset' => $offset );
-        $list  = $reverse
-            ? $object->reverseRelatedObjectList( false, 0, false, $paged )
-            : $object->relatedObjects( false, false, 0, false, $paged );
+            $paged = $params + array( 'Limit' => $limit, 'Offset' => $offset );
+            $list  = $reverse
+                ? $object->reverseRelatedObjectList( false, 0, false, $paged )
+                : $object->relatedObjects( false, false, 0, false, $paged );
+        }
 
         // Which kinds each returned object stands in: one query per kind,
         // since the list itself carries none. Skipped for very large sets.
@@ -137,7 +180,7 @@ class expMcpContentRelationsTool extends expMcpToolBase
                 {
                     continue;
                 }
-                $kindParams = array( 'AllRelations' => $bit, 'IgnoreVisibility' => true, 'AsObject' => true );
+                $kindParams = array( 'AllRelations' => $bit, 'IgnoreVisibility' => $this->showsHiddenNodes(), 'AsObject' => true );
                 if ( $name === 'attribute' )
                 {
                     $grouped = $reverse
@@ -193,7 +236,8 @@ class expMcpContentRelationsTool extends expMcpToolBase
             'object_id'     => (int)$object->attribute( 'id' ),
             'direction'     => $reverse ? 'reverse' : 'relations',
             'relation_type' => $type,
-        ) + $this->page( $rows, $total, $offset, $limit );
+        ) + $this->page( $rows, $total, $offset, $limit )
+          + ( $scanCapped ? array( 'scan_capped' => self::BRIDGE_SCAN_MAX ) : array() );
     }
 
     private function attributeIdentifier( $classAttributeId )

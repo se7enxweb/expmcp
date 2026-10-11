@@ -9,13 +9,15 @@ stdio and the streamable HTTP transport serve the same tool set.
 
 ## Status
 
-Version 0.3.0. **47 native tools** (37 read-only, 10 write tools behind a
+Version 0.3.1. **47 native tools** (37 read-only, 10 write tools behind a
 three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
 a client with a tool cap sees a fitting selection: `core` (the default, 28
 tools), `content`, `users`, `system`, `shop`, `services`, `all`. Both transports
-verified end to end against a live kernel.
+verified end to end against a live kernel. Ten read tools are **bridge-safe**:
+another extension can call them in process as the signed-in user, limited to
+what that user may read ([doc/bridge.md](doc/bridge.md)).
 
 Around the server: an administration module (Setup > MCP) with dashboard,
 tool list, console, log viewer, resolved settings and self-test; command line
@@ -608,6 +610,7 @@ the admin module, and runs the self-test. Hourly is enough. See
 | [doc/profiles.md](doc/profiles.md) | Tool profiles: which tools a server registers |
 | [doc/services.md](doc/services.md) | The expservices bridge and the generated tools, with their security model |
 | [doc/security.md](doc/security.md) | Allowlist, write gate, write account, HTTP transport, audit |
+| [doc/bridge.md](doc/bridge.md) | Calling the bridge-safe read tools in process, as the signed-in user |
 | [doc/configuration.md](doc/configuration.md) | Every `expmcp.ini` setting |
 | [doc/cli.md](doc/cli.md) | Command line tools and the server's options |
 | [doc/cronjobs.md](doc/cronjobs.md) | The cronjob part `mcp` |
