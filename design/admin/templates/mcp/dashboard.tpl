@@ -12,11 +12,23 @@
     <li class="exp-mcp-figure{if $sdk.installed} is-ok{else} is-bad{/if}"><strong>{if $sdk.installed}{$sdk.server_version|wash}{else}{'Missing'|i18n( 'extension/mcp/dashboard' )}{/if}</strong><span>php-mcp/server</span></li>
     <li class="exp-mcp-figure"><strong>{$tool_counts.read}</strong><span>{'Read-only tools'|i18n( 'extension/mcp/dashboard' )}</span></li>
     <li class="exp-mcp-figure"><strong>{$tool_counts.write}</strong><span>{'Write tools (gated)'|i18n( 'extension/mcp/dashboard' )}</span></li>
+    <li class="exp-mcp-figure{if $tools.services_enabled|not} is-warn{/if}"><strong>{sum( $tool_counts.generated_read, $tool_counts.generated_write )}</strong><span>{if $tools.services_enabled}{'Generated service tools'|i18n( 'extension/mcp/dashboard' )}{else}{'Generated service tools (off)'|i18n( 'extension/mcp/dashboard' )}{/if}</span></li>
+    <li class="exp-mcp-figure{if $tools.error} is-bad{/if}"><strong>{$tools.profile|wash}</strong><span>{'Tool profile, %count tools'|i18n( 'extension/mcp/dashboard',, hash( '%count', sum( $tool_counts.active_read, $tool_counts.active_write ) ) )|wash}</span></li>
     <li class="exp-mcp-figure{if $allowed|count|eq( 0 )} is-bad{/if}"><strong>{$allowed|count}</strong><span>{'Allowed siteaccesses'|i18n( 'extension/mcp/dashboard' )}</span></li>
     <li class="exp-mcp-figure{if $gate.ini} is-warn{else} is-ok{/if}"><strong>{if $gate.ini}{'%met of 3'|i18n( 'extension/mcp/dashboard',, hash( '%met', cond( $gate.transport, 2, 1 ) ) )}{else}{'Closed'|i18n( 'extension/mcp/dashboard' )}{/if}</strong><span>{if $gate.ini}{'Write gate conditions met'|i18n( 'extension/mcp/dashboard' )}{else}{'Write gate'|i18n( 'extension/mcp/dashboard' )}{/if}</span></li>
     <li class="exp-mcp-figure{if $selftest|not} is-warn{elseif $selftest.passed} is-ok{else} is-bad{/if}"><strong>{if $selftest|not}&ndash;{elseif $selftest.passed}{'Passed'|i18n( 'extension/mcp/dashboard' )}{else}{'Failed'|i18n( 'extension/mcp/dashboard' )}{/if}</strong><span>{'Last self-test'|i18n( 'extension/mcp/dashboard' )}</span></li>
 </ul>
 </section>
+
+{if $tools.error}
+<div class="exp-mcp-feedback is-bad" role="alert"><p>{$tools.error|wash}</p></div>
+{/if}
+<p class="exp-mcp-meta">{'Profile %profile (%source). Read identity of the services: %user. Personal data redacted: %redact. Role write: %role.'|i18n( 'extension/mcp/dashboard',, hash(
+    '%profile', $tools.profile, '%source', $tools.source,
+    '%user', cond( $tools.service_user, $tools.service_user, 'anonymous' ),
+    '%redact', cond( $tools.redact, 'yes'|i18n( 'extension/mcp/dashboard' ), 'no'|i18n( 'extension/mcp/dashboard' ) ),
+    '%role', cond( $tools.role_write, 'allowed'|i18n( 'extension/mcp/dashboard' ), 'refused'|i18n( 'extension/mcp/dashboard' ) ) ) )|wash}
+<a href={'/mcp/tools'|ezurl}>{'Profiles and tools'|i18n( 'extension/mcp/dashboard' )}</a></p>
 
 {if $compatibility.legacy_settings}
 <div class="exp-mcp-feedback is-warn">

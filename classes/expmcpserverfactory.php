@@ -33,12 +33,56 @@ class expMcpServerFactory
     /** @var expMcpWriteGuard|null Created lazily; shared by all write tools. */
     private $guard = null;
 
-    public function __construct( eZINI $ini, Psr\Log\LoggerInterface $logger, expMcpSecurity $security, $siteAccess )
+    /** @var expMcpToolSelection */
+    private $selection;
+
+    /** @var array name => reason, for every tool the server registers */
+    private $registered = array();
+
+    /** @var array name => reason, for every tool the selection left out */
+    private $skipped = array();
+
+    /** @var array Counts of the generated service tools */
+    private $serviceCounts = array( 'read' => 0, 'write' => 0, 'skipped' => 0, 'error' => '' );
+
+    public function __construct( eZINI $ini, Psr\Log\LoggerInterface $logger, expMcpSecurity $security, $siteAccess,
+                                 ?string $profile = null )
     {
         $this->ini        = $ini;
         $this->logger     = $logger;
         $this->security   = $security;
         $this->siteAccess = $siteAccess;
+        $this->selection  = new expMcpToolSelection( $ini, $profile );
+    }
+
+    /**
+     * What the server registered and why, for exp_system_info.
+     */
+    public function toolReport()
+    {
+        $native = 0;
+        foreach ( array_keys( $this->registered ) as $name )
+        {
+            if ( !str_starts_with( $name, 'exp_svc_' ) && !str_starts_with( $name, 'ez_' ) )
+            {
+                $native++;
+            }
+        }
+
+        return $this->selection->summary() + array(
+            'registered'       => count( $this->registered ),
+            'native'           => $native,
+            'legacy_aliases'   => count( $this->legacyNames ),
+            'generated_read'   => $this->serviceCounts['read'],
+            'generated_write'  => $this->serviceCounts['write'],
+            'services_error'   => $this->serviceCounts['error'],
+            'not_registered'   => $this->skipped,
+        );
+    }
+
+    public function selection()
+    {
+        return $this->selection;
     }
 
     /**
@@ -46,6 +90,8 @@ class expMcpServerFactory
      */
     public function build()
     {
+        $this->selection->assertValid();
+
         $builder = Server::make()
             ->withServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
                               $this->setting( 'ServerSettings', 'Version', '0.2.0' ) )
@@ -56,7 +102,8 @@ class expMcpServerFactory
             ) )
             ->withLogger( $this->logger )
             ->withInstructions( $this->instructions() )
-            ->withSession( 'array', $this->sessionTtl() );
+            ->withSession( 'array', $this->sessionTtl() )
+            ->withPaginationLimit( max( 10, (int)$this->setting( 'ServerSettings', 'ListPageSize', '1000' ) ) );
 
         $this->registerReadOnlyTools( $builder );
 
@@ -72,6 +119,16 @@ class expMcpServerFactory
         {
             $this->logger->info( 'Read-only: ' . implode( '; ', $this->security->writeBlockedReasons() ) );
         }
+
+        $this->registerServiceTools( $builder );
+
+        $this->logger->info( 'Tools registered', array(
+            'profile'         => $this->selection->profile() . ' (' . $this->selection->source() . ')',
+            'registered'      => count( $this->registered ),
+            'generated_read'  => $this->serviceCounts['read'],
+            'generated_write' => $this->serviceCounts['write'],
+            'left_out'        => count( $this->skipped ),
+        ) );
 
         if ( $this->legacyNames !== array() )
         {
@@ -104,6 +161,14 @@ class expMcpServerFactory
      */
     private function addTool( $builder, Closure $make, string $name, string $description, array $inputSchema )
     {
+        $decision = $this->selection->decide( $name );
+        if ( !$decision['active'] )
+        {
+            $this->skipped[$name] = $decision['reason'];
+            return;
+        }
+        $this->registered[$name] = $decision['reason'];
+
         $builder->withTool(
             $make( static function ( $result ) { return $result; } ),
             name: $name,
@@ -111,7 +176,9 @@ class expMcpServerFactory
             inputSchema: $inputSchema
         );
 
-        if ( !str_starts_with( $name, 'exp_' ) || !expMcpSettings::legacyToolNames( $this->ini ) )
+        // Only the tools that had an ez_* name in 0.2.0 get one back; a tool
+        // added later never had another name.
+        if ( !in_array( $name, expMcpToolSelection::ORIGINAL_TOOLS, true ) || !expMcpSettings::legacyToolNames( $this->ini ) )
         {
             return;
         }
@@ -125,6 +192,96 @@ class expMcpServerFactory
             inputSchema: $inputSchema
         );
         $this->legacyNames[] = $legacy;
+        $this->registered[$legacy] = 'alias of ' . $name;
+    }
+
+    /**
+     * The generated tools: one per expservices service
+     * (expMcpServiceCatalog). Reads with [Services] Enabled, writes only
+     * behind the write gate and [Services] AllowedWriteServices[]; the
+     * profile picks among them like among the native tools.
+     */
+    private function registerServiceTools( $builder )
+    {
+        if ( !class_exists( 'expMcpServiceCatalog' ) || !expMcpServiceCatalog::available() )
+        {
+            $this->serviceCounts['error'] = 'expservices is not active';
+            return;
+        }
+        if ( !expMcpServiceCatalog::enabled( $this->ini ) )
+        {
+            $this->serviceCounts['error'] = '[Services] Enabled is not true';
+            return;
+        }
+
+        $chosen = array();
+        foreach ( expMcpServiceCatalog::forServer( $this->ini, $this->security->writeEnabled() ) as $name => $definition )
+        {
+            if ( !$definition['allowed'] )
+            {
+                $this->serviceCounts['skipped']++;
+                continue;
+            }
+            $decision = $this->selection->decide( $name );
+            if ( !$decision['active'] )
+            {
+                $this->serviceCounts['skipped']++;
+                continue;
+            }
+            $chosen[$name] = $definition + array( 'decision' => $decision['reason'] );
+        }
+        if ( $chosen === array() )
+        {
+            return;
+        }
+
+        try
+        {
+            $factories = expMcpServiceCatalog::handlerFactories( $chosen );
+        }
+        catch ( Throwable $e )
+        {
+            $this->serviceCounts['error'] = $e->getMessage();
+            $this->logger->error( 'Generated service tools not registered', array( 'error' => $e->getMessage() ) );
+            return;
+        }
+
+        $reader = new expMcpServiceTool( $this->security, $this->logger, $this->siteAccess, $this->ini );
+        $writer = $this->security->writeEnabled()
+            ? new expMcpServiceWriteTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() )
+            : null;
+
+        foreach ( $chosen as $name => $definition )
+        {
+            $factory = $factories[expMcpServiceCatalog::signature( $definition )] ?? null;
+            if ( !$factory instanceof Closure )
+            {
+                $this->serviceCounts['skipped']++;
+                continue;
+            }
+            $tool = $definition['write'] ? $writer : $reader;
+            if ( $tool === null )
+            {
+                continue;
+            }
+            $call = $definition['write']
+                ? static function ( array $values ) use ( $tool, $definition ) { return $tool->invokeWrite( $definition, $values ); }
+                : static function ( array $values ) use ( $tool, $definition ) { return $tool->invokeRead( $definition, $values ); };
+
+            $builder->withTool(
+                $factory( $call ),
+                name: $name,
+                description: $definition['description'],
+                annotations: PhpMcp\Schema\ToolAnnotations::make(
+                    readOnlyHint: !$definition['write'],
+                    destructiveHint: $definition['write'] ? $definition['destructive'] : null,
+                    openWorldHint: false
+                ),
+                inputSchema: $definition['schema']
+            );
+            $this->registered[$name] = $definition['decision'];
+            $this->serviceCounts[$definition['write'] ? 'write' : 'read']++;
+        }
     }
 
     /**
@@ -192,6 +349,7 @@ class expMcpServerFactory
         $args = array( $this->security, $this->logger, $this->siteAccess, $this->ini );
 
         $systemInfo = new expMcpSystemInfoTool( ...$args );
+        $systemInfo->setReporter( fn() => $this->toolReport() );
         $this->addTool(
             $builder,
             static fn( Closure $answer ) => static function () use ( $systemInfo, $answer ) { return $answer( $systemInfo->run() ); },
@@ -376,6 +534,7 @@ class expMcpServerFactory
             description: expMcpUserTool::getDescription(),
             inputSchema: expMcpUserTool::getInputSchema()
         );
+
     }
 
     /**
@@ -503,6 +662,7 @@ class expMcpServerFactory
             description: expMcpUserTool::writeDescription(),
             inputSchema: expMcpUserTool::writeInputSchema()
         );
+
     }
 
     private function instructions()

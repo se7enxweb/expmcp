@@ -53,7 +53,7 @@ class expMcpClassWriteTool extends expMcpToolBase
         eZINI $ini,
         expMcpWriteGuard $guardian
     ) {
-        parent::__construct( $security, $logger, $siteAccess, $ini );
+        parent::__construct( $security, $logger, $siteAccess, $ini, $guardian );
         $this->guardian = $guardian;
     }
 

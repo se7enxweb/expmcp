@@ -71,6 +71,11 @@ $row( 'Autoloader', $report['sdk']['autoload'] ?: '-' );
 $row( 'Entry point', $report['server_script'] );
 $row( 'PHP binary', $report['php_binary'] ?: 'none found' );
 $row( 'Tools', $report['tool_counts']['read'] . ' read-only, ' . $report['tool_counts']['write'] . ' write (gated)' );
+$row( 'Generated tools', $report['tool_counts']['generated_read'] . ' read, ' . $report['tool_counts']['generated_write'] . ' write'
+      . ( $report['tools']['services_enabled'] ? '' : ' ([Services] Enabled is off; none registered)' ) );
+$row( 'Profile', $report['tools']['profile'] . ' (' . $report['tools']['source'] . '), '
+      . ( $report['tool_counts']['active_read'] + $report['tool_counts']['active_write'] ) . ' tools'
+      . ( $report['tools']['error'] !== '' ? ' -- ' . $report['tools']['error'] : '' ) );
 $cli->output();
 $cli->output( 'Transport' );
 $row( 'Default', $t['default'] );

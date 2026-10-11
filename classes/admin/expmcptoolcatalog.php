@@ -86,10 +86,111 @@ class expMcpToolCatalog
                 'contract'    => $contract,
                 'properties'  => self::properties( $schema ),
                 'required'    => isset( $schema['required'] ) ? (array)$schema['required'] : array(),
+                'generated'   => false,
+                'domain'      => '',
             );
         }
 
+        // The generated tools, one per expservices service. Listed whether or
+        // not [Services] Enabled is on; annotate() says which a server
+        // registers.
+        if ( class_exists( 'expMcpServiceCatalog' ) && expMcpServiceCatalog::available() )
+        {
+            foreach ( expMcpServiceCatalog::definitions() as $name => $definition )
+            {
+                $schema = json_decode( json_encode( $definition['schema'] ), true );
+                self::$tools[$name] = array(
+                    'name'        => $name,
+                    'class'       => 'expMcpServiceCatalog',
+                    'description' => $definition['description'],
+                    'schema'      => $schema,
+                    'schema_json' => expMcpAdmin::prettyJson( $definition['schema'] ),
+                    'write'       => $definition['write'],
+                    'contract'    => 'generated',
+                    'properties'  => self::properties( $schema ),
+                    'required'    => isset( $schema['required'] ) ? (array)$schema['required'] : array(),
+                    'generated'   => true,
+                    'domain'      => $definition['domain'],
+                );
+            }
+        }
+
         return self::$tools;
+    }
+
+    /**
+     * Every tool with whether a server would register it, and why:
+     * the profile ($profile, else [Tools] Profile), Enabled[]/Disabled[],
+     * the write gate (write tools need it; a server started from here never
+     * has it) and, for the generated tools, [Services].
+     *
+     * @return array[] The tools of all(), each with active (bool) and reason.
+     */
+    public static function annotate( ?string $profile = null, $writeOpen = false )
+    {
+        $ini       = expMcpAdmin::ini();
+        $selection = new expMcpToolSelection( $ini, $profile );
+        $services  = null;
+        $out       = array();
+
+        foreach ( self::all() as $name => $tool )
+        {
+            $decision = $selection->decide( $name );
+            $active   = $decision['active'];
+            $reason   = $decision['reason'];
+
+            if ( $active && $tool['generated'] )
+            {
+                if ( !expMcpServiceCatalog::enabled( $ini ) )
+                {
+                    $active = false;
+                    $reason = '[Services] Enabled is not true';
+                }
+                else
+                {
+                    if ( $services === null )
+                    {
+                        $services = expMcpServiceCatalog::forServer( $ini, true );
+                    }
+                    if ( isset( $services[$name] ) && !$services[$name]['allowed'] )
+                    {
+                        $active = false;
+                        $reason = $services[$name]['reason'];
+                    }
+                }
+            }
+            if ( $active && $tool['write'] && !$writeOpen )
+            {
+                $active = false;
+                $reason = $reason . '; needs the write gate';
+            }
+
+            $out[$name] = $tool + array( 'active' => $active, 'reason' => $reason );
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array Counts for the dashboard and ext:expmcp:tools.
+     */
+    public static function counts( ?string $profile = null )
+    {
+        $counts = array( 'native_read' => 0, 'native_write' => 0, 'generated_read' => 0, 'generated_write' => 0,
+                         'active_read' => 0, 'active_write' => 0 );
+        foreach ( self::annotate( $profile, true ) as $tool )
+        {
+            $counts[( $tool['generated'] ? 'generated_' : 'native_' ) . ( $tool['write'] ? 'write' : 'read' )]++;
+            if ( $tool['active'] )
+            {
+                $counts['active_' . ( $tool['write'] ? 'write' : 'read' )]++;
+            }
+        }
+        $counts['native']    = $counts['native_read'] + $counts['native_write'];
+        $counts['generated'] = $counts['generated_read'] + $counts['generated_write'];
+        $counts['total']     = $counts['native'] + $counts['generated'];
+
+        return $counts;
     }
 
     public static function error()
@@ -143,7 +244,7 @@ class expMcpToolCatalog
         if ( str_starts_with( $name, 'ez_' ) && expMcpSettings::legacyToolNames() )
         {
             $current = 'exp_' . substr( $name, strlen( 'ez_' ) );
-            if ( isset( $all[$current] ) )
+            if ( isset( $all[$current] ) && in_array( $current, expMcpToolSelection::ORIGINAL_TOOLS, true ) )
             {
                 $tool              = $all[$current];
                 $tool['name']      = $name;
@@ -161,10 +262,13 @@ class expMcpToolCatalog
      */
     public static function readOnlyNames()
     {
-        $names = array();
+        $names    = array();
+        $services = class_exists( 'expMcpServiceCatalog' ) && expMcpServiceCatalog::enabled( expMcpAdmin::ini() );
         foreach ( self::all() as $name => $tool )
         {
-            if ( !$tool['write'] )
+            // Generated read tools only when the bridge is on: the server
+            // the console starts would not know them otherwise.
+            if ( !$tool['write'] && ( !$tool['generated'] || $services ) )
             {
                 $names[] = $name;
             }
@@ -267,6 +371,8 @@ class expMcpToolCatalog
             case 'array':
                 return 'list';
             case 'object':
+            case 'object|array':
+            case 'object|array|string':
                 return 'json';
             default:
                 return 'text';
@@ -368,8 +474,30 @@ class expMcpToolCatalog
             'exp_role_describe'    => array( 'limit' => 10 ),
             'exp_trash'            => array( 'limit' => 10 ),
             'exp_user_get'         => array( 'login' => 'anonymous' ),
+            'about' => 'Example arguments for expMcpToolCatalog::exampleArguments() (console starts with them). Only exp_content_job is read-only; the write tools are never run by the console, the examples are for the tools view.',
         );
 
-        return isset( $examples[$name] ) ? $examples[$name] : array();
+        if ( isset( $examples[$name] ) )
+        {
+            return $examples[$name];
+        }
+
+        // A generated tool: the root node for a required node id, nothing else.
+        $tool = self::all()[$name] ?? null;
+        if ( $tool !== null && $tool['generated'] )
+        {
+            $args = array();
+            foreach ( $tool['required'] as $required )
+            {
+                if ( in_array( $required, array( 'node_id', 'parent_node_id' ), true ) )
+                {
+                    $args[$required] = 2;
+                }
+            }
+
+            return $args;
+        }
+
+        return array();
     }
 }

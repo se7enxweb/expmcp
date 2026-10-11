@@ -325,12 +325,8 @@ class expMcpAdmin
     public static function statusReport()
     {
         $log        = expMcpLogReader::read();
-        $readCount  = 0;
-        $writeCount = 0;
-        foreach ( expMcpToolCatalog::all() as $tool )
-        {
-            $tool['write'] ? $writeCount++ : $readCount++;
-        }
+        $counts    = expMcpToolCatalog::counts();
+        $selection = new expMcpToolSelection( self::ini() );
         $php = self::phpBinary();
 
         return array(
@@ -355,7 +351,23 @@ class expMcpAdmin
             'connect'            => self::connectCommands(),
             'server_script'      => self::relativePath( self::serverScript() ),
             'php_binary'         => $php === false ? '' : $php,
-            'tool_counts'        => array( 'read' => $readCount, 'write' => $writeCount ),
+            'tool_counts'        => array(
+                'read'            => $counts['native_read'],
+                'write'           => $counts['native_write'],
+                'generated_read'  => $counts['generated_read'],
+                'generated_write' => $counts['generated_write'],
+                'total'           => $counts['total'],
+                'active_read'     => $counts['active_read'],
+                'active_write'    => $counts['active_write'],
+            ),
+            'tools'              => $selection->summary() + array(
+                'error'              => $selection->error(),
+                'services_available' => class_exists( 'expMcpServiceCatalog' ) && expMcpServiceCatalog::available(),
+                'services_enabled'   => class_exists( 'expMcpServiceCatalog' ) && expMcpServiceCatalog::enabled( self::ini() ),
+                'service_user'       => expMcpIdentity::serviceLogin( self::ini() ),
+                'redact'             => expMcpSettings::flag( self::ini(), 'Privacy', 'RedactPersonalData', true ),
+                'role_write'         => expMcpSettings::flag( self::ini(), 'Security', 'AllowRoleWrite', false ),
+            ),
             'compatibility'      => array(
                 'legacy_tool_names' => expMcpSettings::legacyToolNames(),
                 'legacy_settings'   => expMcpSettings::legacyApplied(),

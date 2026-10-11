@@ -106,9 +106,12 @@ if ( $isPost && $error === '' && $tool !== null )
 
     if ( $error === '' )
     {
-        $client = new expMcpStdioClient( $siteAccess, (int)expMcpAdmin::setting( 'AdminSettings', 'ConsoleTimeout', 30 ) );
-        $report = $client->run( array( array( 'name' => $toolName, 'arguments' => $arguments ) ), true );
-        if ( is_array( $report['tools'] ) )
+        // A tool outside the configured profile is run on a server started
+        // with the profile "all" (still read-only, still the same gates).
+        $profile = expMcpStdioClient::profileFor( $tool['legacy_of'] ?? $toolName );
+        $client  = new expMcpStdioClient( $siteAccess, (int)expMcpAdmin::setting( 'AdminSettings', 'ConsoleTimeout', 30 ), false, $profile );
+        $report  = $client->run( array( array( 'name' => $toolName, 'arguments' => $arguments ) ), true );
+        if ( is_array( $report['tools'] ) && $profile === null )
         {
             expMcpAdmin::writeState( 'tools-' . $siteAccess, array( 'time' => time(), 'tools' => $report['tools'] ) );
         }
@@ -161,7 +164,7 @@ if ( is_array( $report ) )
     }
 }
 
-$tpl->setVariable( 'tools', array_values( array_filter( expMcpToolCatalog::all(), static function ( $t ) { return !$t['write']; } ) ) );
+$tpl->setVariable( 'tools', array_values( array_filter( expMcpToolCatalog::all(), static function ( $t ) use ( $names ) { return in_array( $t['name'], $names, true ); } ) ) );
 $tpl->setVariable( 'tool', $tool );
 $tpl->setVariable( 'tool_name', $toolName );
 $tpl->setVariable( 'allowed', $allowed );

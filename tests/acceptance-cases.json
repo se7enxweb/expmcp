@@ -3,25 +3,25 @@
     "about": "Tool contract for tests/probe_stdio.php. The server is checked against this file, never against its own tools/list: a tool missing here, or present here but not registered, fails the probe. Every tool needs at least one positive case in each mode it is registered in, unless it is listed under exclusions with a reason. '{siteaccess}' in a value is replaced by the siteaccess the probe runs against.",
 
     "tools": {
-        "exp_system_info":      { "mode": "read_only", "required": [] },
-        "exp_ini_resolve":      { "mode": "read_only", "required": [ "file" ] },
-        "exp_template_resolve": { "mode": "read_only", "required": [ "template" ] },
-        "exp_class_list":       { "mode": "read_only", "required": [] },
-        "exp_class_describe":   { "mode": "read_only", "required": [] },
-        "exp_content_query":    { "mode": "read_only", "required": [] },
-        "exp_content_get":      { "mode": "read_only", "required": [] },
-        "exp_fetch":            { "mode": "read_only", "required": [] },
-        "exp_solr_query":       { "mode": "read_only", "required": [ "q" ] },
-        "exp_log_tail":         { "mode": "read_only", "required": [] },
-        "exp_role_describe":    { "mode": "read_only", "required": [] },
-        "exp_trash":            { "mode": "read_only", "required": [] },
-        "exp_user_get":         { "mode": "read_only", "required": [] },
+        "exp_system_info":      { "mode": "read_only", "required": [], "alias": true },
+        "exp_ini_resolve":      { "mode": "read_only", "required": [ "file" ], "alias": true },
+        "exp_template_resolve": { "mode": "read_only", "required": [ "template" ], "alias": true },
+        "exp_class_list":       { "mode": "read_only", "required": [], "alias": true },
+        "exp_class_describe":   { "mode": "read_only", "required": [], "alias": true },
+        "exp_content_query":    { "mode": "read_only", "required": [], "alias": true },
+        "exp_content_get":      { "mode": "read_only", "required": [], "alias": true },
+        "exp_fetch":            { "mode": "read_only", "required": [], "alias": true },
+        "exp_solr_query":       { "mode": "read_only", "required": [ "q" ], "alias": true },
+        "exp_log_tail":         { "mode": "read_only", "required": [], "alias": true },
+        "exp_role_describe":    { "mode": "read_only", "required": [], "alias": true },
+        "exp_trash":            { "mode": "read_only", "required": [], "alias": true },
+        "exp_user_get":         { "mode": "read_only", "required": [], "alias": true },
 
-        "exp_content_write":    { "mode": "write", "required": [ "action" ] },
-        "exp_cache_clear":      { "mode": "write", "required": [] },
-        "exp_autoload_regen":   { "mode": "write", "required": [] },
-        "exp_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ] },
-        "exp_user_write":       { "mode": "write", "required": [ "action" ] }
+        "exp_content_write":    { "mode": "write", "required": [ "action" ], "alias": true },
+        "exp_cache_clear":      { "mode": "write", "required": [], "alias": true },
+        "exp_autoload_regen":   { "mode": "write", "required": [], "alias": true },
+        "exp_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ], "alias": true },
+        "exp_user_write":       { "mode": "write", "required": [ "action" ], "alias": true }
     },
 
     "exclusions": {

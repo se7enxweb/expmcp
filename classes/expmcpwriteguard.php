@@ -49,7 +49,7 @@ class expMcpWriteGuard
         if ( $login === '' )
         {
             throw new RuntimeException(
-                'No write account configured. Set [Security] WriteUserLogin in expmcp.ini to the eZ '
+                'No write account configured. Set [Security] WriteUserLogin in expmcp.ini to the '
                 . 'login whose permissions write operations should be limited to.'
             );
         }
@@ -144,6 +144,117 @@ class expMcpWriteGuard
     public function audit( $action, array $details )
     {
         $this->logger->warning( 'AUDIT ' . $action, $details + array( 'account' => $this->login() ) );
+
+        // The installation's own audit trail, where there is one: the event
+        // system.mcp.<action> (registered by expMcpAuditBranch). A failing
+        // audit never fails the write that already happened.
+        if ( class_exists( 'expAudit' ) )
+        {
+            try
+            {
+                expAudit::event( self::auditName( $action ), array(
+                    'verb' => 'mcp',
+                    'x'    => array( 'action' => (string)$action, 'details' => $details, 'via' => 'expmcp' ),
+                ) );
+            }
+            catch ( Throwable $e )
+            {
+                $this->logger->warning( 'expAudit event failed', array( 'action' => $action, 'error' => $e->getMessage() ) );
+            }
+        }
+    }
+
+    /**
+     * The audit taxonomy name of an action: system.mcp.<action>, ranks in
+     * lower case letters, digits and "_", at most six ranks.
+     */
+    public static function auditName( $action )
+    {
+        $ranks = array();
+        foreach ( explode( '.', strtolower( (string)$action ) ) as $rank )
+        {
+            $rank = trim( preg_replace( '/[^a-z0-9_]+/', '_', $rank ), '_' );
+            if ( $rank === '' )
+            {
+                continue;
+            }
+            if ( !preg_match( '/^[a-z]/', $rank ) )
+            {
+                $rank = 'x' . $rank;
+            }
+            $ranks[] = $rank;
+        }
+        if ( $ranks === array() )
+        {
+            $ranks[] = 'write';
+        }
+        if ( count( $ranks ) > 4 )
+        {
+            $ranks = array_merge( array_slice( $ranks, 0, 3 ), array( implode( '_', array_slice( $ranks, 3 ) ) ) );
+        }
+
+        return 'system.mcp.' . implode( '.', $ranks );
+    }
+
+    /**
+     * Checks a module/function policy of the write account, as a kernel view
+     * does before it acts.
+     *
+     * @return array the policy check (accessWord yes or limited, policies)
+     * @throws RuntimeException when the account has no such policy.
+     */
+    public function assertPolicy( $module, $function )
+    {
+        $this->activate();
+
+        $access = $this->user->hasAccessTo( (string)$module, (string)$function );
+        if ( !isset( $access['accessWord'] ) || $access['accessWord'] === 'no' )
+        {
+            throw new RuntimeException( sprintf(
+                "The write account '%s' has no '%s/%s' policy.",
+                $this->login(),
+                $module,
+                $function
+            ) );
+        }
+
+        return $access;
+    }
+
+    /**
+     * Checks a node right of the write account: read, edit, remove, hide,
+     * move, create, ... (eZContentObjectTreeNode::can<Function>()).
+     *
+     * @throws RuntimeException when the account lacks it.
+     */
+    public function assertCanNode( eZContentObjectTreeNode $node, $function )
+    {
+        $this->activate();
+
+        $method = 'can' . ucfirst( (string)$function );
+        if ( !method_exists( $node, $method ) )
+        {
+            throw new RuntimeException( "Unknown node right '{$function}'." );
+        }
+        if ( !$node->$method() )
+        {
+            throw new RuntimeException( sprintf(
+                "The write account '%s' has no '%s' right on node %d.",
+                $this->login(),
+                $function,
+                (int)$node->attribute( 'node_id' )
+            ) );
+        }
+    }
+
+    /**
+     * @return eZUser The write account (activated).
+     */
+    public function user()
+    {
+        $this->activate();
+
+        return $this->user;
     }
 
     /**

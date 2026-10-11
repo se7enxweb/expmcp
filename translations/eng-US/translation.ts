@@ -600,6 +600,42 @@
         <source>All tools</source>
         <translation>All tools</translation>
     </message>
+    <message>
+        <source>Generated service tools</source>
+        <translation>Generated service tools</translation>
+    </message>
+    <message>
+        <source>Generated service tools (off)</source>
+        <translation>Generated service tools (off)</translation>
+    </message>
+    <message>
+        <source>Profile %profile (%source). Read identity of the services: %user. Personal data redacted: %redact. Role write: %role.</source>
+        <translation>Profile %profile (%source). Read identity of the services: %user. Personal data redacted: %redact. Role write: %role.</translation>
+    </message>
+    <message>
+        <source>Profiles and tools</source>
+        <translation>Profiles and tools</translation>
+    </message>
+    <message>
+        <source>Tool profile, %count tools</source>
+        <translation>Tool profile, %count tools</translation>
+    </message>
+    <message>
+        <source>allowed</source>
+        <translation>allowed</translation>
+    </message>
+    <message>
+        <source>no</source>
+        <translation>no</translation>
+    </message>
+    <message>
+        <source>refused</source>
+        <translation>refused</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>yes</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/log</name>
@@ -875,6 +911,98 @@
     <message>
         <source>Input schema as JSON</source>
         <translation>Input schema as JSON</translation>
+    </message>
+    <message>
+        <source>%count tools, %active registered by %profile</source>
+        <translation>%count tools, %active registered by %profile</translation>
+    </message>
+    <message>
+        <source>A server registers one profile: [Tools] Profile in expmcp.ini, or the --profile option of the server. [Tools] Enabled[] adds tools to it, Disabled[] removes them. Write tools also need the write gate, the generated tools [Services] Enabled.</source>
+        <translation>A server registers one profile: [Tools] Profile in expmcp.ini, or the --profile option of the server. [Tools] Enabled[] adds tools to it, Disabled[] removes them. Write tools also need the write gate, the generated tools [Services] Enabled.</translation>
+    </message>
+    <message>
+        <source>Disabled[]</source>
+        <translation>Disabled[]</translation>
+    </message>
+    <message>
+        <source>Enabled[]</source>
+        <translation>Enabled[]</translation>
+    </message>
+    <message>
+        <source>Generated service tools</source>
+        <translation>Generated service tools</translation>
+    </message>
+    <message>
+        <source>Generated service tools, read</source>
+        <translation>Generated service tools, read</translation>
+    </message>
+    <message>
+        <source>Generated service tools, write</source>
+        <translation>Generated service tools, write</translation>
+    </message>
+    <message>
+        <source>Native read-only tools</source>
+        <translation>Native read-only tools</translation>
+    </message>
+    <message>
+        <source>Native tools</source>
+        <translation>Native tools</translation>
+    </message>
+    <message>
+        <source>Native write tools, behind the write gate</source>
+        <translation>Native write tools, behind the write gate</translation>
+    </message>
+    <message>
+        <source>One tool per expservices service, exp_svc_&lt;domain&gt;_&lt;method&gt;. Read services run as [Services] ServiceUserLogin; write services only behind the write gate and when listed in [Services] AllowedWriteServices[].</source>
+        <translation>One tool per expservices service, exp_svc_&lt;domain&gt;_&lt;method&gt;. Read services run as [Services] ServiceUserLogin; write services only behind the write gate and when listed in [Services] AllowedWriteServices[].</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profile</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Profiles</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Read</translation>
+    </message>
+    <message>
+        <source>Registered by the profile %profile</source>
+        <translation>Registered by the profile %profile</translation>
+    </message>
+    <message>
+        <source>The extension expservices is not active, so there are no generated tools.</source>
+        <translation>The extension expservices is not active, so there are no generated tools.</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Write</translation>
+    </message>
+    <message>
+        <source>[Services] Enabled is not true: no generated tool is registered.</source>
+        <translation>[Services] Enabled is not true: no generated tool is registered.</translation>
+    </message>
+    <message>
+        <source>configured</source>
+        <translation>configured</translation>
+    </message>
+    <message>
+        <source>in profile %profile</source>
+        <translation>in profile %profile</translation>
+    </message>
+    <message>
+        <source>not registered: %reason</source>
+        <translation>not registered: %reason</translation>
+    </message>
+    <message>
+        <source>registered</source>
+        <translation>registered</translation>
+    </message>
+    <message>
+        <source>shown</source>
+        <translation>shown</translation>
     </message>
 </context>
 </TS>

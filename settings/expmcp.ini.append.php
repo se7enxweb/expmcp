@@ -19,6 +19,12 @@ Version=0.2.0
 # Wert richtig (die Vorgabe der Bibliothek waeren 3600).
 SessionTtlSeconds=2592000
 
+# How many tools one tools/list answer carries. Clients that follow the
+# nextCursor of the answer get every tool either way; some do not, and stop
+# after the first page. The SDK's own default is 50, below what the profile
+# "all" registers.
+ListPageSize=1000
+
 [TransportSettings]
 # Default transport when --transport is not given: stdio | http
 DefaultTransport=stdio
@@ -52,10 +58,15 @@ AllowWrite=false
 # extension. See README.md, step 5.
 AllowedSiteAccesses[]
 
-# eZ user that write tools act as. Write operations go through the regular
+# User account that write tools act as. Write operations go through the regular
 # eZUser/eZRole policy check under this account — expmcp does not implement a
 # permission model of its own.
 WriteUserLogin=
+
+# exp_role_write changes who may do what, which is the most sensitive write
+# there is. Even with the write gate open the tool refuses every action
+# until this is true, and it never changes the write account's own roles.
+AllowRoleWrite=false
 
 [LogSettings]
 # All logging goes to this file. Nothing may ever be written to stdout while
@@ -74,6 +85,215 @@ RotateKeep=5
 # cannot flood the agent's context window.
 DefaultLimit=25
 MaxLimit=200
+
+# exp_render: at most this many bytes of rendered output are returned.
+RenderMaxBytes=20000
+# exp_cache_info and exp_system_check: at most this many files are counted
+# or hashed per call; the answer says "truncated" when the limit was hit.
+ScanMaxFiles=20000
+
+[Tools]
+# The tool profile this server registers: one of the [ToolProfile_<name>]
+# blocks below. The server's --profile=<name> option overrides it. A tool is
+# registered when the profile names it (Tools[]) or matches it (Patterns[],
+# shell patterns), or Enabled[] adds it -- and never when Disabled[] names or
+# matches it. Write tools additionally need the write gate, the generated
+# service tools [Services] Enabled. See doc/profiles.md.
+Profile=core
+
+# Names or patterns added to any profile.
+Enabled[]
+
+# Names or patterns never registered, whatever the profile says.
+# exp_render is off until it is chosen: rendering a node fills the view
+# cache and runs template code with side effects (view counters, cache
+# blocks), see doc/tools.md.
+Disabled[]
+Disabled[]=exp_render
+
+[ToolProfile_core]
+Description=The tools of 0.2.0 and the read-only tools of tier 1: content, configuration, templates, classes, users, URLs, access, modules, extensions, caches and search. Fits clients that accept about 40 tools.
+Tools[]
+Tools[]=exp_system_info
+Tools[]=exp_ini_resolve
+Tools[]=exp_template_resolve
+Tools[]=exp_class_list
+Tools[]=exp_class_describe
+Tools[]=exp_content_query
+Tools[]=exp_content_get
+Tools[]=exp_fetch
+Tools[]=exp_solr_query
+Tools[]=exp_log_tail
+Tools[]=exp_role_describe
+Tools[]=exp_trash
+Tools[]=exp_user_get
+Tools[]=exp_content_write
+Tools[]=exp_cache_clear
+Tools[]=exp_autoload_regen
+Tools[]=exp_class_write
+Tools[]=exp_user_write
+Tools[]=exp_content_versions
+Tools[]=exp_content_relations
+Tools[]=exp_url
+Tools[]=exp_content_meta
+Tools[]=exp_siteaccess
+Tools[]=exp_access_check
+Tools[]=exp_module
+Tools[]=exp_extension
+Tools[]=exp_cache_info
+Tools[]=exp_search
+Patterns[]
+
+[ToolProfile_content]
+Description=Content work: the native content, location, URL and metadata tools with their write tools, and the generated services of the domains node, object, version, urlalias, location, relation and translation.
+Tools[]
+Tools[]=exp_system_info
+Tools[]=exp_class_list
+Tools[]=exp_class_describe
+Tools[]=exp_content_query
+Tools[]=exp_content_get
+Tools[]=exp_content_versions
+Tools[]=exp_content_relations
+Tools[]=exp_content_meta
+Tools[]=exp_url
+Tools[]=exp_search
+Tools[]=exp_solr_query
+Tools[]=exp_trash
+Tools[]=exp_media
+Tools[]=exp_access_check
+Tools[]=exp_content_job
+Tools[]=exp_content_write
+Tools[]=exp_location_write
+Tools[]=exp_content_meta_write
+Tools[]=exp_url_write
+Patterns[]
+Patterns[]=exp_svc_node_*
+Patterns[]=exp_svc_object_*
+Patterns[]=exp_svc_version_*
+Patterns[]=exp_svc_urlalias_*
+Patterns[]=exp_svc_location_*
+Patterns[]=exp_svc_relation_*
+Patterns[]=exp_svc_translation_*
+
+[ToolProfile_users]
+Description=Accounts, groups, roles and policies: the native user and role tools, access checks, the audit trail, and the generated services of the domains user, usergroup, role, policy and sessionadmin.
+Tools[]
+Tools[]=exp_system_info
+Tools[]=exp_user_get
+Tools[]=exp_user_write
+Tools[]=exp_role_describe
+Tools[]=exp_role_write
+Tools[]=exp_access_check
+Tools[]=exp_audit
+Tools[]=exp_module
+Patterns[]
+Patterns[]=exp_svc_user_*
+Patterns[]=exp_svc_usergroup_*
+Patterns[]=exp_svc_role_*
+Patterns[]=exp_svc_policy_*
+Patterns[]=exp_svc_sessionadmin_*
+
+[ToolProfile_system]
+Description=Running the installation: configuration, templates, modules, extensions, caches, cronjobs, workflows, schema and system checks, and the generated services of the domains system, cache, cronjob, ini, extension, package and workflow.
+Tools[]
+Tools[]=exp_system_info
+Tools[]=exp_ini_resolve
+Tools[]=exp_template_resolve
+Tools[]=exp_template_inspect
+Tools[]=exp_render
+Tools[]=exp_fetch
+Tools[]=exp_log_tail
+Tools[]=exp_module
+Tools[]=exp_extension
+Tools[]=exp_siteaccess
+Tools[]=exp_cache_info
+Tools[]=exp_cache_clear
+Tools[]=exp_autoload_regen
+Tools[]=exp_cronjob
+Tools[]=exp_catalog
+Tools[]=exp_db_schema
+Tools[]=exp_system_check
+Tools[]=exp_workflow
+Tools[]=exp_inventory
+Patterns[]
+Patterns[]=exp_svc_system_*
+Patterns[]=exp_svc_cache_*
+Patterns[]=exp_svc_cronjob_*
+Patterns[]=exp_svc_ini_*
+Patterns[]=exp_svc_extension_*
+Patterns[]=exp_svc_package_*
+Patterns[]=exp_svc_workflow_*
+
+[ToolProfile_shop]
+Description=The shop: orders, products, currencies and VAT (customer data redacted), information collections, and the generated services of the commerce domains.
+Tools[]
+Tools[]=exp_system_info
+Tools[]=exp_commerce
+Tools[]=exp_info_collection
+Tools[]=exp_class_list
+Tools[]=exp_content_query
+Tools[]=exp_content_get
+Patterns[]
+Patterns[]=exp_svc_order_*
+Patterns[]=exp_svc_product_*
+Patterns[]=exp_svc_basket_*
+Patterns[]=exp_svc_currency_*
+Patterns[]=exp_svc_vat_*
+Patterns[]=exp_svc_discount_*
+Patterns[]=exp_svc_payment_*
+Patterns[]=exp_svc_shipping_*
+Patterns[]=exp_svc_wishlist_*
+
+[ToolProfile_services]
+Description=The expservices bridge: exp_service and exp_service_write, and one generated tool per service (exp_svc_<domain>_<method>). Needs [Services] Enabled=true.
+Tools[]
+Tools[]=exp_system_info
+Tools[]=exp_service
+Tools[]=exp_service_write
+Patterns[]
+Patterns[]=exp_svc_*
+
+[ToolProfile_all]
+Description=Every tool that exists on this server: all native tools and every generated service tool. Several hundred tools; for clients without a tool cap.
+Tools[]
+Patterns[]
+Patterns[]=*
+
+[Services]
+# The bridge to the remote services of expservices (ezjscore/call/exp<domain>
+# ::<method>): the tools exp_service and exp_service_write, and one generated
+# tool per service, exp_svc_<domain>_<method>. Off by default. Used only
+# where the extension expservices is active; see doc/services.md.
+Enabled=false
+
+# The account the read services, exp_search and exp_service run as: each
+# service's own access check and the ezjscore/call policy are checked for
+# it, exactly as for a person calling the web route. Empty: the anonymous
+# user, which sees what a visitor sees.
+ServiceUserLogin=
+
+# Domains whose read services are reachable (shell patterns, e.g. node,
+# url*). * = every domain.
+AllowedReadDomains[]
+AllowedReadDomains[]=*
+
+# Write services that may be called, as <domain>::<method> (patterns
+# allowed, e.g. node::setPriority, tags::*) or as the generated tool name.
+# Empty denies every write service. They run as [Security] WriteUserLogin,
+# and only on a server whose write gate is open.
+AllowedWriteServices[]
+
+# Native ezjscore server functions exp_service may call, as
+# <class>::<function> (e.g. ezjsc::time). They read the web request itself,
+# so each one is a decision; empty allows none.
+AllowedNativeFunctions[]
+
+[Privacy]
+# Personal data (e-mail addresses, IP addresses, user agents, names and
+# addresses of customers, ...) in the answers of exp_audit, exp_commerce,
+# exp_info_collection, exp_inventory and of every service tool is replaced
+# by "[redacted]". false shows it to the AI client as it is stored.
+RedactPersonalData=true
 
 [AdminSettings]
 # The admin module "mcp" (Setup > MCP). Its console and self-test start the

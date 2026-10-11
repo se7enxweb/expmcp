@@ -8,6 +8,7 @@
  *
  * Usage:
  *   php extension/expmcp/bin/php/tools.php --siteaccess=<name> [--name=<tool>] [--schema] [--json] [--read-only]
+ *       [--profile=<name>] [--active] [--native] [--generated] [--profiles]
  *   (or ./console ext:expmcp:tools)
  *   --help shows the options.
  *
@@ -27,7 +28,12 @@ $script = eZScript::instance( array(
     'use-extensions' => true,
 ) );
 $script->startup();
-$options = $script->getOptions( '[name:][schema][json][read-only]', '', array(
+$options = $script->getOptions( '[name:][schema][json][read-only][profile:][active][native][generated][profiles]', '', array(
+    'profile'   => 'Say for this tool profile which tools a server registers and why (default [Tools] Profile)',
+    'active'    => 'Only the tools the profile registers (write tools counted as if the write gate were open)',
+    'native'    => 'Only the native tools',
+    'generated' => 'Only the generated service tools (exp_svc_*)',
+    'profiles'  => 'List the profiles with their tool counts and stop',
     'name'      => 'Show only this tool, with its full description',
     'schema'    => 'Print the JSON input schema of each tool under its arguments',
     'json'      => 'Print name, description, write flag and input schema as JSON',
@@ -35,7 +41,27 @@ $options = $script->getOptions( '[name:][schema][json][read-only]', '', array(
 ) );
 $script->initialize();
 
-$tools = expMcpToolCatalog::all();
+$profile   = $options['profile'] ? (string)$options['profile'] : null;
+$selection = new expMcpToolSelection( expMcpAdmin::ini(), $profile );
+if ( $selection->error() !== '' )
+{
+    $cli->error( 'FAIL ' . $selection->error() );
+    $script->shutdown( 1 );
+}
+
+if ( $options['profiles'] )
+{
+    foreach ( $selection->profiles() as $name => $definition )
+    {
+        $c = expMcpToolCatalog::counts( $name );
+        $cli->output( sprintf( '%-10s %4d tools (%d read, %d write)%s', $name, $c['active_read'] + $c['active_write'],
+            $c['active_read'], $c['active_write'], $name === $selection->profile() ? '  <- ' . $selection->source() : '' ) );
+        $cli->output( '           ' . wordwrap( $definition['description'], 100, "\n           " ) );
+    }
+    $script->shutdown( 0 );
+}
+
+$tools = expMcpToolCatalog::annotate( $profile, true );
 if ( !$tools )
 {
     $cli->error( 'FAIL no tools found: ' . expMcpToolCatalog::error() );
@@ -54,6 +80,18 @@ if ( $options['read-only'] )
 {
     $tools = array_filter( $tools, static function ( $t ) { return !$t['write']; } );
 }
+if ( $options['active'] )
+{
+    $tools = array_filter( $tools, static function ( $t ) { return $t['active']; } );
+}
+if ( $options['native'] )
+{
+    $tools = array_filter( $tools, static function ( $t ) { return !$t['generated']; } );
+}
+if ( $options['generated'] )
+{
+    $tools = array_filter( $tools, static function ( $t ) { return $t['generated']; } );
+}
 
 if ( $options['json'] )
 {
@@ -61,6 +99,7 @@ if ( $options['json'] )
     foreach ( $tools as $tool )
     {
         $out[] = array( 'name' => $tool['name'], 'write' => $tool['write'], 'class' => $tool['class'],
+                        'generated' => $tool['generated'], 'active' => $tool['active'], 'reason' => $tool['reason'],
                         'description' => $tool['description'], 'inputSchema' => $tool['schema'] );
     }
     $cli->output( expMcpAdmin::prettyJson( $out ) );
@@ -69,7 +108,9 @@ if ( $options['json'] )
 
 foreach ( $tools as $tool )
 {
-    $cli->output( $tool['name'] . ( $tool['write'] ? '  [write, gated]' : '  [read-only]' ) );
+    $cli->output( $tool['name'] . ( $tool['write'] ? '  [write, gated]' : '  [read-only]' )
+                  . ( $tool['generated'] ? '  [generated]' : '' )
+                  . ( $tool['active'] ? '  registered: ' : '  not registered: ' ) . $tool['reason'] );
     $description = $tool['description'];
     if ( !$options['name'] && mb_strlen( $description ) > 110 )
     {
@@ -88,6 +129,8 @@ foreach ( $tools as $tool )
     }
     $cli->output();
 }
-$cli->output( count( $tools ) . ' tool(s); * = required argument. Run one with ext:expmcp:call (write tools need --allow-write).' );
+$active = count( array_filter( $tools, static function ( $t ) { return $t['active']; } ) );
+$cli->output( sprintf( '%d tool(s), %d registered by profile %s (%s); * = required argument. Run one with ext:expmcp:call (write tools need --allow-write).',
+    count( $tools ), $active, $selection->profile(), $selection->source() ) );
 
 $script->shutdown( 0 );

@@ -75,6 +75,64 @@ class expMcpSettings
         return self::enabled( $ini ?? self::ini(), 'LegacyToolNames' );
     }
 
+    /**
+     * A boolean setting: true/enabled/yes/1 and false/disabled/no/0, $default
+     * when the setting is missing or empty.
+     */
+    public static function flag( eZINI $ini, $block, $name, $default )
+    {
+        if ( !$ini->hasVariable( $block, $name ) )
+        {
+            return (bool)$default;
+        }
+
+        $value = strtolower( trim( (string)$ini->variable( $block, $name ) ) );
+        if ( in_array( $value, array( 'true', 'enabled', 'yes', '1', 'on' ), true ) )
+        {
+            return true;
+        }
+        if ( in_array( $value, array( 'false', 'disabled', 'no', '0', 'off' ), true ) )
+        {
+            return false;
+        }
+
+        return (bool)$default;
+    }
+
+    /**
+     * A list setting without its empty entries.
+     *
+     * @return string[]
+     */
+    public static function listSetting( eZINI $ini, $block, $name )
+    {
+        if ( !$ini->hasVariable( $block, $name ) )
+        {
+            return array();
+        }
+
+        $value = $ini->variable( $block, $name );
+
+        return array_values( array_filter( array_map( 'trim', (array)$value ), static function ( $v ) {
+            return is_string( $v ) && $v !== '';
+        } ) );
+    }
+
+    /**
+     * A scalar setting, $default when missing or empty.
+     */
+    public static function value( eZINI $ini, $block, $name, $default = '' )
+    {
+        if ( !$ini->hasVariable( $block, $name ) )
+        {
+            return $default;
+        }
+
+        $value = $ini->variable( $block, $name );
+
+        return ( $value === '' || $value === null || is_array( $value ) ) ? $default : $value;
+    }
+
     private static function enabled( eZINI $ini, $name )
     {
         if ( !$ini->hasVariable( 'Compatibility', $name ) )

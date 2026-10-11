@@ -25,7 +25,7 @@ class expMcpContentWriteTool extends expMcpToolBase
         eZINI $ini,
         expMcpWriteGuard $guardian
     ) {
-        parent::__construct( $security, $logger, $siteAccess, $ini );
+        parent::__construct( $security, $logger, $siteAccess, $ini, $guardian );
         $this->guardian = $guardian;
     }
 
@@ -219,7 +219,7 @@ class expMcpContentWriteTool extends expMcpToolBase
             return array( 'error' => 'update requires at least one entry in "attributes".' );
         }
 
-        $object = $this->resolveObject( $nodeId, $objectId, $remoteId );
+        $object = $this->findObject( $nodeId, $objectId, $remoteId );
         if ( !$object instanceof eZContentObject )
         {
             return array( 'error' => 'No content object found for the given identifier.' );
@@ -345,7 +345,7 @@ class expMcpContentWriteTool extends expMcpToolBase
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
-    private function resolveObject( $nodeId, $objectId, $remoteId )
+    private function findObject( $nodeId, $objectId, $remoteId )
     {
         if ( $nodeId !== null )
         {

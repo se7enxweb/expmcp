@@ -600,6 +600,42 @@
         <source>All tools</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Generated service tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generated service tools (off)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Profile %profile (%source). Read identity of the services: %user. Personal data redacted: %redact. Role write: %role.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Profiles and tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tool profile, %count tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>allowed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>no</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>refused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/log</name>
@@ -874,6 +910,98 @@
     </message>
     <message>
         <source>Input schema as JSON</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%count tools, %active registered by %profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A server registers one profile: [Tools] Profile in expmcp.ini, or the --profile option of the server. [Tools] Enabled[] adds tools to it, Disabled[] removes them. Write tools also need the write gate, the generated tools [Services] Enabled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disabled[]</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enabled[]</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generated service tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generated service tools, read</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generated service tools, write</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Native read-only tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Native tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Native write tools, behind the write gate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>One tool per expservices service, exp_svc_&lt;domain&gt;_&lt;method&gt;. Read services run as [Services] ServiceUserLogin; write services only behind the write gate and when listed in [Services] AllowedWriteServices[].</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Registered by the profile %profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The extension expservices is not active, so there are no generated tools.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>[Services] Enabled is not true: no generated tool is registered.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>configured</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>in profile %profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>not registered: %reason</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>registered</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>shown</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

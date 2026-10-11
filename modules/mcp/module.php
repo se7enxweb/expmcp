@@ -26,7 +26,8 @@ $ViewList['tools'] = array(
     'default_navigation_part' => 'ezsetupnavigationpart',
     'script' => 'tools.php',
     'functions' => array( 'dashboard' ),
-    'params' => array() );
+    'params' => array(),
+    'unordered_params' => array( 'profile' => 'Profile' ) );
 
 $ViewList['console'] = array(
     'default_navigation_part' => 'ezsetupnavigationpart',

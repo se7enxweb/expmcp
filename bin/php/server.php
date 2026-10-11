@@ -16,6 +16,7 @@
  *   --port=<n>              HTTP only. Default [TransportSettings] Port (8080 when unset).
  *   --path=<path>           HTTP only. MCP endpoint path, default [TransportSettings] Path (/mcp when unset).
  *   --allow-write           Arms write tools. Also requires [Security] AllowWrite=true and the stdio transport.
+ *   --profile=<name>        Tool profile to register ([ToolProfile_<name>] of expmcp.ini); default [Tools] Profile.
  *   --help
  *
  * Nothing but JSON-RPC is written to stdout; logging goes to [LogSettings] LogFile.
@@ -58,27 +59,21 @@ foreach ( array(
     'classes/expmcpbootstrap.php',
     'classes/expmcpsettings.php',
     'classes/expmcpsecurity.php',
+    'classes/expmcpidentity.php',
+    'classes/expmcptoolselection.php',
     'classes/expmcpwriteguard.php',
     'classes/tools/expmcptoolbase.php',
-    'classes/tools/expmcpsysteminfotool.php',
-    'classes/tools/expmcpiniresolvetool.php',
-    'classes/tools/expmcptemplateresolvetool.php',
-    'classes/tools/expmcpclasstool.php',
-    'classes/tools/expmcpcontenttool.php',
-    'classes/tools/expmcpfetchtool.php',
-    'classes/tools/expmcpsolrquerytool.php',
-    'classes/tools/expmcplogtailtool.php',
-    'classes/tools/expmcproletool.php',
-    'classes/tools/expmcptrashtool.php',
-    'classes/tools/expmcpusertool.php',
-    'classes/tools/expmcpcontentwritetool.php',
-    'classes/tools/expmcpmaintenancetool.php',
-    'classes/tools/expmcpclasswritetool.php',
-    'classes/expmcpserverfactory.php',
 ) as $classFile )
 {
     require_once $rootDir . '/extension/expmcp/' . $classFile;
 }
+// Every tool class; a tool that extends another one comes after it
+// (expmcpservicewritetool.php sorts after expmcpservicetool.php).
+foreach ( glob( $rootDir . '/extension/expmcp/classes/tools/expmcp*tool.php' ) ?: array() as $classFile )
+{
+    require_once $classFile;
+}
+require_once $rootDir . '/extension/expmcp/classes/expmcpserverfactory.php';
 
 $options = getopt( '', array(
     'siteaccess:',
@@ -87,6 +82,7 @@ $options = getopt( '', array(
     'port:',
     'path:',
     'allow-write',
+    'profile:',
     'help',
 ) );
 
@@ -170,7 +166,8 @@ try
     $security = new expMcpSecurity( $ini, $wantsWrite, $transportName );
     $security->assertSiteAccessAllowed( $siteAccess );
 
-    $factory = new expMcpServerFactory( $ini, $logger, $security, $siteAccess );
+    $profile = isset( $options['profile'] ) ? (string)$options['profile'] : null;
+    $factory = new expMcpServerFactory( $ini, $logger, $security, $siteAccess, $profile );
     $server  = $factory->build();
 
     $transport = expmcp_make_transport( $transportName, $options, $ini, $logger );
@@ -179,6 +176,7 @@ try
         'transport'  => $transportName,
         'siteaccess' => $siteAccess,
         'write'      => $security->writeEnabled(),
+        'profile'    => $factory->selection()->profile(),
     ) );
 
     $server->listen( $transport );
@@ -284,6 +282,8 @@ expmcp — MCP server for Exponential
   --path=<path>             HTTP only, default [TransportSettings] Path (/mcp when unset)
   --allow-write             Arm write tools (also needs [Security] AllowWrite=true
                             and the stdio transport)
+  --profile=<name>          Tool profile ([ToolProfile_<name>] of expmcp.ini),
+                            default [Tools] Profile
   --help                    This text
 
 TXT;

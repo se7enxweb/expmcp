@@ -52,11 +52,31 @@ class expMcpStdioClient
      * @param bool $allowWrite Start the server with --allow-write. The admin module never does;
      *                         the server still registers write tools only when [Security] AllowWrite=true.
      */
-    public function __construct( $siteAccess, $timeout = 30, $allowWrite = false )
+    /** @var string|null Tool profile passed as --profile, null for [Tools] Profile. */
+    private $profile = null;
+
+    public function __construct( $siteAccess, $timeout = 30, $allowWrite = false, ?string $profile = null )
     {
         $this->siteAccess = (string)$siteAccess;
         $this->timeout    = max( 5.0, (float)$timeout );
         $this->allowWrite = (bool)$allowWrite;
+        $this->profile    = ( $profile === null || $profile === '' ) ? null : $profile;
+    }
+
+    /**
+     * The profile a call of $toolName needs: null (the configured one) when
+     * that profile registers the tool, else "all", so the console and the
+     * call command reach every tool the server can have.
+     */
+    public static function profileFor( $toolName )
+    {
+        $selection = new expMcpToolSelection( expMcpAdmin::ini() );
+        if ( $selection->error() === '' && $selection->isActive( (string)$toolName ) )
+        {
+            return null;
+        }
+
+        return isset( $selection->profiles()['all'] ) ? 'all' : null;
     }
 
     /**
@@ -115,11 +135,20 @@ class expMcpStdioClient
 
             if ( $listTools )
             {
-                $list = $this->request( 'tools/list', null );
-                if ( isset( $list['result']['tools'] ) && is_array( $list['result']['tools'] ) )
+                // Follow nextCursor: the list can come in pages.
+                $cursor = null;
+                $pages  = 0;
+                do
                 {
-                    $report['tools'] = $list['result']['tools'];
+                    $list = $this->request( 'tools/list', $cursor === null ? null : array( 'cursor' => $cursor ) );
+                    if ( !isset( $list['result']['tools'] ) || !is_array( $list['result']['tools'] ) )
+                    {
+                        break;
+                    }
+                    $report['tools'] = array_merge( (array)$report['tools'], $list['result']['tools'] );
+                    $cursor = $list['result']['nextCursor'] ?? null;
                 }
+                while ( is_string( $cursor ) && $cursor !== '' && ++$pages < 100 );
             }
 
             foreach ( $calls as $call )
@@ -194,7 +223,8 @@ class expMcpStdioClient
         $this->command = array_merge(
             expMcpAdmin::nicePrefix(),
             array( $php, $script, '--siteaccess=' . $this->siteAccess ),
-            $this->allowWrite ? array( '--allow-write' ) : array()
+            $this->allowWrite ? array( '--allow-write' ) : array(),
+            $this->profile !== null ? array( '--profile=' . $this->profile ) : array()
         );
 
         $this->process = proc_open(

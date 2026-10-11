@@ -23,7 +23,7 @@ class expMcpTrashTool extends expMcpToolBase
         eZINI $ini,
         ?expMcpWriteGuard $guardian = null
     ) {
-        parent::__construct( $security, $logger, $siteAccess, $ini );
+        parent::__construct( $security, $logger, $siteAccess, $ini, $guardian );
         $this->guardian = $guardian;
     }
 
@@ -95,23 +95,6 @@ class expMcpTrashTool extends expMcpToolBase
                 return array( 'error' => $e->getMessage() );
             }
         } );
-    }
-
-    /**
-     * @throws RuntimeException when the server is read-only.
-     */
-    private function assertWritable( $action )
-    {
-        if ( $this->guardian instanceof expMcpWriteGuard )
-        {
-            return;
-        }
-
-        throw new RuntimeException( sprintf(
-            "'%s' needs write access, which is off: %s.",
-            $action,
-            implode( '; ', $this->security->writeBlockedReasons() )
-        ) );
     }
 
     private function listTrash( $limit, $offset )

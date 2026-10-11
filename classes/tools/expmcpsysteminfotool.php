@@ -9,6 +9,14 @@
  */
 class expMcpSystemInfoTool extends expMcpToolBase
 {
+    /** @var Closure|null Returns the server's tool report (expMcpServerFactory::toolReport()). */
+    private $reporter = null;
+
+    public function setReporter( Closure $reporter )
+    {
+        $this->reporter = $reporter;
+    }
+
     /**
      * JSON Schema handed to the MCP client. No parameters — the tool reports
      * on the siteaccess the server was started with.
@@ -25,7 +33,7 @@ class expMcpSystemInfoTool extends expMcpToolBase
     public static function description()
     {
         return 'Reports live Exponential runtime state: active siteaccess, available siteaccesses, '
-             . 'active extensions, database handler, PHP and kernel versions. Use this to ground '
+             . 'the tool profile and which tools are registered, active extensions, database handler, PHP and kernel versions. Use this to ground '
              . 'assumptions about how the installation is actually configured.';
     }
 
@@ -44,6 +52,14 @@ class expMcpSystemInfoTool extends expMcpToolBase
                 'allowed_siteaccesses'  => $this->security->allowedSiteAccesses(),
                 'write_enabled'         => $this->security->writeEnabled(),
                 'legacy_tool_names'     => expMcpSettings::legacyToolNames( $this->ini ),
+                'tools'                 => $this->reporter instanceof Closure ? ( $this->reporter )() : null,
+                'features'              => array(
+                    'expservices'  => self::featureAvailable( 'expservices' ),
+                    'content_jobs' => self::featureAvailable( 'contentjobs' ),
+                    'audit'        => self::featureAvailable( 'audit' ),
+                    'eztags'       => self::featureAvailable( 'eztags' ),
+                ),
+                'redact_personal_data'  => $this->redacting(),
                 'active_extensions'     => $this->activeExtensions( $siteIni ),
                 'database'              => $this->databaseInfo(),
                 'versions'              => $this->versions(),

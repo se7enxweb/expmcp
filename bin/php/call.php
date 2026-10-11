@@ -33,7 +33,8 @@ $script = eZScript::instance( array(
     'use-extensions' => true,
 ) );
 $script->startup();
-$options = $script->getOptions( '[tool:][args:][raw][allow-write][timeout:]', '', array(
+$options = $script->getOptions( '[tool:][args:][raw][allow-write][timeout:][profile:]', '', array(
+    'profile'     => 'Tool profile the server starts with; default: [Tools] Profile when it has the tool, else all',
     'tool'        => 'The tool to run, e.g. exp_system_info (list them with ext:expmcp:tools)',
     'args'        => 'Arguments as a JSON object, default {}',
     'raw'         => 'Print the whole JSON-RPC response instead of the tool result',
@@ -75,10 +76,11 @@ if ( $options['args'] !== null && trim( (string)$options['args'] ) !== '' )
 }
 
 $timeout = $options['timeout'] ? (int)$options['timeout'] : (int)expMcpAdmin::setting( 'AdminSettings', 'ConsoleTimeout', 30 );
-$client  = new expMcpStdioClient( $siteAccess, $timeout, (bool)$options['allow-write'] );
+$profile = $options['profile'] ? (string)$options['profile'] : expMcpStdioClient::profileFor( $tool['legacy_of'] ?? $toolName );
+$client  = new expMcpStdioClient( $siteAccess, $timeout, (bool)$options['allow-write'], $profile );
 $report  = $client->run( array( array( 'name' => $toolName, 'arguments' => $arguments ) ), true );
 // The dashboard shows the read-only tool list; a run with --allow-write is not stored.
-if ( is_array( $report['tools'] ) && !$options['allow-write'] )
+if ( is_array( $report['tools'] ) && !$options['allow-write'] && $profile === null )
 {
     expMcpAdmin::writeState( 'tools-' . $siteAccess, array( 'time' => time(), 'tools' => $report['tools'] ) );
 }
@@ -107,7 +109,8 @@ else
 $failed = $result['is_error'] || ( is_array( $result['payload'] ) && isset( $result['payload']['error'] ) );
 fwrite( STDERR, sprintf( "%s %s on %s: %d ms call, %d ms start to stop, %d tools registered%s%s\n",
     $failed ? 'FAIL' : 'PASS', $toolName, $siteAccess, $result['elapsed_ms'], $report['elapsed_ms'],
-    is_array( $report['tools'] ) ? count( $report['tools'] ) : 0, $options['allow-write'] ? ', --allow-write' : '',
+    is_array( $report['tools'] ) ? count( $report['tools'] ) : 0,
+    ( $options['allow-write'] ? ', --allow-write' : '' ) . ( $profile !== null ? ", --profile={$profile}" : '' ),
     $failed && !$result['is_error'] ? ', the tool reported an error' : '' ) );
 
 $script->shutdown( $failed ? 1 : 0 );
