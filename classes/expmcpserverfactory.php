@@ -535,6 +535,27 @@ class expMcpServerFactory
             inputSchema: expMcpUserTool::getInputSchema()
         );
 
+        // The expservices bridge, read side. Registered also where expservices
+        // or [Services] Enabled is missing, and then says so: a client looking
+        // for a service learns why there is none.
+        $serviceTool = new expMcpServiceTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $domain = null,
+                ?string $method = null,
+                $args = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $serviceTool, $answer ) {
+                return $answer( $serviceTool->run( $action, $domain, $method, $args, $limit, $offset ) );
+            },
+            name: 'exp_service',
+            description: expMcpServiceTool::description(),
+            inputSchema: expMcpServiceTool::inputSchema()
+        );
+
     }
 
     /**
@@ -661,6 +682,22 @@ class expMcpServerFactory
             name: 'exp_user_write',
             description: expMcpUserTool::writeDescription(),
             inputSchema: expMcpUserTool::writeInputSchema()
+        );
+
+        $serviceWrite = new expMcpServiceWriteTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $domain,
+                string $method,
+                $args = null,
+                ?array $post = null
+            ) use ( $serviceWrite, $answer ) {
+                return $answer( $serviceWrite->runWrite( $domain, $method, $args, $post ) );
+            },
+            name: 'exp_service_write',
+            description: expMcpServiceWriteTool::writeDescription(),
+            inputSchema: expMcpServiceWriteTool::writeInputSchema()
         );
 
     }

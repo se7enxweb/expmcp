@@ -67,6 +67,8 @@ foreach ( array(
 {
     require_once $rootDir . '/extension/expmcp/' . $classFile;
 }
+// The generated service tools (expservices bridge).
+require_once $rootDir . '/extension/expmcp/classes/expmcpservicecatalog.php';
 // Every tool class; a tool that extends another one comes after it
 // (expmcpservicewritetool.php sorts after expmcpservicetool.php).
 foreach ( glob( $rootDir . '/extension/expmcp/classes/tools/expmcp*tool.php' ) ?: array() as $classFile )

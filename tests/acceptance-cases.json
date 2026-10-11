@@ -21,14 +21,98 @@
         "exp_cache_clear":      { "mode": "write", "required": [], "alias": true },
         "exp_autoload_regen":   { "mode": "write", "required": [], "alias": true },
         "exp_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ], "alias": true },
-        "exp_user_write":       { "mode": "write", "required": [ "action" ], "alias": true }
+        "exp_user_write":       { "mode": "write", "required": [ "action" ], "alias": true },
+
+        "exp_service":          { "mode": "read_only", "required": [] },
+        "exp_service_write":    { "mode": "write", "required": [ "domain", "method" ] }
     },
 
     "exclusions": {
         "exp_content_write":  "Every successful call creates, changes or deletes content in the database the probe runs against. Only refusals are tested.",
         "exp_class_write":    "Every successful call changes a content class, and with it every object of that class. Only refusals are tested.",
         "exp_user_write":     "Every successful call creates or changes an account. Only refusals are tested.",
-        "exp_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless."
+        "exp_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless.",
+        "exp_service_write": "Every successful call runs a write service of expservices. Only refusals are tested here; the allowlisted call is tested on objects the test creates itself."
+    },
+
+    "generated": {
+        "about": "Generic probe of the generated service tools (exp_svc_<domain>_<method>), checked when expservices is active and [Services] Enabled is true: the count the server reports, names and schemas, five read services, and no generated write tool on a read-only server.",
+        "min_read": 100,
+        "cases": [
+            {
+                "name": "node get returns the root node",
+                "tool": "exp_svc_node_get",
+                "arguments": {
+                    "node_id": 2
+                },
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_present": [
+                    "data.object"
+                ]
+            },
+            {
+                "name": "node children are paged",
+                "tool": "exp_svc_node_children",
+                "arguments": {
+                    "node_id": 2,
+                    "limit": 2
+                },
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_max_items": {
+                    "data": 2
+                },
+                "expect_present": [
+                    "meta.total"
+                ]
+            },
+            {
+                "name": "class identifiers are listed",
+                "tool": "exp_svc_class_identifiers",
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_nonempty": [
+                    "data"
+                ]
+            },
+            {
+                "name": "class list answers",
+                "tool": "exp_svc_class_list",
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_nonempty": [
+                    "data"
+                ]
+            },
+            {
+                "name": "services version answers",
+                "tool": "exp_svc_services_version",
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_present": [
+                    "data.expservices"
+                ]
+            },
+            {
+                "name": "a missing node is an error envelope",
+                "tool": "exp_svc_node_get",
+                "arguments": {
+                    "node_id": 999999999
+                },
+                "expect_subset": {
+                    "ok": false,
+                    "error": {
+                        "code": 404
+                    }
+                }
+            }
+        ]
     },
 
     "cases": [
@@ -256,6 +340,67 @@
             "modes": [ "write" ],
             "arguments": { "action": "no_such_action" },
             "error_contains": "Value must be one of the allowed values"
+        },
+
+        {
+            "name": "service domains are listed, or the bridge says why not",
+            "tool": "exp_service",
+            "expect_one_of": [
+                "domains",
+                "error"
+            ]
+        },
+        {
+            "name": "service describe refuses an unknown domain",
+            "tool": "exp_service",
+            "arguments": {
+                "action": "describe",
+                "domain": "no_such_domain_xyz"
+            },
+            "error_contains": "no_such_domain_xyz"
+        },
+        {
+            "name": "service call refuses a write service",
+            "tool": "exp_service",
+            "arguments": {
+                "action": "call",
+                "domain": "node",
+                "method": "remove",
+                "args": {
+                    "node_id": 2
+                }
+            },
+            "error_contains": "service"
+        },
+        {
+            "name": "service write refuses a service off the allowlist",
+            "tool": "exp_service_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "domain": "node",
+                "method": "remove",
+                "args": {
+                    "node_id": 2
+                }
+            },
+            "error_contains": "AllowedWriteServices"
+        },
+        {
+            "name": "service write refuses a read service",
+            "tool": "exp_service_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "domain": "node",
+                "method": "get",
+                "args": {
+                    "node_id": 2
+                }
+            },
+            "error_contains": "service"
         }
     ]
 }

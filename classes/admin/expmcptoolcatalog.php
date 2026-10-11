@@ -475,6 +475,7 @@ class expMcpToolCatalog
             'exp_trash'            => array( 'limit' => 10 ),
             'exp_user_get'         => array( 'login' => 'anonymous' ),
             'about' => 'Example arguments for expMcpToolCatalog::exampleArguments() (console starts with them). Only exp_content_job is read-only; the write tools are never run by the console, the examples are for the tools view.',
+            'exp_service' => array( 'action' => 'domains' ),
         );
 
         if ( isset( $examples[$name] ) )
