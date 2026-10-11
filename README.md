@@ -18,6 +18,11 @@ tool list, console, log viewer, resolved settings and self-test; command line
 tools (`./console ext:expmcp:*`); and a cronjob part `mcp` for log rotation,
 cleanup and a periodic self-test. See [Administration](#administration).
 
+Up to 0.2.0 the extension was called **ezmcp**, its tools `ez_*` and its
+settings file `ezmcp.ini`. Old tool names, `ezmcp.ini` files and the old
+entry point keep working through `[Compatibility]` in `expmcp.ini`; see
+[doc/upgrading.md](doc/upgrading.md).
+
 No eep code is bundled. eep was read as a reference for kernel call sequences
 and its bootstrap shape; everything here is written fresh, which keeps expmcp at
 GPL-2.0 as declared in `extension.xml` rather than inheriting eep's GPL-3.
@@ -557,4 +562,5 @@ the admin module, and runs the self-test. Hourly is enough. See
 | [doc/admin-module.md](doc/admin-module.md) | Setup > MCP |
 | [doc/architecture.md](doc/architecture.md) | How the server, the module and the tools fit together |
 | [doc/troubleshooting.md](doc/troubleshooting.md) | Common problems and their fixes |
+| [doc/upgrading.md](doc/upgrading.md) | Upgrading from ezmcp 0.2.0: the renamed names and the compatibility switches |
 | [doc/changelog/](doc/changelog/) | Changes per version |

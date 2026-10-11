@@ -13,6 +13,25 @@ The server writes start-up errors to stderr as one line beginning with
 `expmcp:` and to `var/log/expmcp.log`. An AI client usually shows only "failed
 to connect"; run the same command in a terminal to see the line.
 
+## After the update from ezmcp 0.2.0
+
+- **The client reports the server as failed.** It is registered with
+  `extension/ezmcp/bin/php/ezmcp_server.php`, which no longer exists. Put the
+  stand-in in place or re-register the client with
+  `extension/expmcp/bin/php/server.php` ([upgrading.md](upgrading.md#old-entry-point-legacyezmcpbinphpezmcp_serverphp)).
+- **Every siteaccess is refused.** The allowlist is in an `ezmcp.ini` file and
+  `[Compatibility] LegacySettings` is disabled, or the file sets nothing an
+  `expmcp.ini` file does not override. `ext:expmcp:status` lists the values
+  taken from `ezmcp.ini`; rename the files to `expmcp.ini.append.php`.
+- **The log view is empty.** The log is now `var/log/expmcp.log`; the old
+  entries stay in `var/log/ezmcp.log`.
+- **Answers end with "Deprecated tool name".** The client or a prompt still
+  calls an `ez_*` name. Replace `ez_` by `exp_`.
+- **Classes are missing or the wrong ones load.** `extension/ezmcp` and
+  `extension/expmcp` are both complete copies; both carry `expMcpAdmin` and the
+  module `mcp`. Keep only expmcp (the stand-in directory with nothing but
+  `bin/php/ezmcp_server.php` is fine), then regenerate the autoloads.
+
 ## The SDK or vendor/autoload.php is missing
 
 Symptoms: `ext:expmcp:status` shows `SDK  NOT INSTALLED (composer install in extension/expmcp)`;

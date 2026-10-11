@@ -105,6 +105,17 @@ Used by the admin module (Setup > MCP), the CLI commands and the cronjob.
 The admin module keeps its state (last self-test, resolved settings, the
 tool list a started server reported) as JSON files in `<var dir>/mcp/`.
 
+## [Compatibility]
+
+Up to 0.2.0 the extension was called ezmcp. These switches keep an
+installation and its AI clients working through the rename; the steps to move
+over, and what each switch does in detail, are in [upgrading.md](upgrading.md).
+
+| Setting | Default | Effect |
+|---|---|---|
+| `LegacyToolNames` | `enabled` | Registers every tool a second time under its old name (`ez_system_info` next to `exp_system_info`), described as deprecated. A call through an old name returns the same result plus a note naming the new tool, and is logged. `disabled`: only the `exp_*` names exist |
+| `LegacySettings` | `enabled` | Applies every value an `ezmcp.ini` file sets (`settings/override`, a siteaccess, a settings extension) where `expmcp.ini` sets nothing itself outside the extension's defaults. Reported in the server log, by `ext:expmcp:status` and on the dashboard. `disabled`: `ezmcp.ini` files are ignored |
+
 ## Other settings files the extension ships
 
 These need no change; they are listed so you know what activating the

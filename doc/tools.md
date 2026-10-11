@@ -13,6 +13,12 @@ You can print them yourself at any time:
 ./console ext:expmcp:tools -s <siteaccess> --name=exp_fetch     # one tool, full description
 ```
 
+**Old names.** Up to 0.2.0 the tools were called `ez_*` (`ez_system_info`,
+`ez_ini_resolve`, ...). While `expmcp.ini [Compatibility] LegacyToolNames` is
+enabled (the default), every tool is registered under its old name as well,
+described as deprecated; a call through an old name gives the same result and
+a second text item naming the new tool. See [upgrading.md](upgrading.md).
+
 ## Conventions shared by all tools
 
 **Result envelope.** Every tool answers with one MCP `text` content item whose
@@ -98,6 +104,7 @@ Output:
 | `available_siteaccesses` | string[] | `site.ini [SiteAccessSettings] AvailableSiteAccessList` |
 | `allowed_siteaccesses` | string[] | `expmcp.ini [Security] AllowedSiteAccesses` |
 | `write_enabled` | bool | Whether the write gate is open in this process |
+| `legacy_tool_names` | bool | Whether the old `ez_*` names are registered too (`expmcp.ini [Compatibility] LegacyToolNames`) |
 | `active_extensions` | string[] | `site.ini [ExtensionSettings] ActiveExtensions` |
 | `database` | object | `implementation`, `database` (name), `connected` (bool), `error` if the connection failed |
 | `versions` | object | `php`, `exponential` |

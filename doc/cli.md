@@ -134,7 +134,7 @@ would, and prints the JSON result.
 
 | Option | Meaning |
 |---|---|
-| `--tool=<name>` | The tool, e.g. `exp_system_info` |
+| `--tool=<name>` | The tool, e.g. `exp_system_info`. An old name (`ez_system_info`) is accepted while `[Compatibility] LegacyToolNames` is enabled; the answer then ends with a deprecation note |
 | `--args='<json>'` | Arguments as a JSON object, default `{}` |
 | `--raw` | Print the whole JSON-RPC response instead of the decoded result |
 | `--allow-write` | Start the server with `--allow-write` (write tools; needs `[Security] AllowWrite=true`) |
@@ -297,6 +297,10 @@ the console's own banner goes to stderr, so stdout stays clean for the
 protocol. For client registrations the direct `php .../bin/php/server.php`
 form is the simpler one.
 
+Clients registered with ezmcp 0.2.0 start `extension/ezmcp/bin/php/ezmcp_server.php`.
+The stand-in `legacy/ezmcp/bin/php/ezmcp_server.php`, copied there, keeps them
+working; see [upgrading.md](upgrading.md#old-entry-point-legacyezmcpbinphpezmcp_serverphp).
+
 You rarely start the stdio server by hand: the AI client starts it (see
 [INSTALL.md](../INSTALL.md#9-register-the-server-with-claude-code)). Started in
 a terminal it waits for JSON-RPC on stdin.
@@ -335,7 +339,9 @@ the handshake, that exactly the contracted tools are registered with their
 required inputs, every case of the contract (positive ones and refusals such
 as an unknown class or a path outside `var/log`), calls that depend on an
 earlier answer, a siteaccess alternation that proves a foreign
-`exp_ini_resolve` read leaves nothing behind, and the write gate. Every tool
+`exp_ini_resolve` read leaves nothing behind, the old `ez_*` tool names
+(registered as deprecated aliases, or refused, as `[Compatibility]
+LegacyToolNames` says), and the write gate. Every tool
 needs at least one passing positive case, unless the contract excludes it
 with a reason; the probe then prints a `skip` line with that reason. It
 exits non-zero when any check failed, so it fits CI.

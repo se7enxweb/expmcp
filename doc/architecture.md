@@ -16,7 +16,7 @@ AI client (Claude Code, ...)
 bin/php/server.php --siteaccess=<sa> [--transport=..] [--allow-write]
    |-- vendor/autoload.php (root), then extension/expmcp/vendor/autoload.php (SDK)
    |-- expMcpBootstrap::boot()      eZScript for <sa>, no session, modules + extensions, output captured
-   |-- eZINI expmcp.ini             log destination, transport, security
+   |-- expMcpSettings::ini()        expmcp.ini (+ legacy ezmcp.ini values): log, transport, security
    |-- expMcpSecurity               allowlist + write gate
    |-- expMcpServerFactory::build() registers 13 read-only tools (+5 write tools if the gate is open)
    `-- Server::listen(transport)   event loop until the client closes stdin / the process is stopped
@@ -37,7 +37,9 @@ two servers.
 | `classes/expmcplogger.php` | PSR-3 logger that writes only to the log file, never to stdout |
 | `classes/expmcpsecurity.php` | Siteaccess allowlist and the three-way write gate, with the reasons a gate is closed |
 | `classes/expmcpwriteguard.php` | Logs the write account in, checks policies, writes AUDIT lines, drops in-process caches after a write |
-| `classes/expmcpserverfactory.php` | Builds the SDK server and registers the tools |
+| `classes/expmcpsettings.php` | Reads `expmcp.ini` and, with `[Compatibility] LegacySettings`, applies values of not yet renamed `ezmcp.ini` files; reports each one |
+| `classes/expmcpserverfactory.php` | Builds the SDK server and registers the tools, and their old `ez_*` names as deprecated aliases with `[Compatibility] LegacyToolNames` |
+| `legacy/ezmcp/bin/php/ezmcp_server.php` | Stand-in for the entry point of 0.2.0, to be copied to `extension/ezmcp/bin/php/`; replaces itself with `bin/php/server.php` |
 | `classes/tools/*.php` | One class per tool (or pair of tools); each has static `description()` and `inputSchema()` and an instance `run()` |
 | `classes/admin/*.php` | The admin module, CLI and cronjob support (`expMcp*` classes) |
 | `modules/mcp/` | Admin module views |
