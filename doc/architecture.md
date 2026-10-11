@@ -13,12 +13,15 @@ binding: boot, output discipline, the security gate and the tools.
 AI client (Claude Code, ...)
    |  stdio: newline-delimited JSON-RPC         or   HTTP POST /mcp (loopback, behind a proxy)
    v
-bin/php/server.php --siteaccess=<sa> [--transport=..] [--allow-write]
+bin/php/server.php --siteaccess=<sa> [--transport=..] [--allow-write] [--profile=<name>]
    |-- vendor/autoload.php (root), then extension/expmcp/vendor/autoload.php (SDK)
    |-- expMcpBootstrap::boot()      eZScript for <sa>, no session, modules + extensions, output captured
    |-- expMcpSettings::ini()        expmcp.ini (+ legacy ezmcp.ini values): log, transport, security
    |-- expMcpSecurity               allowlist + write gate
-   |-- expMcpServerFactory::build() registers 13 read-only tools (+5 write tools if the gate is open)
+   |-- expMcpToolSelection          the profile ([Tools] Profile or --profile), Enabled[], Disabled[]
+   |-- expMcpServerFactory::build() registers the native tools the profile selects (write tools only if
+   |                                the gate is open) and, with [Services] Enabled, one generated tool
+   |                                per expservices service (expMcpServiceCatalog)
    `-- Server::listen(transport)   event loop until the client closes stdin / the process is stopped
 ```
 
@@ -38,6 +41,10 @@ two servers.
 | `classes/expmcpsecurity.php` | Siteaccess allowlist and the three-way write gate, with the reasons a gate is closed |
 | `classes/expmcpwriteguard.php` | Logs the write account in, checks policies, writes AUDIT lines, drops in-process caches after a write |
 | `classes/expmcpsettings.php` | Reads `expmcp.ini` and, with `[Compatibility] LegacySettings`, applies values of not yet renamed `ezmcp.ini` files; reports each one |
+| `classes/expmcptoolselection.php` | Tool profiles: which tools a server registers (`[Tools] Profile`, `--profile`, `Enabled[]`, `Disabled[]`), with the reason for each |
+| `classes/expmcpidentity.php` | Runs one call as `[Services] ServiceUserLogin` and switches back; checks `ezjscore/call` |
+| `classes/expmcpservicecatalog.php` | Turns the expservices declarations into tool definitions (names, schemas, required arguments, annotations) and writes the per-signature handler file |
+| `classes/expmcpauditbranch.php` | Audit taxonomy branch `system.mcp.*` for the kernel's audit trail |
 | `classes/expmcpserverfactory.php` | Builds the SDK server and registers the tools, and their old `ez_*` names as deprecated aliases with `[Compatibility] LegacyToolNames` |
 | `legacy/ezmcp/bin/php/ezmcp_server.php` | Stand-in for the entry point of 0.2.0, to be copied to `extension/ezmcp/bin/php/`; replaces itself with `bin/php/server.php` |
 | `classes/tools/*.php` | One class per tool (or pair of tools); each has static `description()` and `inputSchema()` and an instance `run()` |
@@ -63,6 +70,14 @@ The admin module and `ext:expmcp:tools` read the same registrations
 (`expMcpToolCatalog` parses the factory and calls the tool classes' static
 methods), so a tool added to the server shows up there without a second list
 to maintain.
+
+The generated service tools are the deliberate exception: one tool per
+expservices service, built from the service declarations by
+`expMcpServiceCatalog` ([services.md](services.md)). The SDK binds arguments by
+parameter name, so their handlers are written once per distinct parameter
+list into a cached PHP file (`var/cache/expmcp/<uid>/handlers-<hash>.php`); the
+catalogue itself is cached as JSON next to it. Building it takes about 80 ms,
+reading it from the cache about 15 ms.
 
 ## Output discipline
 

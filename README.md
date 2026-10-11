@@ -9,9 +9,13 @@ stdio and the streamable HTTP transport serve the same tool set.
 
 ## Status
 
-Version 0.2.0. Phase 5, feature complete. Thirteen read-only tools plus five
-write tools behind a three-way gate. Both transports verified end to end
-against a live kernel.
+Version 0.3.0. **47 native tools** (37 read-only, 10 write tools behind a
+three-way gate) and, where the extension expservices is active, **one generated
+tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
+Exponential 6 installation). Tool **profiles** choose what a server registers, so
+a client with a tool cap sees a fitting selection: `core` (the default, 28
+tools), `content`, `users`, `system`, `shop`, `services`, `all`. Both transports
+verified end to end against a live kernel.
 
 Around the server: an administration module (Setup > MCP) with dashboard,
 tool list, console, log viewer, resolved settings and self-test; command line
@@ -298,6 +302,30 @@ answer.
 | `exp_role_describe` | Roles, policies, and **why an account may or may not do something** |
 | `exp_trash` | What is in the trash (`list`; `restore`/`purge` need write access) |
 | `exp_user_get` | One account: email, enabled state, groups, roles, hash type — never the hash |
+| `exp_content_versions` | The versions of an object, one version's values, drafts and pending versions |
+| `exp_content_relations` | Locations of an object, what it relates to, what relates to it |
+| `exp_url` | Where a path leads, the aliases of a node, wildcards, external links |
+| `exp_content_meta` | Sections, object states, languages, tags, and where one object stands |
+| `exp_siteaccess` | The siteaccesses, the settings of an allowed one, which one an address reaches |
+| `exp_access_check` | Whether a user may read/edit/remove content, and which limitation refuses it |
+| `exp_module` | Modules, their views and policy functions |
+| `exp_extension` | Active extensions in load order, and what one ships |
+| `exp_cache_info` | Caches with size on disk, OPcache and APCu state |
+| `exp_search` | The site search, as the service account sees it |
+| `exp_workflow` | Workflows, triggers, processes, pending actions, the publishing queue |
+| `exp_cronjob` | Cronjob parts, last runs, stale content jobs |
+| `exp_catalog` | Datatypes, template operators and functions, workflow event types, image aliases, limitations |
+| `exp_template_inspect` | Overrides, a syntax check, the templates of a design |
+| `exp_render` | A node or template rendered (off by default) |
+| `exp_db_schema` | Tables, DDL as text, difference to the shipped schema |
+| `exp_system_check` | Setup tests, file consistency, schema, translations, PHP |
+| `exp_audit` | The audit trail, personal data redacted |
+| `exp_media` | Image aliases and files of an object, missing binaries |
+| `exp_commerce` | Orders, products, currencies, VAT, customer data redacted |
+| `exp_info_collection` | Information collections, values hidden |
+| `exp_inventory` | Packages, RSS, notification handlers, session counts |
+| `exp_service` | The expservices domains and services; calls read services |
+| `exp_content_job` | Content jobs: list, status; cancel needs write access |
 
 Notes on behaviour that is easy to get wrong:
 
@@ -345,6 +373,25 @@ Notes on behaviour that is easy to get wrong:
 | `exp_user_write` | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
 | `exp_cache_clear` | Clears caches by id, or all |
 | `exp_autoload_regen` | Runs `ezpgenerateautoloads.php -e` |
+| `exp_location_write` | Move, copy, add/remove location, main location, hide/unhide, swap, priority, sorting |
+| `exp_content_meta_write` | Section, state, translations, always-available, initial language, relations, drafts, restore a version, reindex |
+| `exp_url_write` | URL aliases and wildcards |
+| `exp_role_write` | Role assignments and policies, only with `[Security] AllowRoleWrite=true` |
+| `exp_service_write` | One write service of expservices, only when `[Services] AllowedWriteServices[]` lists it |
+
+Subtree changes from `content.ini [ContentJobSettings] SynchronousLimit` nodes on
+run as content jobs; `exp_content_job` follows them.
+
+### Generated — one tool per expservices service
+
+With `[Services] Enabled=true`, every service of expservices is a tool of its
+own, `exp_svc_<domain>_<method>`, with its description and a typed input schema
+taken from the service declaration. Reads run as `[Services] ServiceUserLogin`
+and pass the service's own access check; writes exist only behind the write gate
+and when `[Services] AllowedWriteServices[]` lists them. On a full Exponential 6
+installation that is 838 read and 305 write services in 68 domains. See
+[doc/services.md](doc/services.md); list them with
+`./console ext:expmcp:tools --generated`.
 
 Safety behaviour that is deliberate, not incidental:
 
@@ -437,6 +484,9 @@ php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential
 
 # the same with the write tools registered; only refusals are called
 php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
+
+# every tool the server can have, generated service tools included
+php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --profile=all
 ```
 
 The probe speaks real MCP over stdio. It keeps stdin open for the exchange; a
@@ -555,6 +605,8 @@ the admin module, and runs the self-test. Hourly is enough. See
 | [INSTALL.md](INSTALL.md) | Requirements, installation, activation, settings, roles, client registration, write access, cron, verification |
 | [USAGE.md](USAGE.md) | Asking an agent, the admin views, the command line, write tools and their confirmations |
 | [doc/tools.md](doc/tools.md) | Every tool: arguments, results, errors |
+| [doc/profiles.md](doc/profiles.md) | Tool profiles: which tools a server registers |
+| [doc/services.md](doc/services.md) | The expservices bridge and the generated tools, with their security model |
 | [doc/security.md](doc/security.md) | Allowlist, write gate, write account, HTTP transport, audit |
 | [doc/configuration.md](doc/configuration.md) | Every `expmcp.ini` setting |
 | [doc/cli.md](doc/cli.md) | Command line tools and the server's options |

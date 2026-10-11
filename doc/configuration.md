@@ -37,8 +37,9 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Name` | `exponential-expmcp` | Server name reported in the MCP `initialize` handshake |
-| `Version` | `0.2.0` | Server version reported in the handshake |
+| `Version` | `0.3.0` | Server version reported in the handshake |
 | `SessionTtlSeconds` | `2592000` (30 days) | How long an MCP session lives. php-mcp/server expires one after an hour, and an expired session made the stdio server die on the next notification; with stdio there is one client per process, so the default never expires in practice. For the HTTP transport, where several clients sign in, use a smaller value (the library default is 3600) |
+| `ListPageSize` | `1000` | Tools per `tools/list` answer. Clients that follow `nextCursor` get every tool either way; some stop after the first page, and the library default (50) is below what the profile `all` registers |
 
 ## [TransportSettings]
 
@@ -60,6 +61,7 @@ a server reads `expmcp.ini` once, at start.
 | `AllowWrite` | `false` | First of the three write-gate conditions. Must be exactly `true` |
 | `AllowedSiteAccesses[]` | empty | Siteaccesses the server may run on at all, and that `exp_ini_resolve` may be asked about. Empty denies everything. Replace, do not append (see above) |
 | `WriteUserLogin` | empty | Login of the account write tools act as; its roles and policies decide what a write may do |
+| `AllowRoleWrite` | `false` | `exp_role_write` refuses every action until this is `true`, even with the write gate open. It never changes the roles of the write account itself or of a group that account belongs to |
 
 See [security.md](security.md) for the reasoning.
 
@@ -84,7 +86,49 @@ boot messages always go to `var/log/expmcp.log`; from then on `LogFile` and
 | `DefaultLimit` | `25` | Rows a list-style tool returns when the caller gives no `limit` |
 | `MaxLimit` | `200` | Upper bound for any `limit` a caller gives |
 
+| `RenderMaxBytes` | `20000` | `exp_render`: bytes of rendered output returned at most |
+| `ScanMaxFiles` | `20000` | `exp_cache_info` and `exp_system_check`: files counted or hashed per call at most; the answer says `truncated` when the limit was reached |
+
 These keep a broad query from flooding the agent's context window.
+
+## [Tools]
+
+Which tools a server registers. See [profiles.md](profiles.md).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Profile` | `core` | The profile, one of the `[ToolProfile_<name>]` blocks. The server's `--profile=<name>` option overrides it. An unknown name stops the server |
+| `Enabled[]` | empty | Tool names or shell patterns added to any profile |
+| `Disabled[]` | `exp_render` | Tool names or shell patterns never registered; wins over the profile and `Enabled[]`. `exp_render` is listed until an operator decides it may run (it fills the view cache and runs template code) |
+
+## [ToolProfile_&lt;name&gt;]
+
+| Setting | Meaning |
+|---|---|
+| `Description` | Shown by `ext:expmcp:tools --profiles` and the admin tools view |
+| `Tools[]` | Tool names in the profile |
+| `Patterns[]` | Shell patterns (`exp_svc_node_*`, `*`) |
+
+Shipped: `core`, `content`, `users`, `system`, `shop`, `services`, `all`.
+
+## [Services]
+
+The bridge to expservices: `exp_service`, `exp_service_write` and the generated `exp_svc_*` tools.
+See [services.md](services.md).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Enabled` | `false` | Master switch of the bridge. Off: `exp_service` says so, no generated tool is registered |
+| `ServiceUserLogin` | empty | The account read services, `exp_service` and `exp_search` run as. It needs `ezjscore/call`; each service checks its own access for it. Empty: the anonymous user |
+| `AllowedReadDomains[]` | `*` | Domains whose read services are reachable (shell patterns) |
+| `AllowedWriteServices[]` | empty | Write services that may run, as `<domain>::<method>` (patterns allowed) or tool name. Empty denies all |
+| `AllowedNativeFunctions[]` | empty | Native ezjscore server functions `exp_service` may call, as `<class>::<function>` |
+
+## [Privacy]
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `RedactPersonalData` | `true` | Replaces personal data (e-mail and IP addresses, user agents, names, postal addresses, phone numbers, password hashes, tokens) with `"[redacted]"` in the answers of `exp_audit`, `exp_commerce`, `exp_info_collection`, `exp_inventory` and every service tool. `false` passes it to the AI client as stored |
 
 ## [AdminSettings]
 

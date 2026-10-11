@@ -56,14 +56,16 @@ the write gate, transport, log and the last self-test, and a ready
 ```
 
 ```
-MCP server (exponential-expmcp 0.2.0), siteaccess admin
+MCP server (exponential-expmcp 0.3.0), siteaccess admin
 
 Server software
   SDK                    php-mcp/server 3.3.0, php-mcp/schema 1.0.2
   Autoloader             extension/expmcp/vendor/autoload.php
   Entry point            extension/expmcp/bin/php/server.php
   PHP binary             /usr/bin/php
-  Tools                  13 read-only, 5 write (gated)
+  Tools                  37 read-only, 10 write (gated)
+  Generated tools        838 read, 305 write
+  Profile                core (ini), 28 tools
 
 Transport
   Default                stdio
@@ -109,11 +111,22 @@ when the gate is open.
 | `--schema` | Also print each tool's JSON input schema under its arguments |
 | `--json` | Name, description, write flag and input schema as JSON |
 | `--read-only` | Leave out the write tools |
+| `--profile=<name>` | Say for this profile which tools a server registers and why (default `[Tools] Profile`) |
+| `--active` | Only the tools the profile registers (write tools counted as if the gate were open) |
+| `--native` / `--generated` | Only the native tools, or only the generated service tools (`exp_svc_*`) |
+| `--profiles` | List the profiles with their tool counts and stop |
+
+Every line names whether the tool is registered and why: `registered: profile core`,
+`not registered: not in profile core`, `[Tools] Disabled[]=exp_render`,
+`not in [Services] AllowedWriteServices[]`, `[Services] Enabled is not true`.
 
 ```bash
 ./console ext:expmcp:tools -s <siteaccess> --read-only
 ./console ext:expmcp:tools -s <siteaccess> --name=exp_class_list --schema
 ./console ext:expmcp:tools -s <siteaccess> --json > tools.json
+./console ext:expmcp:tools -s <siteaccess> --profiles
+./console ext:expmcp:tools -s <siteaccess> --profile=content --active
+./console ext:expmcp:tools -s <siteaccess> --profile=all | wc -l
 ```
 
 ```
@@ -125,7 +138,7 @@ exp_ini_resolve  [read-only]
 ```
 
 `*` marks a required argument. The last line counts the tools listed, for
-example `13 tool(s); * = required argument. Run one with ext:expmcp:call (write tools need --allow-write).`
+example `47 tool(s), 28 registered by profile core (ini); * = required argument. Run one with ext:expmcp:call (write tools need --allow-write).`
 
 ## ext:expmcp:call
 
@@ -139,6 +152,7 @@ would, and prints the JSON result.
 | `--raw` | Print the whole JSON-RPC response instead of the decoded result |
 | `--allow-write` | Start the server with `--allow-write` (write tools; needs `[Security] AllowWrite=true`) |
 | `--timeout=<s>` | Seconds the call may take, default `[AdminSettings] ConsoleTimeout` |
+| `--profile=<name>` | Tool profile the server starts with. Default: `[Tools] Profile` when that profile has the tool, else `all`, so every tool can be called |
 
 ```bash
 ./console ext:expmcp:call -s <siteaccess> --tool=exp_system_info
@@ -287,6 +301,8 @@ expmcp — MCP server for Exponential
                             default [TransportSettings] Host
   --port=<n>                HTTP only, default [TransportSettings] Port (8080 when unset)
   --path=<path>             HTTP only, default [TransportSettings] Path (/mcp when unset)
+  --profile=<name>          Tool profile ([ToolProfile_<name>] of expmcp.ini),
+                            default [Tools] Profile
   --allow-write             Arm write tools (also needs [Security] AllowWrite=true
                             and the stdio transport)
   --help                    This text

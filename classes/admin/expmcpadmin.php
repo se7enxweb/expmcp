@@ -314,7 +314,7 @@ class expMcpAdmin
             'json'      => self::setting( 'TransportSettings', 'EnableJsonResponse', 'true' ) !== 'false',
             'stateless' => self::setting( 'TransportSettings', 'Stateless', 'false' ) === 'true',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.2.0' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.3.0' ),
         );
     }
 

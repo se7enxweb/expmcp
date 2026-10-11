@@ -70,10 +70,22 @@ step with the code. Write tools are listed and marked as gated. When the
 console or the self-test has started a server for a siteaccess, the view
 also shows which tools that server really registered, and when.
 
+The **profiles** table lists every `[ToolProfile_<name>]` with how many read and
+write tools it registers; choose one (`mcp/tools/(profile)/<name>`) to see, for
+every native tool, whether that profile registers it and why not
+(`not in profile core`, `[Tools] Disabled[]=exp_render`). The **generated
+service tools** (one per expservices service) follow, grouped by domain, with
+their state for the chosen profile; with `[Services] Enabled` off the view says
+that none is registered. The dashboard shows the configured profile, the
+number of tools it registers, the read identity of the services, and whether
+personal data is redacted and role writes are allowed.
+
 ## Console
 
 Runs one **read-only** tool on one allowed siteaccess through the real
-server and shows the JSON it returned.
+server and shows the JSON it returned. Generated read tools are offered when
+`[Services] Enabled` is on. A tool outside the configured profile runs on a
+server started with the profile `all` (still read-only).
 
 1. Pick the tool and the siteaccess. The form starts with example
    arguments, so a first run shows something.

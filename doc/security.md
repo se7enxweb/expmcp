@@ -197,6 +197,132 @@ location /mcp {
   can (environment or a file outside the settings tree), and remember that
   anything an agent reads goes into its context.
 
+- **`exp_content_versions`** shows unpublished work: drafts and pending
+  versions of every object, with their values (`get`). Like the other read
+  tools it runs with no logged-in user and sees all of them. Creators are
+  given by id only.
+- **`exp_content_relations`** and **`exp_content_meta`** see hidden nodes
+  and objects of every section, as `exp_content_query` does.
+- **`exp_url`** `links` lists the external URLs the content links to,
+  including ones in unpublished or restricted content.
+- **`exp_siteaccess`** `describe` reads another siteaccess's settings and is
+  gated by `[Security] AllowedSiteAccesses` exactly like `exp_ini_resolve`'s
+  `siteaccess` argument. It reports the database name and handler, never
+  credentials. `list` names every siteaccess of the installation and marks
+  which are allowed; `match` names the siteaccess an address reaches but
+  reads nothing of it.
+- **`exp_access_check`** answers whether any user may do something and
+  which policy refuses it — the role layout of the installation, one
+  question at a time. It changes nothing and signs nobody in.
+- **`exp_module`** and **`exp_extension`** describe code, not data: views,
+  policy functions, load order, metadata (author and copyright lines as the
+  extension states them).
+- **`exp_cache_info`** reports cache directories (relative to the
+  installation root), file counts and sizes, and the OPcache/APCu state of
+  the server's PHP. Counting is bounded by `[ToolSettings] ScanMaxFiles`.
+- **`exp_search`** is the one tier 1 tool that runs as an account: it
+  searches as `[Services] ServiceUserLogin` (the anonymous user when empty)
+  and finds what that account may read. Choosing a powerful account there
+  widens what the search reveals; leaving it empty keeps it to what a
+  visitor sees.
+- **`exp_audit`** runs as `[Services] ServiceUserLogin` and answers only what that account's
+  `audit/read` policy (with its `Channel` limitation) allows. Logins, the actor, IP addresses and user
+  agents are redacted by default, and event objects keep their name only when they are not people.
+  Free text an event carries in `reason` is returned as recorded.
+- **`exp_commerce`** returns order totals and items; the customer's e-mail, account name and every
+  value of the account information (address, phone) are redacted by default. The ordering user is
+  given by id.
+- **`exp_info_collection`** never returns submitted values unless the call asks for them *and*
+  `[Privacy] RedactPersonalData=false`; the user identifier of a submission is never returned.
+- **`exp_inventory`** reports sessions as a count only.
+- **`exp_db_schema`** and **`exp_system_check`** return DDL and upgrade SQL as text and never run it;
+  neither reports connection settings. `exp_system_check files` is bounded by `[ToolSettings]
+  ScanMaxFiles` and a 20 second budget, and skips the setup tests that write files, fetch URLs or
+  run programs.
+- **`exp_template_inspect check`** parses with caching and compiling off and writes nothing.
+- **`exp_render`** is off by default: rendering runs template code, which can have side effects
+  (fetches, counters, cache blocks), and writes compiled templates. It runs as `ServiceUserLogin` and
+  refuses nodes that account cannot read; it does not use the content view cache.
+- **`exp_workflow`** returns user and creator ids only, never workflow process parameters or
+  mementos (serialized request state).
+- **`exp_media missing`** and **`exp_system_check files`** read the file system and are bounded; both
+  run inside the MCP server process with its user's permissions.
+
+## The write tools of 0.3.0
+
+- **Same gate as before.** exp_location_write, exp_content_meta_write, exp_url_write, exp_role_write and the
+  `cancel` action of exp_content_job exist only behind the three-way write gate and act as
+  `[Security] WriteUserLogin`. expmcp adds no permission model: each action checks the write account's own
+  rights as the matching kernel view does (node rights `canMoveFrom`, `canHide`, `canSwap`, `canRemove`,
+  create below the target, `canAssignSection`, assignable states, `canVersionRemove`, edit, and the policies
+  `content/manage_locations`, `content/urltranslator`, `content/cleantrash`, `content/jobs`,
+  `setup/managecache`, `user/setting`, `role/assign|update|create`).
+- **Counted confirmation.** A subtree change of more than one node needs `confirm_nodes` equal to the size
+  the tool reported; destructive single changes (`remove_translation`, `remove_drafts`, `restore_version`,
+  `kill_sessions`, `unlock`, every role change) need `confirm: true`; emptying the trash needs
+  `confirm_objects` equal to the current count. A confirmation that no longer matches is refused, so a
+  model cannot confirm blind.
+- **Large changes run as content jobs** from `[ContentJobSettings] SynchronousLimit` nodes on, created as
+  the write account, so the job worker checks that account's rights again, batch by batch, and keeps the
+  subtree locked against concurrent changes. A job can be cancelled through exp_content_job only by its
+  owner or an account with `content/jobs`.
+- **URLs are never overwritten silently.** `force: true` replaces only another custom alias or wildcard; a
+  node's generated URL is never replaced or removed.
+- **Roles have a switch of their own.** exp_role_write refuses everything unless
+  `[Security] AllowRoleWrite=true` (default false), on top of the write gate. It never changes the roles
+  of the write account or of any group the account belongs to, and never changes a policy of a role the
+  account holds, so the account cannot widen its own rights. The kernel's `PreventPrivilegeEscalation`
+  applies: the write account cannot grant what it does not hold itself. Every role change needs
+  `confirm: true`, and a change for a user group `confirm_users` equal to its number of accounts.
+- **Audit.** Every write is logged as `AUDIT <area>.<action>` in the expmcp log and, where the kernel has an
+  audit trail, recorded as `system.mcp.<area>.<action>` (branch `expMcpAuditBranch`), next to the kernel's
+  own events (content.node.move, access.role.assign, content.job.create ...).
+- **Not offered**: role removal, section or state group administration, schema or INI changes. Use the
+  administration interface for those.
+
+## Read identity
+
+Most read-only tools ask the kernel directly and see everything, as above. The reads whose answer only
+means something for a user run as **`[Services] ServiceUserLogin`** (the anonymous user when empty):
+`exp_search`, which filters by that user's policies, and every service read through `exp_service` or
+a generated `exp_svc_*` tool, where the service's own access check decides. The account is switched in
+for the one call and switched back in a `finally` block, so a write account activated earlier in the
+same process stays the current user of the write tools. Choose an account with exactly the reading
+rights the agent should have; it also needs `ezjscore/call`, because the web route of the services
+requires it and the bridge is never more permissive than that route.
+
+## Personal data
+
+`[Privacy] RedactPersonalData=true` (the default) replaces personal data with `"[redacted]"` before an
+answer leaves the server: e-mail and IP addresses, user agents, names and postal addresses of
+customers, phone numbers, password hashes, session ids and tokens. It applies to `exp_audit`,
+`exp_commerce`, `exp_info_collection`, `exp_inventory` and every service tool. Information collection
+values are not returned at all unless asked for and redaction is off; session lists are counts only.
+Switching redaction off hands the data to the AI client and its provider: decide that as you would
+for any data processor.
+
+## The services bridge
+
+Off by default (`[Services] Enabled=false`). Reads: only the domains of `AllowedReadDomains[]`, never
+a service declared as a write, as `ServiceUserLogin` with `ezjscore/call` and the service's own access
+check. Writes: only behind the write gate, only services listed in `AllowedWriteServices[]` (empty
+denies all; an unlisted generated write tool is not even registered), as `WriteUserLogin`, with
+expservices' POST/token check satisfied through `$trustRequest` for exactly that call. Native ezjscore
+functions only when `AllowedNativeFunctions[]` names them. Details: [services.md](services.md).
+
+## Role write
+
+`exp_role_write` changes who may do what. Even with the write gate open it refuses every action until
+`[Security] AllowRoleWrite=true`; it never assigns, removes or changes roles of the write account
+itself or of a group that account belongs to (an agent cannot widen its own rights), and it asks for
+`confirm: true` on every action and the member count for a group.
+
+## Tool profiles narrow, never widen
+
+`[Tools] Profile`, `Enabled[]`, `Disabled[]` and `--profile` only choose among the tools the other
+gates allow. No profile registers a write tool without the write gate or a write service without the
+allowlist. `Disabled[]` is the kill switch for a single tool and wins over everything else.
+
 ## The admin module
 
 - Two policy functions: `mcp/dashboard` (every view that only reads) and
@@ -218,8 +344,15 @@ WARNING   AUDIT content.delete {"node_id":455,"object_id":585,"affected_nodes":2
 ```
 
 Actions: `content.create`, `content.update`, `content.delete`,
-`trash.restore`, `trash.purge`, `class.set_field`, `class.add_attribute`,
-`class.remove_attribute`, `cache.clear`, `autoload.regen`.
+`trash.restore`, `trash.purge`, `trash.purge_all`, `class.set_field`, `class.add_attribute`,
+`class.remove_attribute`, `class.set_attribute_field`, `cache.clear`, `autoload.regen`,
+`user.*`, `location.*`, `meta.*`, `url.*`, `role.*`, `job.cancel`, `service.call`.
+
+Where the kernel has an audit trail (expAudit), every one of them is also
+recorded as the event `system.mcp.<action>` (the taxonomy branch
+`expMcpAuditBranch`, registered in `settings/audit.ini.append.php`); a failing
+audit write never fails the write that already happened. Service writes are
+additionally recorded by expservices itself as `service.<domain>.<method>`.
 
 Read them with `./console ext:expmcp:log -s <siteaccess> --audit` or in the
 admin log view, which highlights them. Keep rotated copies as long as your
