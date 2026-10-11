@@ -1,6 +1,6 @@
 <?php
 /**
- * ez_fetch — introspects and runs template fetch functions.
+ * exp_fetch — introspects and runs template fetch functions.
  *
  * Fetch definitions are spread across function_definition.php files in every
  * module of the kernel and of each active extension, which makes "what can I
@@ -8,9 +8,9 @@
  *
  * Execution is restricted to functions whose declared operation_types are
  * read-only. That is the module author's own classification, and honouring it
- * keeps this tool inside the read-only half of ezmcp.
+ * keeps this tool inside the read-only half of expmcp.
  */
-class ezmcpFetchTool extends ezmcpToolBase
+class expMcpFetchTool extends expMcpToolBase
 {
     public static function description()
     {
@@ -117,7 +117,7 @@ class ezmcpFetchTool extends ezmcpToolBase
             {
                 return $described + array(
                     'error' => "Refusing to execute '{$module}/{$function}': its declared operation_types "
-                             . 'are not read-only. ezmcp only executes fetches the module itself marks as reads.',
+                             . 'are not read-only. expmcp only executes fetches the module itself marks as reads.',
                 );
             }
 
@@ -279,7 +279,7 @@ class ezmcpFetchTool extends ezmcpToolBase
     private function definitionPath( $module )
     {
         $module = basename( (string)$module );
-        $root   = ezmcpBootstrap::rootDir();
+        $root   = expMcpBootstrap::rootDir();
 
         $candidates = array( $root . '/kernel/' . $module . '/function_definition.php' );
 
@@ -301,7 +301,7 @@ class ezmcpFetchTool extends ezmcpToolBase
 
     private function modulesWithFetches()
     {
-        $root    = ezmcpBootstrap::rootDir();
+        $root    = expMcpBootstrap::rootDir();
         $modules = array();
 
         foreach ( glob( $root . '/kernel/*/function_definition.php' ) ?: array() as $path )

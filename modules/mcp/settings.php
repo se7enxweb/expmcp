@@ -1,6 +1,6 @@
 <?php
 /**
- * mcp/settings: ezmcp.ini as the server resolves it on each allowed
+ * mcp/settings: expmcp.ini as the server resolves it on each allowed
  * siteaccess, with the file each value comes from.
  */
 

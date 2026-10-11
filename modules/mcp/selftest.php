@@ -23,7 +23,7 @@ if ( $_SERVER['REQUEST_METHOD'] === 'POST' && $http->hasPostVariable( 'RunButton
     }
     elseif ( !in_array( $siteAccess, $allowed, true ) )
     {
-        $error = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of ezmcp.ini.', null,
+        $error = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of expmcp.ini.', null,
                               array( '%siteaccess' => $siteAccess ) );
     }
     else

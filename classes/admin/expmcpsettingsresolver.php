@@ -1,9 +1,9 @@
 <?php
 /**
- * Resolves ezmcp.ini as the server sees it on each allowed siteaccess, with
+ * Resolves expmcp.ini as the server sees it on each allowed siteaccess, with
  * the file every value comes from.
  *
- * The values come from the server's own ez_ini_resolve tool, started over
+ * The values come from the server's own exp_ini_resolve tool, started over
  * stdio for that siteaccess, so they are the merged settings of that
  * siteaccess (kernel, extensions, siteaccess and override directories), not
  * of the siteaccess this page runs on. A result is kept for
@@ -32,7 +32,7 @@ class expMcpSettingsResolver
         $calls  = array();
         foreach ( $blocks as $block )
         {
-            $calls[] = array( 'name' => 'ez_ini_resolve', 'arguments' => array( 'file' => 'ezmcp.ini', 'block' => $block ) );
+            $calls[] = array( 'name' => 'exp_ini_resolve', 'arguments' => array( 'file' => 'expmcp.ini', 'block' => $block ) );
         }
 
         $client = new expMcpStdioClient( $siteAccess, (int)expMcpAdmin::setting( 'AdminSettings', 'ConsoleTimeout', 30 ) );
@@ -102,7 +102,7 @@ class expMcpSettingsResolver
 
     /**
      * A cached result is used while it is young enough and no INI file it
-     * names, nor any ezmcp.ini of the override and siteaccess directories,
+     * names, nor any expmcp.ini of the override and siteaccess directories,
      * changed since.
      */
     private static function fresh( array $cached )
@@ -116,9 +116,9 @@ class expMcpSettingsResolver
 
         $root  = expMcpAdmin::rootDir();
         $files = (array)( $cached['files'] ?? array() );
-        $files[] = 'settings/override/ezmcp.ini.append.php';
-        $files[] = 'settings/siteaccess/' . ( $cached['siteaccess'] ?? '' ) . '/ezmcp.ini.append.php';
-        $files[] = 'extension/ezmcp/settings/ezmcp.ini.append.php';
+        $files[] = 'settings/override/expmcp.ini.append.php';
+        $files[] = 'settings/siteaccess/' . ( $cached['siteaccess'] ?? '' ) . '/expmcp.ini.append.php';
+        $files[] = 'extension/expmcp/settings/expmcp.ini.append.php';
         foreach ( $files as $file )
         {
             $path = str_starts_with( $file, '/' ) ? $file : $root . '/' . $file;

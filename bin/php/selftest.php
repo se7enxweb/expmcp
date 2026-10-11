@@ -6,21 +6,21 @@
  * @description Run the MCP self-test (protocol probe) for a siteaccess and record the result for the dashboard
  *
  * Usage:
- *   php extension/ezmcp/bin/php/selftest.php --siteaccess=<name> [--summary]   (or ./console ext:ezmcp:selftest)
+ *   php extension/expmcp/bin/php/selftest.php --siteaccess=<name> [--summary]   (or ./console ext:expmcp:selftest)
  *   --help shows the options.
  *
  * Exit code 0 when every check passed, 1 otherwise.
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 require_once dirname( __FILE__ ) . '/../../../../autoload.php';
 
 $cli    = eZCLI::instance();
 $script = eZScript::instance( array(
-    'description'    => "Run the protocol probe of ezmcp (tests/probe_stdio.php) for the --siteaccess of this command:\n"
+    'description'    => "Run the protocol probe of expmcp (tests/probe_stdio.php) for the --siteaccess of this command:\n"
                       . "it starts the server read-only and checks it against the tool contract tests/acceptance-cases.json\n"
                       . "and the closed write gate. The result is stored where Setup > MCP shows it.",
     'use-session'    => false,

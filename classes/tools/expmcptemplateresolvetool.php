@@ -1,6 +1,6 @@
 <?php
 /**
- * ez_template_resolve — answers "which .tpl actually renders this?".
+ * exp_template_resolve — answers "which .tpl actually renders this?".
  *
  * Two mechanisms decide that, and both are reported:
  *
@@ -12,7 +12,7 @@
  *     conditions hold. Pass "conditions" to see which override would win for a
  *     concrete case, e.g. {"class_identifier": "folder"}.
  */
-class ezmcpTemplateResolveTool extends ezmcpToolBase
+class expMcpTemplateResolveTool extends expMcpToolBase
 {
     public static function description()
     {

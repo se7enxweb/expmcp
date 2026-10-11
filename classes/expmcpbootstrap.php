@@ -11,7 +11,7 @@
  * The bootstrap sequence itself follows eep (eep.php, GPL-3) in shape, which
  * is the arrangement known to work for CLI use of this kernel.
  */
-class ezmcpBootstrap
+class expMcpBootstrap
 {
     /** @var bool */
     private static $booted = false;
@@ -67,7 +67,7 @@ class ezmcpBootstrap
             $GLOBALS['eZContentClassAttributeCacheListFull'] = null;
 
             self::$script = eZScript::instance( array(
-                'description'    => 'ezmcp — MCP server for Exponential',
+                'description'    => 'expmcp — MCP server for Exponential',
                 'use-session'    => false,
                 'use-modules'    => true,
                 'use-extensions' => true,

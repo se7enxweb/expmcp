@@ -1,15 +1,15 @@
 <?php
 /**
- * ez_class_list and ez_class_describe — content class introspection.
+ * exp_class_list and exp_class_describe — content class introspection.
  *
  * The attribute layout of a class is the single most-needed fact when writing
  * templates, fetches or import scripts against this CMS, and it lives only in
  * the database. Reading it from a class export or from SQL is slow and easy to
  * get wrong; this reports what the running system has.
  */
-class ezmcpClassTool extends ezmcpToolBase
+class expMcpClassTool extends expMcpToolBase
 {
-    // ── ez_class_list ────────────────────────────────────────────────────────
+    // ── exp_class_list ────────────────────────────────────────────────────────
 
     public static function listDescription()
     {
@@ -82,7 +82,7 @@ class ezmcpClassTool extends ezmcpToolBase
         } );
     }
 
-    // ── ez_class_describe ────────────────────────────────────────────────────
+    // ── exp_class_describe ────────────────────────────────────────────────────
 
     public static function describeDescription()
     {
@@ -128,7 +128,7 @@ class ezmcpClassTool extends ezmcpToolBase
                     'error' => $id !== null
                         ? "No content class with id {$id}."
                         : "No content class with identifier '{$identifier}'.",
-                    'hint'  => 'Use ez_class_list to see what exists.',
+                    'hint'  => 'Use exp_class_list to see what exists.',
                 );
             }
 

@@ -1,11 +1,11 @@
 <?php
 /**
- * ez_user_get and ez_user_write — the user accounts themselves.
+ * exp_user_get and exp_user_write — the user accounts themselves.
  *
  * An eZ account is not ordinary content. It is a content object of the class
  * named by [UserSettings] UserClassID whose ezuser attribute carries a row in
  * a separate table, and whose group membership is expressed as tree locations.
- * ez_content_write cannot reach any of that: the ezuser datatype's fromString
+ * exp_content_write cannot reach any of that: the ezuser datatype's fromString
  * takes "login|email|hash|hash_type" and refuses a plain password, so an agent
  * using it would have to hash by hand and would silently pick the wrong hash
  * type. This tool owns that sequence instead.
@@ -15,30 +15,30 @@
  * an audit line identifies the account by login and user id, which is what an
  * auditor needs, and the password is what they must not find.
  */
-class ezmcpUserTool extends ezmcpToolBase
+class expMcpUserTool extends expMcpToolBase
 {
-    /** @var ezmcpWriteGuard|null Null on a read-only server. */
+    /** @var expMcpWriteGuard|null Null on a read-only server. */
     private $guardian;
 
     public function __construct(
-        ezmcpSecurity $security,
+        expMcpSecurity $security,
         Psr\Log\LoggerInterface $logger,
         $siteAccess,
         eZINI $ini,
-        ?ezmcpWriteGuard $guardian = null
+        ?expMcpWriteGuard $guardian = null
     ) {
         parent::__construct( $security, $logger, $siteAccess, $ini );
         $this->guardian = $guardian;
     }
 
-    // ── ez_user_get ──────────────────────────────────────────────────────────
+    // ── exp_user_get ──────────────────────────────────────────────────────────
 
     public static function getDescription()
     {
         return 'Reads one eZ account by "login" or "user_id": its email, whether it is enabled, the '
              . 'user groups it sits in (node id and name), the roles it holds and which password hash '
-             . 'type it uses. The password hash itself is never returned. Use ez_role_describe for the '
-             . 'policies behind those roles, and this tool to check the result of an ez_user_write.';
+             . 'type it uses. The password hash itself is never returned. Use exp_role_describe for the '
+             . 'policies behind those roles, and this tool to check the result of an exp_user_write.';
     }
 
     public static function getInputSchema()
@@ -95,7 +95,7 @@ class ezmcpUserTool extends ezmcpToolBase
         } );
     }
 
-    // ── ez_user_write ────────────────────────────────────────────────────────
+    // ── exp_user_write ────────────────────────────────────────────────────────
 
     public static function writeDescription()
     {
@@ -155,7 +155,7 @@ class ezmcpUserTool extends ezmcpToolBase
                     'type'                 => 'object',
                     'description'          => 'create: values for the remaining attributes of the user '
                                             . 'class, keyed by attribute identifier, e.g. first_name '
-                                            . 'and last_name. Run ez_class_describe on the user class '
+                                            . 'and last_name. Run exp_class_describe on the user class '
                                             . 'to see them. The account attribute itself is set from '
                                             . 'login, password and email and must not be listed here.',
                     'additionalProperties' => true,
@@ -342,7 +342,7 @@ class ezmcpUserTool extends ezmcpToolBase
         {
             return array(
                 'error' => "Object {$userId} was published but carries no account row. The user class "
-                         . 'attribute may not have been written; inspect it with ez_content_get.',
+                         . 'attribute may not have been written; inspect it with exp_content_get.',
             );
         }
 
@@ -581,7 +581,7 @@ class ezmcpUserTool extends ezmcpToolBase
                 'error'         => sprintf(
                     'Node %d is the only group of account %d. Removing it would leave the account with '
                     . 'no location, which the administration interface cannot show or undo. Use '
-                    . 'assign_group to add the new group first, or ez_content_write with action '
+                    . 'assign_group to add the new group first, or exp_content_write with action '
                     . '"delete" to remove the account altogether.',
                     (int)$groupNodeId,
                     $id
@@ -591,7 +591,7 @@ class ezmcpUserTool extends ezmcpToolBase
 
         // The kernel sends a location that still has children to the full
         // delete confirmation instead of removing it; a user node normally has
-        // none, and if it does the caller wants ez_content_write, not this.
+        // none, and if it does the caller wants exp_content_write, not this.
         $childCount = (int)$location->childrenCount( false );
         if ( $childCount > 0 )
         {
@@ -603,7 +603,7 @@ class ezmcpUserTool extends ezmcpToolBase
                 'performed'     => false,
                 'error'         => sprintf(
                     'Node %d holds %d child node(s) below the account. Removing the location would '
-                    . 'remove them too, so this is a deletion: use ez_content_write with action '
+                    . 'remove them too, so this is a deletion: use exp_content_write with action '
                     . '"delete" on node %d, which counts and confirms the subtree.',
                     (int)$location->attribute( 'node_id' ),
                     $childCount,
@@ -720,7 +720,7 @@ class ezmcpUserTool extends ezmcpToolBase
      */
     private function assertWritable( $action )
     {
-        if ( $this->guardian instanceof ezmcpWriteGuard )
+        if ( $this->guardian instanceof expMcpWriteGuard )
         {
             return;
         }
@@ -972,7 +972,7 @@ class ezmcpUserTool extends ezmcpToolBase
     /**
      * Drops what a user write invalidates.
      *
-     * ezmcpWriteGuard::invalidate() covers the content object and its view
+     * expMcpWriteGuard::invalidate() covers the content object and its view
      * caches, but an account has two more layers it does not know about: the
      * per-user policy cache under var/cache (the "user-info" cache), and the
      * $GLOBALS handle the ezuser datatype parks its eZUser instance in. Both

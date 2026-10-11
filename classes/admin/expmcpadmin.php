@@ -3,7 +3,7 @@
  * Status, configuration and stored state for the admin module "mcp".
  *
  * Everything here describes the MCP server from the outside: what is
- * installed, how ezmcp.ini is set, where the server would run and what the
+ * installed, how expmcp.ini is set, where the server would run and what the
  * last self-test said. The server itself is never booted in the web request;
  * the console, the settings view and the self-test start it as a separate
  * process (expMcpStdioClient), so the answer is the one an AI client gets.
@@ -28,11 +28,11 @@ class expMcpAdmin
     }
 
     /**
-     * @return eZINI ezmcp.ini of the current siteaccess.
+     * @return eZINI expmcp.ini of the current siteaccess.
      */
     public static function ini()
     {
-        return eZINI::instance( 'ezmcp.ini' );
+        return eZINI::instance( 'expmcp.ini' );
     }
 
     public static function setting( $block, $key, $default = null )
@@ -49,11 +49,11 @@ class expMcpAdmin
     }
 
     /**
-     * @return ezmcpSecurity The server's own gate, read with this request's ezmcp.ini.
+     * @return expMcpSecurity The server's own gate, read with this request's expmcp.ini.
      */
     public static function security()
     {
-        return new ezmcpSecurity( self::ini(), false, self::defaultTransport() );
+        return new expMcpSecurity( self::ini(), false, self::defaultTransport() );
     }
 
     /**
@@ -78,12 +78,12 @@ class expMcpAdmin
 
     public static function serverScript()
     {
-        return self::rootDir() . '/extension/ezmcp/bin/php/ezmcp_server.php';
+        return self::rootDir() . '/extension/expmcp/bin/php/server.php';
     }
 
     public static function probeScript()
     {
-        return self::rootDir() . '/extension/ezmcp/tests/probe_stdio.php';
+        return self::rootDir() . '/extension/expmcp/tests/probe_stdio.php';
     }
 
     /**
@@ -177,7 +177,7 @@ class expMcpAdmin
             'packages'        => 0,
         );
 
-        foreach ( array( 'extension/ezmcp/vendor', 'vendor' ) as $vendor )
+        foreach ( array( 'extension/expmcp/vendor', 'vendor' ) as $vendor )
         {
             if ( !is_file( $root . '/' . $vendor . '/php-mcp/server/composer.json' ) )
             {
@@ -213,7 +213,7 @@ class expMcpAdmin
     }
 
     /**
-     * Where ezmcp is active: globally (ActiveExtensions) or per siteaccess
+     * Where expmcp is active: globally (ActiveExtensions) or per siteaccess
      * (ActiveAccessExtensions), for every siteaccess of the installation.
      *
      * @return array[] One row per siteaccess: name, active, how, allowed.
@@ -221,7 +221,7 @@ class expMcpAdmin
     public static function extensionActivity()
     {
         $site    = eZINI::instance( 'site.ini' );
-        $global  = in_array( 'ezmcp', (array)$site->variable( 'ExtensionSettings', 'ActiveExtensions' ), true );
+        $global  = in_array( 'expmcp', (array)$site->variable( 'ExtensionSettings', 'ActiveExtensions' ), true );
         $allowed = self::allowedSiteAccesses();
         $rows    = array();
 
@@ -234,7 +234,7 @@ class expMcpAdmin
             {
                 // Read the siteaccess file itself: loading every siteaccess's
                 // merged INI in one request is slow and changes nothing here.
-                $access = self::fileActivatesAccessExtension( self::rootDir() . '/' . $file, 'ezmcp' );
+                $access = self::fileActivatesAccessExtension( self::rootDir() . '/' . $file, 'expmcp' );
             }
 
             $rows[] = array(
@@ -311,14 +311,14 @@ class expMcpAdmin
             'path'      => (string)self::setting( 'TransportSettings', 'Path', '/mcp' ),
             'json'      => self::setting( 'TransportSettings', 'EnableJsonResponse', 'true' ) !== 'false',
             'stateless' => self::setting( 'TransportSettings', 'Stateless', 'false' ) === 'true',
-            'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-ezmcp' ),
+            'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
             'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.2.0' ),
         );
     }
 
     /**
      * Everything the dashboard shows, as one array: the admin view mcp/dashboard
-     * and the CLI command ext:ezmcp:status (also as --json) read the same.
+     * and the CLI command ext:expmcp:status (also as --json) read the same.
      */
     public static function statusReport()
     {
@@ -362,7 +362,7 @@ class expMcpAdmin
      */
     public static function logFile()
     {
-        $file = (string)self::setting( 'LogSettings', 'LogFile', 'var/log/ezmcp.log' );
+        $file = (string)self::setting( 'LogSettings', 'LogFile', 'var/log/expmcp.log' );
 
         return str_starts_with( $file, '/' ) ? $file : self::rootDir() . '/' . $file;
     }

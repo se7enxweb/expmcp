@@ -1,9 +1,9 @@
 <?php
 /**
- * Reads the server log (var/log/ezmcp.log) for the admin module.
+ * Reads the server log (var/log/expmcp.log) for the admin module.
  *
  * Lines look like "[2026-10-11 04:42:20] INFO      Message {json context}"
- * (ezmcpLogger). Only the end of the file is read ([AdminSettings]
+ * (expMcpLogger). Only the end of the file is read ([AdminSettings]
  * LogReadBytes), newest entry first. A line that does not start with a
  * timestamp belongs to the entry before it.
  */

@@ -1,18 +1,18 @@
 <?php
 /**
- * ez_role_describe — reads the permission system.
+ * exp_role_describe — reads the permission system.
  *
  * "Why was that refused?" is one of the hardest questions to answer in this
  * CMS by reading files, because the answer lives in roles, policies, policy
  * limitations and role assignments — none of which are in the source tree.
  *
  * It is also the natural companion to the Phase 2 write gate: when
- * ez_content_write reports that the write account may not do something, this
+ * exp_content_write reports that the write account may not do something, this
  * is the tool that explains what that account *can* do.
  *
  * Read-only, so it is always available.
  */
-class ezmcpRoleTool extends ezmcpToolBase
+class expMcpRoleTool extends expMcpToolBase
 {
     public static function description()
     {

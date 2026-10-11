@@ -1,19 +1,19 @@
 #!/usr/bin/env php
 <?php
 /**
- * Rotate the MCP server log when it has reached [LogSettings] RotateSize: ezmcp.log becomes ezmcp.log.1 and
+ * Rotate the MCP server log when it has reached [LogSettings] RotateSize: expmcp.log becomes expmcp.log.1 and
  * [LogSettings] RotateKeep copies are kept. The cronjob part "mcp" does the same.
  *
  * @description Rotate the MCP server log at [LogSettings] RotateSize (--force rotates now, --dry-run shows)
  *
  * Usage:
- *   php extension/ezmcp/bin/php/log-rotate.php --siteaccess=<name> [--force] [--dry-run]
- *   (or ./console ext:ezmcp:log-rotate)
+ *   php extension/expmcp/bin/php/log-rotate.php --siteaccess=<name> [--force] [--dry-run]
+ *   (or ./console ext:expmcp:log-rotate)
  *   --help shows the options.
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 require_once dirname( __FILE__ ) . '/../../../../autoload.php';
@@ -21,7 +21,7 @@ require_once dirname( __FILE__ ) . '/../../../../autoload.php';
 $cli    = eZCLI::instance();
 $script = eZScript::instance( array(
     'description'    => "Rotate the MCP server log once it has reached [LogSettings] RotateSize bytes:\n"
-                      . "ezmcp.log becomes ezmcp.log.1, older copies move up, copies beyond RotateKeep are removed,\n"
+                      . "expmcp.log becomes expmcp.log.1, older copies move up, copies beyond RotateKeep are removed,\n"
                       . "and a new empty log writable for every user is created.",
     'use-session'    => false,
     'use-modules'    => true,

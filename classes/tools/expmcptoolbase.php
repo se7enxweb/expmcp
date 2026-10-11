@@ -1,14 +1,14 @@
 <?php
 /**
- * Shared behaviour for ezmcp tools.
+ * Shared behaviour for expmcp tools.
  *
  * Every tool runs its kernel work inside guard(), so that code which prints
  * cannot corrupt the JSON-RPC stream, and clamps any caller-supplied limit so
  * a broad query cannot flood the agent's context window.
  */
-abstract class ezmcpToolBase
+abstract class expMcpToolBase
 {
-    /** @var ezmcpSecurity */
+    /** @var expMcpSecurity */
     protected $security;
 
     /** @var Psr\Log\LoggerInterface */
@@ -20,7 +20,7 @@ abstract class ezmcpToolBase
     /** @var eZINI */
     protected $ini;
 
-    public function __construct( ezmcpSecurity $security, Psr\Log\LoggerInterface $logger, $siteAccess, eZINI $ini )
+    public function __construct( expMcpSecurity $security, Psr\Log\LoggerInterface $logger, $siteAccess, eZINI $ini )
     {
         $this->security   = $security;
         $this->logger     = $logger;
@@ -40,7 +40,7 @@ abstract class ezmcpToolBase
         // otherwise the allowlist would gate the wrong thing entirely.
         $this->security->assertSiteAccessAllowed( $siteAccess === null ? $this->siteAccess : $siteAccess );
 
-        return ezmcpBootstrap::guardOutput( $fn, $this->logger );
+        return expMcpBootstrap::guardOutput( $fn, $this->logger );
     }
 
     /**
@@ -94,7 +94,7 @@ abstract class ezmcpToolBase
      */
     protected function relativePath( $path )
     {
-        $root = ezmcpBootstrap::rootDir();
+        $root = expMcpBootstrap::rootDir();
         $path = (string)$path;
 
         // INI placement records paths built from __DIR__ traversal; normalise

@@ -1,17 +1,17 @@
 <?php
 /**
- * Housekeeping for ezmcp: rotating the server log and removing stale files
- * of the admin module. Used by the CLI commands ext:ezmcp:log-rotate and
- * ext:ezmcp:prune and by the cronjob part "mcp".
+ * Housekeeping for expmcp: rotating the server log and removing stale files
+ * of the admin module. Used by the CLI commands ext:expmcp:log-rotate and
+ * ext:expmcp:prune and by the cronjob part "mcp".
  *
  * Settings: [LogSettings] RotateSize, RotateKeep and [AdminSettings]
- * PruneAge in ezmcp.ini.
+ * PruneAge in expmcp.ini.
  */
 class expMcpMaintenance
 {
     /**
      * Rotates the log when it has reached [LogSettings] RotateSize bytes (or
-     * always with $force): ezmcp.log becomes ezmcp.log.1, older copies move
+     * always with $force): expmcp.log becomes expmcp.log.1, older copies move
      * up by one, and copies beyond RotateKeep are removed. A new, empty log is
      * created writable for every user, so a server started by the web server
      * and one started from the command line can both log.

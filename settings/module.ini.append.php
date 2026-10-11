@@ -2,9 +2,9 @@
 
 # The admin module "mcp": dashboard, tools, console, log, settings and
 # self-test of the MCP server (Setup > MCP). It exists only on the
-# siteaccesses that activate ezmcp.
+# siteaccesses that activate expmcp.
 [ModuleSettings]
-ExtensionRepositories[]=ezmcp
+ExtensionRepositories[]=expmcp
 ModuleList[]=mcp
 
 */ ?>

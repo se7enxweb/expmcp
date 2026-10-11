@@ -7,13 +7,13 @@
  * @description Remove stale self-test and state files of the MCP admin module (--dry-run shows them)
  *
  * Usage:
- *   php extension/ezmcp/bin/php/prune.php --siteaccess=<name> [--age=<seconds>] [--dry-run]
- *   (or ./console ext:ezmcp:prune)
+ *   php extension/expmcp/bin/php/prune.php --siteaccess=<name> [--age=<seconds>] [--dry-run]
+ *   (or ./console ext:expmcp:prune)
  *   --help shows the options.
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 require_once dirname( __FILE__ ) . '/../../../../autoload.php';

@@ -1,6 +1,6 @@
 <?php
 /**
- * ez_content_write — creates, updates and deletes content.
+ * exp_content_write — creates, updates and deletes content.
  *
  * Every operation runs as the configured write account and is checked against
  * that account's own eZUser/eZRole policies before anything is touched.
@@ -10,20 +10,20 @@
  * therefore counts first and refuses to delete more than a threshold unless
  * the caller confirms the count it was told.
  */
-class ezmcpContentWriteTool extends ezmcpToolBase
+class expMcpContentWriteTool extends expMcpToolBase
 {
     /** Subtree size above which deletion needs explicit confirmation. */
     private const DELETE_CONFIRM_THRESHOLD = 1;
 
-    /** @var ezmcpWriteGuard */
+    /** @var expMcpWriteGuard */
     private $guardian;
 
     public function __construct(
-        ezmcpSecurity $security,
+        expMcpSecurity $security,
         Psr\Log\LoggerInterface $logger,
         $siteAccess,
         eZINI $ini,
-        ezmcpWriteGuard $guardian
+        expMcpWriteGuard $guardian
     ) {
         parent::__construct( $security, $logger, $siteAccess, $ini );
         $this->guardian = $guardian;
@@ -34,7 +34,7 @@ class ezmcpContentWriteTool extends ezmcpToolBase
         return 'Creates, updates or deletes content. WRITES TO THE CMS. Runs as the configured write '
              . 'account and is refused if that account lacks the permission. Deleting a node deletes '
              . 'its entire subtree: the tool reports the node count and requires "confirm_nodes" to '
-             . 'match before removing more than one node. Use ez_content_get first to see current values.';
+             . 'match before removing more than one node. Use exp_content_get first to see current values.';
     }
 
     public static function inputSchema()

@@ -1,15 +1,15 @@
 <?php
 /**
- * ez_content_query and ez_content_get — reading actual content.
+ * exp_content_query and exp_content_get — reading actual content.
  *
  * Both are strictly read-only. Responses are capped: a subtree query on a large
  * site would otherwise flood the agent's context, and attribute values such as
  * XML text can be very long, so individual values are truncated with a visible
  * marker rather than silently cut.
  */
-class ezmcpContentTool extends ezmcpToolBase
+class expMcpContentTool extends expMcpToolBase
 {
-    // ── ez_content_query ─────────────────────────────────────────────────────
+    // ── exp_content_query ─────────────────────────────────────────────────────
 
     public static function queryDescription()
     {
@@ -109,7 +109,7 @@ class ezmcpContentTool extends ezmcpToolBase
         } );
     }
 
-    // ── ez_content_get ───────────────────────────────────────────────────────
+    // ── exp_content_get ───────────────────────────────────────────────────────
 
     public static function getDescription()
     {

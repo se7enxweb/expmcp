@@ -2,8 +2,8 @@
 /**
  * Protocol and tool probe for the stdio transport.
  *
- *   php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
- *   php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
+ *   php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential
+ *   php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
  *
  * Speaks real MCP over stdio: initialize, initialized, tools/list, then the
  * cases from tests/acceptance-cases.json. It keeps stdin open across the
@@ -57,7 +57,7 @@ $process = proc_open(
     sprintf(
         '%s %s --siteaccess=%s%s',
         escapeshellarg( PHP_BINARY ),
-        escapeshellarg( $rootDir . '/extension/ezmcp/bin/php/ezmcp_server.php' ),
+        escapeshellarg( $rootDir . '/extension/expmcp/bin/php/server.php' ),
         escapeshellarg( $siteAccess ),
         $allowWrite ? ' --allow-write' : ''
     ),
@@ -367,7 +367,7 @@ function evaluateCase( array $case, array $raw )
     return $problems;
 }
 
-fwrite( STDOUT, "ezmcp probe (siteaccess: {$siteAccess}, mode: {$mode})\n\n-- protocol --\n" );
+fwrite( STDOUT, "expmcp probe (siteaccess: {$siteAccess}, mode: {$mode})\n\n-- protocol --\n" );
 
 // ── handshake ────────────────────────────────────────────────────────────────
 $init = rpc( $pipes, array(
@@ -377,7 +377,7 @@ $init = rpc( $pipes, array(
     'params'  => array(
         'protocolVersion' => '2025-03-26',
         'capabilities'    => new stdClass(),
-        'clientInfo'      => array( 'name' => 'ezmcp-probe', 'version' => '1.0' ),
+        'clientInfo'      => array( 'name' => 'expmcp-probe', 'version' => '1.0' ),
     ),
 ), $nextId );
 
@@ -397,13 +397,13 @@ rpc( $pipes, array( 'jsonrpc' => '2.0', 'method' => 'notifications/initialized' 
 // --allow-write is only one of three conditions. If the INI side is not set
 // up, the server stays read-only and every write case would fail for a reason
 // none of them names; say it once instead.
-if ( $mode === 'write' && ( callTool( $pipes, 'ez_system_info' )['write_enabled'] ?? false ) !== true )
+if ( $mode === 'write' && ( callTool( $pipes, 'exp_system_info' )['write_enabled'] ?? false ) !== true )
 {
     check(
         'the server opened the write gate',
         false,
-        '--allow-write was passed, but [Security] AllowWrite/WriteUserLogin in ezmcp.ini are not set up'
-        . ' (README, "Enabling write access"; the startup log in var/log/ezmcp.log names the missing condition)'
+        '--allow-write was passed, but [Security] AllowWrite/WriteUserLogin in expmcp.ini are not set up'
+        . ' (README, "Enabling write access"; the startup log in var/log/expmcp.log names the missing condition)'
     );
     fwrite( STDOUT, "\nprobe failed ({$failures})\n" );
     exit( 1 );
@@ -470,8 +470,8 @@ check( 'every tool carries a description', $undescribed === array(), implode( ',
 check( 'required inputs match the contract', $wrongInput === array(), implode( '; ', $wrongInput ) );
 
 check(
-    'ez_ini_resolve advertises the optional siteaccess parameter',
-    isset( $schemas['ez_ini_resolve']['inputSchema']['properties']['siteaccess'] )
+    'exp_ini_resolve advertises the optional siteaccess parameter',
+    isset( $schemas['exp_ini_resolve']['inputSchema']['properties']['siteaccess'] )
 );
 
 // ── contract cases ───────────────────────────────────────────────────────────
@@ -529,15 +529,15 @@ check( 'every tool passed a positive case', $uncovered === array(), 'uncovered: 
 // ── calls that depend on an earlier answer ───────────────────────────────────
 fwrite( STDOUT, "\n-- chained --\n" );
 
-$account = callTool( $pipes, 'ez_user_get', array( 'login' => 'admin' ) );
+$account = callTool( $pipes, 'exp_user_get', array( 'login' => 'admin' ) );
 if ( !empty( $account['user_id'] ) )
 {
-    $byId = callTool( $pipes, 'ez_user_get', array( 'user_id' => (int)$account['user_id'] ) );
-    check( 'ez_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
+    $byId = callTool( $pipes, 'exp_user_get', array( 'user_id' => (int)$account['user_id'] ) );
+    check( 'exp_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
 }
 else
 {
-    check( 'ez_user_get resolves a user id', false, 'no user_id for admin to look up' );
+    check( 'exp_user_get resolves a user id', false, 'no user_id for admin to look up' );
 }
 
 // ── siteaccess parameter and state bleed ─────────────────────────────────────
@@ -548,11 +548,11 @@ else
 // "asking for it leaves the booted one answering identically as before".
 fwrite( STDOUT, "\n-- siteaccess alternation --\n" );
 
-$info     = callTool( $pipes, 'ez_system_info' );
-$ini      = callTool( $pipes, 'ez_ini_resolve', array(
+$info     = callTool( $pipes, 'exp_system_info' );
+$ini      = callTool( $pipes, 'exp_ini_resolve', array(
     'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
 ) );
-$iniArray = callTool( $pipes, 'ez_ini_resolve', array(
+$iniArray = callTool( $pipes, 'exp_ini_resolve', array(
     'file' => 'site.ini', 'block' => 'ExtensionSettings', 'setting' => 'ActiveExtensions',
 ) );
 
@@ -568,22 +568,22 @@ if ( $other === null )
 }
 else
 {
-    $iniOther = callTool( $pipes, 'ez_ini_resolve', array(
+    $iniOther = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
         'siteaccess' => $other,
     ) );
     check(
-        "ez_ini_resolve answers for {$other}",
+        "exp_ini_resolve answers for {$other}",
         ( $iniOther['siteaccess'] ?? null ) === $other && isset( $iniOther['value'] ),
         'got: ' . var_export( $iniOther, true )
     );
     check(
-        "ez_ini_resolve reports a different SiteName for {$other}",
+        "exp_ini_resolve reports a different SiteName for {$other}",
         ( $iniOther['value'] ?? null ) !== ( $ini['value'] ?? null ),
         'both siteaccesses reported ' . var_export( $ini['value'] ?? null, true )
     );
 
-    $iniBack = callTool( $pipes, 'ez_ini_resolve', array(
+    $iniBack = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
     ) );
     check(
@@ -594,10 +594,10 @@ else
 
     // The array path exercises groupPlacements(), which is the destructive
     // read; a whole block exercises it across every setting at once.
-    callTool( $pipes, 'ez_ini_resolve', array(
+    callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'ExtensionSettings', 'siteaccess' => $other,
     ) );
-    $iniArrayBack = callTool( $pipes, 'ez_ini_resolve', array(
+    $iniArrayBack = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'ExtensionSettings', 'setting' => 'ActiveExtensions',
     ) );
     check(
@@ -605,9 +605,9 @@ else
         $iniArrayBack === $iniArray
     );
 
-    $tplBefore = callTool( $pipes, 'ez_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
-    callTool( $pipes, 'ez_ini_resolve', array( 'file' => 'site.ini', 'siteaccess' => $other ) );
-    $tplAfter = callTool( $pipes, 'ez_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
+    $tplBefore = callTool( $pipes, 'exp_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
+    callTool( $pipes, 'exp_ini_resolve', array( 'file' => 'site.ini', 'siteaccess' => $other ) );
+    $tplAfter = callTool( $pipes, 'exp_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
     check(
         'template resolution survives a foreign-siteaccess INI read',
         $tplBefore === $tplAfter && !empty( $tplAfter['resolved'] ),
@@ -628,7 +628,7 @@ if ( $mode === 'read_only' )
         'jsonrpc' => '2.0',
         'id'      => ++$nextId,
         'method'  => 'tools/call',
-        'params'  => array( 'name' => 'ez_content_write', 'arguments' => array( 'action' => 'delete', 'node_id' => 2 ) ),
+        'params'  => array( 'name' => 'exp_content_write', 'arguments' => array( 'action' => 'delete', 'node_id' => 2 ) ),
     ), $nextId );
 
     check(

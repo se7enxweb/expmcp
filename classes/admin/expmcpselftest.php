@@ -10,7 +10,7 @@
  * gate. Tools the contract excludes from positive cases are reported as
  * "skip" lines with their reason; they are not failures.
  *
- * Used by the admin view mcp/selftest, the CLI command ext:ezmcp:selftest and
+ * Used by the admin view mcp/selftest, the CLI command ext:expmcp:selftest and
  * the cronjob part "mcp".
  */
 class expMcpSelfTest
@@ -43,7 +43,7 @@ class expMcpSelfTest
 
         if ( !in_array( $siteAccess, expMcpAdmin::allowedSiteAccesses(), true ) )
         {
-            $result['error'] = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of ezmcp.ini.', null,
+            $result['error'] = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of expmcp.ini.', null,
                                             array( '%siteaccess' => $siteAccess ) );
             return $result;
         }

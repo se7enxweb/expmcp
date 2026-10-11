@@ -1,6 +1,6 @@
 <?php
 /**
- * A minimal MCP client for the admin module: starts the real ezmcp server
+ * A minimal MCP client for the admin module: starts the real expmcp server
  * over stdio, performs the handshake, optionally lists the tools, makes one or
  * more tools/call requests and stops the server again.
  *
@@ -86,7 +86,7 @@ class expMcpStdioClient
 
         if ( !in_array( $this->siteAccess, expMcpAdmin::allowedSiteAccesses(), true ) )
         {
-            $report['error'] = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of ezmcp.ini.', null,
+            $report['error'] = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of expmcp.ini.', null,
                                             array( '%siteaccess' => $this->siteAccess ) );
             return $report;
         }
@@ -181,7 +181,7 @@ class expMcpStdioClient
         $php = expMcpAdmin::phpBinary();
         if ( $php === false )
         {
-            throw new RuntimeException( ezpI18n::tr( 'extension/mcp', 'No PHP command line binary was found. Set [AdminSettings] PhpBinary in ezmcp.ini.' ) );
+            throw new RuntimeException( ezpI18n::tr( 'extension/mcp', 'No PHP command line binary was found. Set [AdminSettings] PhpBinary in expmcp.ini.' ) );
         }
 
         $script = expMcpAdmin::serverScript();

@@ -19,7 +19,7 @@
 <div class="exp-mcp-feedback is-warn"><p>{'The web server cannot write to the log, so servers started from the console, the settings page or the self-test run without logging. A server started from the command line logs as usual.'|i18n( 'extension/mcp/log' )}</p></div>
 {/if}
 {if $log.truncated}
-<div class="exp-mcp-feedback is-info"><p>{'The log is large; only its end is read ([AdminSettings] LogReadBytes in ezmcp.ini).'|i18n( 'extension/mcp/log' )}</p></div>
+<div class="exp-mcp-feedback is-info"><p>{'The log is large; only its end is read ([AdminSettings] LogReadBytes in expmcp.ini).'|i18n( 'extension/mcp/log' )}</p></div>
 {/if}
 
 <form method="get" action={'/mcp/log'|ezurl} class="exp-mcp-toolbar">

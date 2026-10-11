@@ -1,13 +1,13 @@
 <?php
 /**
  * The admin module "mcp" (Setup > MCP): the dashboard, tools, console, log,
- * settings and self-test of the ezmcp MCP server.
+ * settings and self-test of the expmcp MCP server.
  *
  * Policies: mcp/dashboard (every view that only reads) and mcp/console (the
  * console and the self-test, which start the server process). Only the
  * Administrator role, which holds every policy, has them in a new installation.
  *
- * The module exists only on the siteaccesses that activate ezmcp (an access
+ * The module exists only on the siteaccesses that activate expmcp (an access
  * extension of admin and editor on alpha).
  */
 

@@ -1,8 +1,8 @@
 <?php
 /**
- * Every tool the ezmcp server registers, read from the server itself.
+ * Every tool the expmcp server registers, read from the server itself.
  *
- * The tool names live only in ezmcpServerFactory, where each registration
+ * The tool names live only in expMcpServerFactory, where each registration
  * pairs a name with the tool class's own description() and inputSchema()
  * methods. This catalog reads those registrations from the factory's source
  * (read-only ones from registerReadOnlyTools, write tools from
@@ -38,21 +38,21 @@ class expMcpToolCatalog
         }
 
         self::$tools = array();
-        $file = expMcpAdmin::rootDir() . '/extension/ezmcp/classes/ezmcpserverfactory.php';
+        $file = expMcpAdmin::rootDir() . '/extension/expmcp/classes/expmcpserverfactory.php';
         $source = is_file( $file ) ? (string)file_get_contents( $file ) : '';
         if ( $source === '' )
         {
-            self::$error = 'ezmcpserverfactory.php could not be read.';
+            self::$error = 'expmcpserverfactory.php could not be read.';
             return self::$tools;
         }
 
         $writeStart = strpos( $source, 'function registerWriteTools' );
-        $pattern = "/name:\s*'([a-z0-9_]+)'\s*,\s*description:\s*(ezmcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)\s*,"
-                 . "\s*inputSchema:\s*(ezmcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)/";
+        $pattern = "/name:\s*'([a-z0-9_]+)'\s*,\s*description:\s*(expMcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)\s*,"
+                 . "\s*inputSchema:\s*(expMcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)/";
 
         if ( !preg_match_all( $pattern, $source, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) )
         {
-            self::$error = 'No tool registration was found in ezmcpserverfactory.php.';
+            self::$error = 'No tool registration was found in expmcpserverfactory.php.';
             return self::$tools;
         }
 
@@ -109,7 +109,7 @@ class expMcpToolCatalog
         if ( self::$contract === null )
         {
             self::$contract = array();
-            $file    = expMcpAdmin::rootDir() . '/extension/ezmcp/tests/acceptance-cases.json';
+            $file    = expMcpAdmin::rootDir() . '/extension/expmcp/tests/acceptance-cases.json';
             $decoded = is_file( $file ) ? json_decode( (string)file_get_contents( $file ), true ) : null;
             if ( is_array( $decoded ) && isset( $decoded['tools'] ) && is_array( $decoded['tools'] ) )
             {
@@ -333,18 +333,18 @@ class expMcpToolCatalog
     public static function exampleArguments( $name )
     {
         $examples = array(
-            'ez_ini_resolve'      => array( 'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName' ),
-            'ez_template_resolve' => array( 'template' => 'node/view/full.tpl' ),
-            'ez_class_list'       => array( 'limit' => 10 ),
-            'ez_class_describe'   => array( 'identifier' => 'folder' ),
-            'ez_content_query'    => array( 'parent_node_id' => 2, 'depth' => 1, 'limit' => 5 ),
-            'ez_content_get'      => array( 'node_id' => 2 ),
-            'ez_fetch'            => array( 'module' => 'content' ),
-            'ez_solr_query'       => array( 'q' => '*:*', 'limit' => 3 ),
-            'ez_log_tail'         => array( 'file' => 'ezmcp.log', 'lines' => 20 ),
-            'ez_role_describe'    => array( 'limit' => 10 ),
-            'ez_trash'            => array( 'limit' => 10 ),
-            'ez_user_get'         => array( 'login' => 'anonymous' ),
+            'exp_ini_resolve'      => array( 'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName' ),
+            'exp_template_resolve' => array( 'template' => 'node/view/full.tpl' ),
+            'exp_class_list'       => array( 'limit' => 10 ),
+            'exp_class_describe'   => array( 'identifier' => 'folder' ),
+            'exp_content_query'    => array( 'parent_node_id' => 2, 'depth' => 1, 'limit' => 5 ),
+            'exp_content_get'      => array( 'node_id' => 2 ),
+            'exp_fetch'            => array( 'module' => 'content' ),
+            'exp_solr_query'       => array( 'q' => '*:*', 'limit' => 3 ),
+            'exp_log_tail'         => array( 'file' => 'expmcp.log', 'lines' => 20 ),
+            'exp_role_describe'    => array( 'limit' => 10 ),
+            'exp_trash'            => array( 'limit' => 10 ),
+            'exp_user_get'         => array( 'login' => 'anonymous' ),
         );
 
         return isset( $examples[$name] ) ? $examples[$name] : array();

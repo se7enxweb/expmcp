@@ -51,16 +51,16 @@
         <translation>Selbsttest</translation>
     </message>
     <message>
-        <source>The siteaccess %siteaccess is not on the allowlist of ezmcp.ini.</source>
-        <translation>Der Siteaccess %siteaccess steht nicht auf der Freigabeliste der ezmcp.ini.</translation>
+        <source>The siteaccess %siteaccess is not on the allowlist of expmcp.ini.</source>
+        <translation>Der Siteaccess %siteaccess steht nicht auf der Freigabeliste der expmcp.ini.</translation>
     </message>
     <message>
         <source>The server process could not be started.</source>
         <translation>Der Serverprozess konnte nicht gestartet werden.</translation>
     </message>
     <message>
-        <source>No PHP command line binary was found. Set [AdminSettings] PhpBinary in ezmcp.ini.</source>
-        <translation>Es wurde kein PHP-Kommandozeilenprogramm gefunden. Setzen Sie [AdminSettings] PhpBinary in der ezmcp.ini.</translation>
+        <source>No PHP command line binary was found. Set [AdminSettings] PhpBinary in expmcp.ini.</source>
+        <translation>Es wurde kein PHP-Kommandozeilenprogramm gefunden. Setzen Sie [AdminSettings] PhpBinary in der expmcp.ini.</translation>
     </message>
     <message>
         <source>The server script is missing.</source>
@@ -225,8 +225,8 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
-        <source>ezmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
-        <translation>Mit ezmcp kann ein KI-Client wie Claude Code diese Installation über das Model Context Protocol untersuchen: aufgelöste Einstellungen, Inhalte, Klassen, Templates, Rollen und Protokolle. Der Client startet den Server selbst, auf diesem Rechner, für einen Siteaccess.</translation>
+        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>Mit expmcp kann ein KI-Client wie Claude Code diese Installation über das Model Context Protocol untersuchen: aufgelöste Einstellungen, Inhalte, Klassen, Templates, Rollen und Protokolle. Der Client startet den Server selbst, auf diesem Rechner, für einen Siteaccess.</translation>
     </message>
     <message>
         <source>Overview</source>
@@ -301,8 +301,8 @@
         <translation>%count Pakete</translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/ezmcp.</source>
-        <translation>Keiner gefunden. Führen Sie composer install in extension/ezmcp aus.</translation>
+        <source>None found. Run composer install in extension/expmcp.</source>
+        <translation>Keiner gefunden. Führen Sie composer install in extension/expmcp aus.</translation>
     </message>
     <message>
         <source>Server</source>
@@ -425,8 +425,8 @@
         <translation>Schreibende Werkzeuge werden nur registriert, wenn alle drei Bedingungen erfüllt sind. Sonst gibt es sie für den Client nicht.</translation>
     </message>
     <message>
-        <source>[Security] AllowWrite=true in ezmcp.ini</source>
-        <translation>[Security] AllowWrite=true in der ezmcp.ini</translation>
+        <source>[Security] AllowWrite=true in expmcp.ini</source>
+        <translation>[Security] AllowWrite=true in der expmcp.ini</translation>
     </message>
     <message>
         <source>met</source>
@@ -557,8 +557,8 @@
         <translation>Für Schreibzugriff registrieren Sie einen zweiten Server mit --allow-write am Ende des Befehls. Er handelt als das Schreibkonto %account, und jeder ausgeführte Schreibzugriff wird als AUDIT-Zeile protokolliert.</translation>
     </message>
     <message>
-        <source>The allowlist is empty, so the server refuses every siteaccess. Add one to [Security] AllowedSiteAccesses in settings/override/ezmcp.ini.append.php.</source>
-        <translation>Die Freigabeliste ist leer, daher lehnt der Server jeden Siteaccess ab. Tragen Sie einen in [Security] AllowedSiteAccesses in settings/override/ezmcp.ini.append.php ein.</translation>
+        <source>The allowlist is empty, so the server refuses every siteaccess. Add one to [Security] AllowedSiteAccesses in settings/override/expmcp.ini.append.php.</source>
+        <translation>Die Freigabeliste ist leer, daher lehnt der Server jeden Siteaccess ab. Tragen Sie einen in [Security] AllowedSiteAccesses in settings/override/expmcp.ini.append.php ein.</translation>
     </message>
     <message>
         <source>What to ask</source>
@@ -632,8 +632,8 @@
         <translation>Der Webserver kann nicht in das Protokoll schreiben, daher laufen Server, die von der Konsole, der Einstellungsseite oder dem Selbsttest gestartet werden, ohne Protokoll. Ein von der Kommandozeile gestarteter Server protokolliert wie gewohnt.</translation>
     </message>
     <message>
-        <source>The log is large; only its end is read ([AdminSettings] LogReadBytes in ezmcp.ini).</source>
-        <translation>Das Protokoll ist groß; nur sein Ende wird gelesen ([AdminSettings] LogReadBytes in der ezmcp.ini).</translation>
+        <source>The log is large; only its end is read ([AdminSettings] LogReadBytes in expmcp.ini).</source>
+        <translation>Das Protokoll ist groß; nur sein Ende wird gelesen ([AdminSettings] LogReadBytes in der expmcp.ini).</translation>
     </message>
     <message>
         <source>Lowest level</source>
@@ -734,8 +734,8 @@
 <context>
     <name>extension/mcp/settings</name>
     <message>
-        <source>ezmcp.ini as the server itself resolves it on each allowed siteaccess, with the file every value comes from. The values are read by the server tool ez_ini_resolve, started for that siteaccess.</source>
-        <translation>Die ezmcp.ini, wie der Server selbst sie auf jedem freigegebenen Siteaccess auflöst, mit der Datei, aus der jeder Wert stammt. Die Werte liest das Serverwerkzeug ez_ini_resolve, gestartet für diesen Siteaccess.</translation>
+        <source>expmcp.ini as the server itself resolves it on each allowed siteaccess, with the file every value comes from. The values are read by the server tool exp_ini_resolve, started for that siteaccess.</source>
+        <translation>Die expmcp.ini, wie der Server selbst sie auf jedem freigegebenen Siteaccess auflöst, mit der Datei, aus der jeder Wert stammt. Die Werte liest das Serverwerkzeug exp_ini_resolve, gestartet für diesen Siteaccess.</translation>
     </message>
     <message>
         <source>Resolve again</source>

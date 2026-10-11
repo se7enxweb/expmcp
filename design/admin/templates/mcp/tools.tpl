@@ -1,4 +1,4 @@
-{* Setup > MCP > Tools (mcp/tools): every tool the server registers, read from ezmcpServerFactory and the tool classes. *}
+{* Setup > MCP > Tools (mcp/tools): every tool the server registers, read from expMcpServerFactory and the tool classes. *}
 {def $can_console = fetch( 'user', 'has_access_to', hash( 'module', 'mcp', 'function', 'console' ) )
      $read_count = 0
      $write_count = 0}

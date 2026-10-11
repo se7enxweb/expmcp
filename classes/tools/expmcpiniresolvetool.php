@@ -1,6 +1,6 @@
 <?php
 /**
- * ez_ini_resolve — resolves an INI setting and reports where it came from.
+ * exp_ini_resolve — resolves an INI setting and reports where it came from.
  *
  * The value alone is rarely the interesting part. Exponential merges settings
  * from the kernel defaults, every active extension, siteaccess directories and
@@ -21,7 +21,7 @@
  * what it saw before. Verified against a process booted under the foreign
  * siteaccess: the merged result is identical either way.
  */
-class ezmcpIniResolveTool extends ezmcpToolBase
+class expMcpIniResolveTool extends expMcpToolBase
 {
     public static function description()
     {
@@ -57,7 +57,7 @@ class ezmcpIniResolveTool extends ezmcpToolBase
                 'siteaccess' => array(
                     'type'        => 'string',
                     'description' => 'Siteaccess to resolve for. Defaults to the one this server was '
-                                   . 'started with. Must be on the ezmcp.ini allowlist.',
+                                   . 'started with. Must be on the expmcp.ini allowlist.',
                 ),
             ),
             'required'             => array( 'file' ),
@@ -88,7 +88,7 @@ class ezmcpIniResolveTool extends ezmcpToolBase
             // eZINI::exists(). That helper only stats settings/<file> and its
             // .append variants — it consults neither settings/override/ nor any
             // extension's settings/ directory. Every INI an extension brings
-            // along (ezfind.ini, ezfindrag.ini, ezmcp.ini itself) therefore
+            // along (ezfind.ini, ezfindrag.ini, expmcp.ini itself) therefore
             // reported "does not exist" here while resolving perfectly well
             // through the instance below, which is the whole point of this
             // tool. A file that genuinely exists nowhere yields no placements.

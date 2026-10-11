@@ -1,18 +1,18 @@
 #!/usr/bin/env php
 <?php
 /**
- * Show the end of the MCP server log (var/log/ezmcp.log), filtered by level, AUDIT lines or a search text.
+ * Show the end of the MCP server log (var/log/expmcp.log), filtered by level, AUDIT lines or a search text.
  *
  * @description Show the end of the MCP server log, filtered by --level, --audit, --grep or --regex
  *
  * Usage:
- *   php extension/ezmcp/bin/php/log.php --siteaccess=<name> [--lines=50] [--level=warning] [--audit] [--grep=<text>] [--regex=<pattern>] [--json]
- *   (or ./console ext:ezmcp:log)
+ *   php extension/expmcp/bin/php/log.php --siteaccess=<name> [--lines=50] [--level=warning] [--audit] [--grep=<text>] [--regex=<pattern>] [--json]
+ *   (or ./console ext:expmcp:log)
  *   --help shows the options.
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 require_once dirname( __FILE__ ) . '/../../../../autoload.php';
@@ -31,7 +31,7 @@ $options = $script->getOptions( '[lines:][level:][audit][grep:][regex:][json]', 
     'level' => 'Lowest level: debug, info, notice, warning, error, critical, alert, emergency (default debug)',
     'audit' => 'Only AUDIT lines (completed writes)',
     'grep'  => 'Only entries containing this text (case-insensitive)',
-    'regex' => 'Only entries matching this PCRE pattern, with delimiters, e.g. "/ez_(class|ini)_/i"',
+    'regex' => 'Only entries matching this PCRE pattern, with delimiters, e.g. "/exp_(class|ini)_/i"',
     'json'  => 'Print the entries as JSON',
 ) );
 $script->initialize();

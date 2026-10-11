@@ -6,18 +6,18 @@
  * @description Run one MCP tool on a siteaccess through the real stdio server and print the JSON result
  *
  * Usage:
- *   php extension/ezmcp/bin/php/call.php --siteaccess=<name> --tool=<tool> [--args='<json>'] [--raw] [--allow-write]
- *   (or ./console ext:ezmcp:call)
+ *   php extension/expmcp/bin/php/call.php --siteaccess=<name> --tool=<tool> [--args='<json>'] [--raw] [--allow-write]
+ *   (or ./console ext:expmcp:call)
  *   --help shows the options.
  *
  * The server is started for the siteaccess given with --siteaccess, which must be on the allowlist. Write tools
- * need --allow-write here AND [Security] AllowWrite=true in ezmcp.ini; without both the server does not register
+ * need --allow-write here AND [Security] AllowWrite=true in expmcp.ini; without both the server does not register
  * them and the call is refused. Exit code 0 when the tool answered without an error, 1 otherwise (refused,
  * timed out, protocol error, or a result carrying an "error" key).
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 require_once dirname( __FILE__ ) . '/../../../../autoload.php';
@@ -26,15 +26,15 @@ $cli    = eZCLI::instance();
 $script = eZScript::instance( array(
     'description'    => "Run one MCP tool through the real server over stdio and print its JSON result.\n"
                       . "The server runs for the --siteaccess of this command. Write tools need --allow-write and\n"
-                      . "[Security] AllowWrite=true in ezmcp.ini; they then act as [Security] WriteUserLogin.\n"
-                      . "Example: --tool=ez_ini_resolve --args='{\"file\":\"site.ini\",\"block\":\"SiteSettings\",\"setting\":\"SiteName\"}'",
+                      . "[Security] AllowWrite=true in expmcp.ini; they then act as [Security] WriteUserLogin.\n"
+                      . "Example: --tool=exp_ini_resolve --args='{\"file\":\"site.ini\",\"block\":\"SiteSettings\",\"setting\":\"SiteName\"}'",
     'use-session'    => false,
     'use-modules'    => true,
     'use-extensions' => true,
 ) );
 $script->startup();
 $options = $script->getOptions( '[tool:][args:][raw][allow-write][timeout:]', '', array(
-    'tool'        => 'The tool to run, e.g. ez_system_info (list them with ext:ezmcp:tools)',
+    'tool'        => 'The tool to run, e.g. exp_system_info (list them with ext:expmcp:tools)',
     'args'        => 'Arguments as a JSON object, default {}',
     'raw'         => 'Print the whole JSON-RPC response instead of the tool result',
     'allow-write' => 'Start the server with --allow-write (write tools; needs [Security] AllowWrite=true)',
@@ -59,7 +59,7 @@ if ( $tool['write'] && !$options['allow-write'] )
 }
 if ( $tool['write'] && !expMcpAdmin::writeGate()['ini'] )
 {
-    $cli->error( "FAIL {$toolName} is a write tool and [Security] AllowWrite is not true in ezmcp.ini, so the server would not register it." );
+    $cli->error( "FAIL {$toolName} is a write tool and [Security] AllowWrite is not true in expmcp.ini, so the server would not register it." );
     $script->shutdown( 1 );
 }
 

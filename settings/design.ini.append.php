@@ -2,6 +2,6 @@
 
 # Templates of the admin module "mcp" live in design/admin/templates/mcp/.
 [ExtensionSettings]
-DesignExtensions[]=ezmcp
+DesignExtensions[]=expmcp
 
 */ ?>

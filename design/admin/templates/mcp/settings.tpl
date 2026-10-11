@@ -1,6 +1,6 @@
-{* Setup > MCP > Settings (mcp/settings): ezmcp.ini as the server resolves it on each allowed siteaccess. *}
+{* Setup > MCP > Settings (mcp/settings): expmcp.ini as the server resolves it on each allowed siteaccess. *}
 {include uri='design:mcp/parts/header.tpl' view='settings' title='Settings'|i18n( 'extension/mcp' )
-         intro='ezmcp.ini as the server itself resolves it on each allowed siteaccess, with the file every value comes from. The values are read by the server tool ez_ini_resolve, started for that siteaccess.'|i18n( 'extension/mcp/settings' )}
+         intro='expmcp.ini as the server itself resolves it on each allowed siteaccess, with the file every value comes from. The values are read by the server tool exp_ini_resolve, started for that siteaccess.'|i18n( 'extension/mcp/settings' )}
 
 <form method="post" action={'/mcp/settings'|ezurl} class="exp-mcp-section">
     <div class="exp-mcp-actions" style="margin: 0">

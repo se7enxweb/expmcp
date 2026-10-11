@@ -1,6 +1,6 @@
 <?php
 /**
- * Access gate for ezmcp.
+ * Access gate for expmcp.
  *
  * Two rules, both fail-closed:
  *
@@ -16,7 +16,7 @@
  *     web page open in a browser can reach it; granting that surface write
  *     access to the CMS is not defensible. See README.md.
  */
-class ezmcpSecurity
+class expMcpSecurity
 {
     /** @var bool Value of the --allow-write command line flag. */
     private $writeFlag;
@@ -66,7 +66,7 @@ class ezmcpSecurity
 
         if ( !$this->iniAllowsWrite() )
         {
-            $reasons[] = '[Security] AllowWrite is not "true" in ezmcp.ini';
+            $reasons[] = '[Security] AllowWrite is not "true" in expmcp.ini';
         }
 
         if ( !$this->writeFlag )
@@ -127,14 +127,14 @@ class ezmcpSecurity
             : 'The allowlist is empty, which denies every siteaccess.';
 
         throw new RuntimeException(
-            "Siteaccess '{$siteAccess}' is not permitted by [Security] AllowedSiteAccesses in ezmcp.ini. {$hint}"
+            "Siteaccess '{$siteAccess}' is not permitted by [Security] AllowedSiteAccesses in expmcp.ini. {$hint}"
         );
     }
 
     /**
      * The eZ account write tools act as. Write operations run through the
      * normal eZUser/eZRole policy check under this login rather than through
-     * a permission model of ezmcp's own.
+     * a permission model of expmcp's own.
      */
     public function writeUserLogin()
     {

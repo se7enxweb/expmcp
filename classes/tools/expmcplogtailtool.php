@@ -1,13 +1,13 @@
 <?php
 /**
- * ez_log_tail — reads the tail of a log file under var/log.
+ * exp_log_tail — reads the tail of a log file under var/log.
  *
  * Access is confined to var/log by resolving the requested name against that
  * directory and verifying the real path still lies inside it. Without that
  * check a name like "../../settings/override/site.ini.append.php" would turn a
  * log reader into an arbitrary file reader.
  */
-class ezmcpLogTailTool extends ezmcpToolBase
+class expMcpLogTailTool extends expMcpToolBase
 {
     public static function description()
     {
@@ -41,7 +41,7 @@ class ezmcpLogTailTool extends ezmcpToolBase
     public function run( $file = null, $lines = null, $contains = null )
     {
         return $this->guard( function () use ( $file, $lines, $contains ) {
-            $logDir = ezmcpBootstrap::rootDir() . '/var/log';
+            $logDir = expMcpBootstrap::rootDir() . '/var/log';
 
             if ( $file === null )
             {

@@ -2,16 +2,16 @@
 /**
  * Establishes and enforces the identity that write tools act under.
  *
- * ezmcp implements no permission model of its own. Write operations run as a
+ * expmcp implements no permission model of its own. Write operations run as a
  * configured eZ account and are checked with that account's own eZUser/eZRole
  * policies, which is the same gate the admin interface passes through. A
  * separate model would only be a second, weaker one.
  *
  * Activation is lazy: read-only servers never touch the user context.
  */
-class ezmcpWriteGuard
+class expMcpWriteGuard
 {
-    /** @var ezmcpSecurity */
+    /** @var expMcpSecurity */
     private $security;
 
     /** @var Psr\Log\LoggerInterface */
@@ -23,7 +23,7 @@ class ezmcpWriteGuard
     /** @var bool */
     private $activated = false;
 
-    public function __construct( ezmcpSecurity $security, Psr\Log\LoggerInterface $logger )
+    public function __construct( expMcpSecurity $security, Psr\Log\LoggerInterface $logger )
     {
         $this->security = $security;
         $this->logger   = $logger;
@@ -49,7 +49,7 @@ class ezmcpWriteGuard
         if ( $login === '' )
         {
             throw new RuntimeException(
-                'No write account configured. Set [Security] WriteUserLogin in ezmcp.ini to the eZ '
+                'No write account configured. Set [Security] WriteUserLogin in expmcp.ini to the eZ '
                 . 'login whose permissions write operations should be limited to.'
             );
         }
@@ -151,7 +151,7 @@ class ezmcpWriteGuard
      *
      * The server is long-lived, so an object left in eZContentObject's static
      * cache would be served stale to the next read. Content view caches are
-     * cleared too, since a write through ezmcp bypasses the paths that would
+     * cleared too, since a write through expmcp bypasses the paths that would
      * normally trigger that.
      */
     public function invalidate( array $objectIds )

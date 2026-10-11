@@ -4,13 +4,13 @@ use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
 
 /**
- * PSR-3 logger writing to var/log/ezmcp.log.
+ * PSR-3 logger writing to var/log/expmcp.log.
  *
  * Deliberately never writes to stdout: while the stdio transport is active,
  * stdout belongs exclusively to the JSON-RPC stream. php-mcp/server accepts
  * any PSR-3 logger, so this is what gets handed to the builder.
  */
-class ezmcpLogger extends AbstractLogger
+class expMcpLogger extends AbstractLogger
 {
     /** Severity ranking used to apply the configured threshold. */
     private const LEVELS = array(
@@ -44,12 +44,12 @@ class ezmcpLogger extends AbstractLogger
         {
             // Keine Other-Rechte auf dem Log-Verzeichnis (#574). Regulaer macht das
             // eZDir::mkdir() (nimmt bei $perm === false automatisch [FileSettings]
-            // StorageDirPermissions), ABER: der erste ezmcpLogger wird in
-            // ezmcp_server.php bewusst VOR ezmcpBootstrap::boot() angelegt, damit
+            // StorageDirPermissions), ABER: der erste expMcpLogger wird in
+            // bin/php/server.php bewusst VOR expMcpBootstrap::boot() angelegt, damit
             // Bootstrap-Fehler ueberhaupt irgendwo landen -- an dieser Stelle gibt es
             // weder eZDir noch eZINI. Deshalb hier ein hartes Literal als Fallback,
             // das dieselbe Vorgabe erfuellt. Nach dem Boot benutzt der zweite
-            // ezmcpLogger denselben Pfad, das Verzeichnis existiert dann bereits und
+            // expMcpLogger denselben Pfad, das Verzeichnis existiert dann bereits und
             // dieser Zweig greift nicht mehr.
             if ( class_exists( 'eZDir' ) )
             {

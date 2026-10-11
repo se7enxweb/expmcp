@@ -1,7 +1,7 @@
 <?php
 /**
  * mcp/dashboard: the MCP server at a glance. The same report is printed by
- * the CLI command ext:ezmcp:status.
+ * the CLI command ext:expmcp:status.
  */
 
 $tpl = eZTemplate::factory();

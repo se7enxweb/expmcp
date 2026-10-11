@@ -4,20 +4,20 @@
  *
  * @description Run the MCP self-test for [AdminSettings] CronSelfTestSiteAccess and record the result for the dashboard
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 $siteAccess = expMcpMaintenance::selfTestSiteAccess();
 if ( $siteAccess === '' )
 {
-    $cli->warning( 'ezmcp self-test skipped: no allowed siteaccess ([Security] AllowedSiteAccesses, [AdminSettings] CronSelfTestSiteAccess)' );
+    $cli->warning( 'expmcp self-test skipped: no allowed siteaccess ([Security] AllowedSiteAccesses, [AdminSettings] CronSelfTestSiteAccess)' );
     return;
 }
 
 $r = expMcpSelfTest::run( $siteAccess, 'cron' );
-$line = sprintf( 'ezmcp self-test on %s: %s, %d ok, %d failed, %d skipped, %.1f s', $siteAccess, $r['passed'] ? 'passed' : 'FAILED',
+$line = sprintf( 'expmcp self-test on %s: %s, %d ok, %d failed, %d skipped, %.1f s', $siteAccess, $r['passed'] ? 'passed' : 'FAILED',
                  $r['ok'], $r['failed'], $r['skipped'], $r['elapsed_ms'] / 1000 );
 if ( $r['passed'] )
 {
@@ -29,5 +29,5 @@ if ( $r['passed'] )
 else
 {
     $cli->error( $line . ( $r['error'] !== '' ? ': ' . $r['error'] : '' ) );
-    eZDebug::writeError( $line, 'ezmcp' );
+    eZDebug::writeError( $line, 'expmcp' );
 }

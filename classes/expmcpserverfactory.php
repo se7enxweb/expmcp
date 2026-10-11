@@ -16,7 +16,7 @@ use PhpMcp\Server\Server;
  * ReflectionFunction and, given an explicit name, description and inputSchema,
  * infers nothing. That keeps the eZ-style classes free of SDK coupling.
  */
-class ezmcpServerFactory
+class expMcpServerFactory
 {
     /** @var eZINI */
     private $ini;
@@ -24,16 +24,16 @@ class ezmcpServerFactory
     /** @var Psr\Log\LoggerInterface */
     private $logger;
 
-    /** @var ezmcpSecurity */
+    /** @var expMcpSecurity */
     private $security;
 
     /** @var string */
     private $siteAccess;
 
-    /** @var ezmcpWriteGuard|null Created lazily; shared by all write tools. */
+    /** @var expMcpWriteGuard|null Created lazily; shared by all write tools. */
     private $guard = null;
 
-    public function __construct( eZINI $ini, Psr\Log\LoggerInterface $logger, ezmcpSecurity $security, $siteAccess )
+    public function __construct( eZINI $ini, Psr\Log\LoggerInterface $logger, expMcpSecurity $security, $siteAccess )
     {
         $this->ini        = $ini;
         $this->logger     = $logger;
@@ -47,7 +47,7 @@ class ezmcpServerFactory
     public function build()
     {
         $builder = Server::make()
-            ->withServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-ezmcp' ),
+            ->withServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
                               $this->setting( 'ServerSettings', 'Version', '0.2.0' ) )
             ->withCapabilities( ServerCapabilities::make(
                 tools: true,
@@ -94,7 +94,7 @@ class ezmcpServerFactory
      *      ist nicht nullable -- `TypeError`, die Event-Loop stirbt, der Server
      *      ist weg.
      *
-     * Gemessen am 2026-09-08, 09:02:29 in `var/log/ezmcp.log`: genau diese
+     * Gemessen am 2026-09-08, 09:02:29 in `var/log/expmcp.log`: genau diese
      * Kette hat den Server mitten in einer Sitzung beendet. Fuer den Client
      * sieht das aus, als gaebe es die Werkzeuge nicht mehr.
      *
@@ -120,15 +120,15 @@ class ezmcpServerFactory
     {
         $args = array( $this->security, $this->logger, $this->siteAccess, $this->ini );
 
-        $systemInfo = new ezmcpSystemInfoTool( ...$args );
+        $systemInfo = new expMcpSystemInfoTool( ...$args );
         $builder->withTool(
             static function () use ( $systemInfo ) { return $systemInfo->run(); },
-            name: 'ez_system_info',
-            description: ezmcpSystemInfoTool::description(),
-            inputSchema: ezmcpSystemInfoTool::inputSchema()
+            name: 'exp_system_info',
+            description: expMcpSystemInfoTool::description(),
+            inputSchema: expMcpSystemInfoTool::inputSchema()
         );
 
-        $iniResolve = new ezmcpIniResolveTool( ...$args );
+        $iniResolve = new expMcpIniResolveTool( ...$args );
         $builder->withTool(
             static function (
                 string $file,
@@ -138,40 +138,40 @@ class ezmcpServerFactory
             ) use ( $iniResolve ) {
                 return $iniResolve->run( $file, $block, $setting, $siteaccess );
             },
-            name: 'ez_ini_resolve',
-            description: ezmcpIniResolveTool::description(),
-            inputSchema: ezmcpIniResolveTool::inputSchema()
+            name: 'exp_ini_resolve',
+            description: expMcpIniResolveTool::description(),
+            inputSchema: expMcpIniResolveTool::inputSchema()
         );
 
-        $templateResolve = new ezmcpTemplateResolveTool( ...$args );
+        $templateResolve = new expMcpTemplateResolveTool( ...$args );
         $builder->withTool(
             static function ( string $template, ?array $conditions = null, ?int $limit = null ) use ( $templateResolve ) {
                 return $templateResolve->run( $template, $conditions, $limit );
             },
-            name: 'ez_template_resolve',
-            description: ezmcpTemplateResolveTool::description(),
-            inputSchema: ezmcpTemplateResolveTool::inputSchema()
+            name: 'exp_template_resolve',
+            description: expMcpTemplateResolveTool::description(),
+            inputSchema: expMcpTemplateResolveTool::inputSchema()
         );
 
-        $classTool = new ezmcpClassTool( ...$args );
+        $classTool = new expMcpClassTool( ...$args );
         $builder->withTool(
             static function ( ?string $filter = null, ?int $limit = null ) use ( $classTool ) {
                 return $classTool->runList( $filter, $limit );
             },
-            name: 'ez_class_list',
-            description: ezmcpClassTool::listDescription(),
-            inputSchema: ezmcpClassTool::listInputSchema()
+            name: 'exp_class_list',
+            description: expMcpClassTool::listDescription(),
+            inputSchema: expMcpClassTool::listInputSchema()
         );
         $builder->withTool(
             static function ( ?string $identifier = null, ?int $id = null ) use ( $classTool ) {
                 return $classTool->runDescribe( $identifier, $id );
             },
-            name: 'ez_class_describe',
-            description: ezmcpClassTool::describeDescription(),
-            inputSchema: ezmcpClassTool::describeInputSchema()
+            name: 'exp_class_describe',
+            description: expMcpClassTool::describeDescription(),
+            inputSchema: expMcpClassTool::describeInputSchema()
         );
 
-        $contentTool = new ezmcpContentTool( ...$args );
+        $contentTool = new expMcpContentTool( ...$args );
         $builder->withTool(
             static function (
                 ?int $parent_node_id = null,
@@ -182,9 +182,9 @@ class ezmcpServerFactory
             ) use ( $contentTool ) {
                 return $contentTool->runQuery( $parent_node_id, $class_identifier, $depth, $limit, $offset );
             },
-            name: 'ez_content_query',
-            description: ezmcpContentTool::queryDescription(),
-            inputSchema: ezmcpContentTool::queryInputSchema()
+            name: 'exp_content_query',
+            description: expMcpContentTool::queryDescription(),
+            inputSchema: expMcpContentTool::queryInputSchema()
         );
         $builder->withTool(
             static function (
@@ -195,12 +195,12 @@ class ezmcpServerFactory
             ) use ( $contentTool ) {
                 return $contentTool->runGet( $node_id, $object_id, $remote_id, $max_value_length );
             },
-            name: 'ez_content_get',
-            description: ezmcpContentTool::getDescription(),
-            inputSchema: ezmcpContentTool::getInputSchema()
+            name: 'exp_content_get',
+            description: expMcpContentTool::getDescription(),
+            inputSchema: expMcpContentTool::getInputSchema()
         );
 
-        $fetchTool = new ezmcpFetchTool( ...$args );
+        $fetchTool = new expMcpFetchTool( ...$args );
         $builder->withTool(
             static function (
                 ?string $module = null,
@@ -211,12 +211,12 @@ class ezmcpServerFactory
             ) use ( $fetchTool ) {
                 return $fetchTool->run( $module, $function, $execute, $parameters, $limit );
             },
-            name: 'ez_fetch',
-            description: ezmcpFetchTool::description(),
-            inputSchema: ezmcpFetchTool::inputSchema()
+            name: 'exp_fetch',
+            description: expMcpFetchTool::description(),
+            inputSchema: expMcpFetchTool::inputSchema()
         );
 
-        $solrTool = new ezmcpSolrQueryTool( ...$args );
+        $solrTool = new expMcpSolrQueryTool( ...$args );
         $builder->withTool(
             static function (
                 string $q,
@@ -228,22 +228,22 @@ class ezmcpServerFactory
             ) use ( $solrTool ) {
                 return $solrTool->run( $q, $fq, $fl, $sort, $limit, $offset );
             },
-            name: 'ez_solr_query',
-            description: ezmcpSolrQueryTool::description(),
-            inputSchema: ezmcpSolrQueryTool::inputSchema()
+            name: 'exp_solr_query',
+            description: expMcpSolrQueryTool::description(),
+            inputSchema: expMcpSolrQueryTool::inputSchema()
         );
 
-        $logTail = new ezmcpLogTailTool( ...$args );
+        $logTail = new expMcpLogTailTool( ...$args );
         $builder->withTool(
             static function ( ?string $file = null, ?int $lines = null, ?string $contains = null ) use ( $logTail ) {
                 return $logTail->run( $file, $lines, $contains );
             },
-            name: 'ez_log_tail',
-            description: ezmcpLogTailTool::description(),
-            inputSchema: ezmcpLogTailTool::inputSchema()
+            name: 'exp_log_tail',
+            description: expMcpLogTailTool::description(),
+            inputSchema: expMcpLogTailTool::inputSchema()
         );
 
-        $roleTool = new ezmcpRoleTool( ...$args );
+        $roleTool = new expMcpRoleTool( ...$args );
         $builder->withTool(
             static function (
                 ?string $role = null,
@@ -254,16 +254,16 @@ class ezmcpServerFactory
             ) use ( $roleTool ) {
                 return $roleTool->run( $role, $login, $module, $function, $limit );
             },
-            name: 'ez_role_describe',
-            description: ezmcpRoleTool::description(),
-            inputSchema: ezmcpRoleTool::inputSchema()
+            name: 'exp_role_describe',
+            description: expMcpRoleTool::description(),
+            inputSchema: expMcpRoleTool::inputSchema()
         );
 
         // Trash listing is read-only, so the tool is always registered. Its
         // restore and purge actions check for a write guard themselves and
         // report why they are unavailable, which is more useful than the tool
         // silently not existing when someone is looking for deleted content.
-        $trashTool = new ezmcpTrashTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() );
+        $trashTool = new expMcpTrashTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() );
         $builder->withTool(
             static function (
                 ?string $action = null,
@@ -275,27 +275,27 @@ class ezmcpServerFactory
             ) use ( $trashTool ) {
                 return $trashTool->run( $action, $object_id, $parent_node_id, $confirm, $limit, $offset );
             },
-            name: 'ez_trash',
-            description: ezmcpTrashTool::description(),
-            inputSchema: ezmcpTrashTool::inputSchema()
+            name: 'exp_trash',
+            description: expMcpTrashTool::description(),
+            inputSchema: expMcpTrashTool::inputSchema()
         );
 
         // Accounts are content objects with a second table and a tree-shaped
         // group membership behind them; reading one back is how a caller
-        // checks what ez_user_write did. Read-only, so always registered.
-        $userTool = new ezmcpUserTool( ...$args );
+        // checks what exp_user_write did. Read-only, so always registered.
+        $userTool = new expMcpUserTool( ...$args );
         $builder->withTool(
             static function ( ?string $login = null, ?int $user_id = null ) use ( $userTool ) {
                 return $userTool->runGet( $login, $user_id );
             },
-            name: 'ez_user_get',
-            description: ezmcpUserTool::getDescription(),
-            inputSchema: ezmcpUserTool::getInputSchema()
+            name: 'exp_user_get',
+            description: expMcpUserTool::getDescription(),
+            inputSchema: expMcpUserTool::getInputSchema()
         );
     }
 
     /**
-     * @return ezmcpWriteGuard|null Null when the server is read-only.
+     * @return expMcpWriteGuard|null Null when the server is read-only.
      */
     private function writeGuard()
     {
@@ -306,14 +306,14 @@ class ezmcpServerFactory
 
         if ( $this->guard === null )
         {
-            $this->guard = new ezmcpWriteGuard( $this->security, $this->logger );
+            $this->guard = new expMcpWriteGuard( $this->security, $this->logger );
         }
 
         return $this->guard;
     }
 
     /**
-     * Write tools. Reached only when every gate in ezmcpSecurity agrees:
+     * Write tools. Reached only when every gate in expMcpSecurity agrees:
      * the INI switch, the --allow-write flag, and a transport that can
      * authenticate its callers.
      */
@@ -322,7 +322,7 @@ class ezmcpServerFactory
         $guardian = $this->writeGuard();
         $args     = array( $this->security, $this->logger, $this->siteAccess, $this->ini, $guardian );
 
-        $contentWrite = new ezmcpContentWriteTool( ...$args );
+        $contentWrite = new expMcpContentWriteTool( ...$args );
         $builder->withTool(
             static function (
                 string $action,
@@ -341,30 +341,30 @@ class ezmcpServerFactory
                     $remote_id, $attributes, $language, $move_to_trash, $confirm_nodes
                 );
             },
-            name: 'ez_content_write',
-            description: ezmcpContentWriteTool::description(),
-            inputSchema: ezmcpContentWriteTool::inputSchema()
+            name: 'exp_content_write',
+            description: expMcpContentWriteTool::description(),
+            inputSchema: expMcpContentWriteTool::inputSchema()
         );
 
-        $maintenance = new ezmcpMaintenanceTool( ...$args );
+        $maintenance = new expMcpMaintenanceTool( ...$args );
         $builder->withTool(
             static function ( ?array $cache_id = null, ?bool $all = null ) use ( $maintenance ) {
                 return $maintenance->runCacheClear( $cache_id, $all );
             },
-            name: 'ez_cache_clear',
-            description: ezmcpMaintenanceTool::cacheDescription(),
-            inputSchema: ezmcpMaintenanceTool::cacheInputSchema()
+            name: 'exp_cache_clear',
+            description: expMcpMaintenanceTool::cacheDescription(),
+            inputSchema: expMcpMaintenanceTool::cacheInputSchema()
         );
         $builder->withTool(
             static function () use ( $maintenance ) {
                 return $maintenance->runAutoloadRegen();
             },
-            name: 'ez_autoload_regen',
-            description: ezmcpMaintenanceTool::autoloadDescription(),
-            inputSchema: ezmcpMaintenanceTool::autoloadInputSchema()
+            name: 'exp_autoload_regen',
+            description: expMcpMaintenanceTool::autoloadDescription(),
+            inputSchema: expMcpMaintenanceTool::autoloadInputSchema()
         );
 
-        $classWrite = new ezmcpClassWriteTool( ...$args );
+        $classWrite = new expMcpClassWriteTool( ...$args );
         $builder->withTool(
             static function (
                 string $action,
@@ -384,15 +384,15 @@ class ezmcpServerFactory
                     $attribute_field
                 );
             },
-            name: 'ez_class_write',
-            description: ezmcpClassWriteTool::description(),
-            inputSchema: ezmcpClassWriteTool::inputSchema()
+            name: 'exp_class_write',
+            description: expMcpClassWriteTool::description(),
+            inputSchema: expMcpClassWriteTool::inputSchema()
         );
 
-        // ez_content_write cannot create an account: the ezuser datatype takes
+        // exp_content_write cannot create an account: the ezuser datatype takes
         // "login|email|hash|hash_type" and no plain password, so hashing and
         // hash-type choice would land on the caller. This tool owns that.
-        $userWrite = new ezmcpUserTool( ...$args );
+        $userWrite = new expMcpUserTool( ...$args );
         $builder->withTool(
             static function (
                 string $action,
@@ -410,15 +410,15 @@ class ezmcpServerFactory
                     $parent_node_id, $group_node_id, $enabled, $attributes
                 );
             },
-            name: 'ez_user_write',
-            description: ezmcpUserTool::writeDescription(),
-            inputSchema: ezmcpUserTool::writeInputSchema()
+            name: 'exp_user_write',
+            description: expMcpUserTool::writeDescription(),
+            inputSchema: expMcpUserTool::writeInputSchema()
         );
     }
 
     private function instructions()
     {
-        return 'Tools for inspecting a running Exponential 6 (eZ Publish Legacy fork) installation. '
+        return 'Tools for inspecting a running Exponential 6 installation (the legacy PHP content management kernel). '
              . 'They report runtime state — resolved configuration, actual content, index contents — '
              . 'which is not derivable from the source tree. Prefer these over guessing from files.';
     }

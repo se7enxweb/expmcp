@@ -3,83 +3,83 @@
     "about": "Tool contract for tests/probe_stdio.php. The server is checked against this file, never against its own tools/list: a tool missing here, or present here but not registered, fails the probe. Every tool needs at least one positive case in each mode it is registered in, unless it is listed under exclusions with a reason. '{siteaccess}' in a value is replaced by the siteaccess the probe runs against.",
 
     "tools": {
-        "ez_system_info":      { "mode": "read_only", "required": [] },
-        "ez_ini_resolve":      { "mode": "read_only", "required": [ "file" ] },
-        "ez_template_resolve": { "mode": "read_only", "required": [ "template" ] },
-        "ez_class_list":       { "mode": "read_only", "required": [] },
-        "ez_class_describe":   { "mode": "read_only", "required": [] },
-        "ez_content_query":    { "mode": "read_only", "required": [] },
-        "ez_content_get":      { "mode": "read_only", "required": [] },
-        "ez_fetch":            { "mode": "read_only", "required": [] },
-        "ez_solr_query":       { "mode": "read_only", "required": [ "q" ] },
-        "ez_log_tail":         { "mode": "read_only", "required": [] },
-        "ez_role_describe":    { "mode": "read_only", "required": [] },
-        "ez_trash":            { "mode": "read_only", "required": [] },
-        "ez_user_get":         { "mode": "read_only", "required": [] },
+        "exp_system_info":      { "mode": "read_only", "required": [] },
+        "exp_ini_resolve":      { "mode": "read_only", "required": [ "file" ] },
+        "exp_template_resolve": { "mode": "read_only", "required": [ "template" ] },
+        "exp_class_list":       { "mode": "read_only", "required": [] },
+        "exp_class_describe":   { "mode": "read_only", "required": [] },
+        "exp_content_query":    { "mode": "read_only", "required": [] },
+        "exp_content_get":      { "mode": "read_only", "required": [] },
+        "exp_fetch":            { "mode": "read_only", "required": [] },
+        "exp_solr_query":       { "mode": "read_only", "required": [ "q" ] },
+        "exp_log_tail":         { "mode": "read_only", "required": [] },
+        "exp_role_describe":    { "mode": "read_only", "required": [] },
+        "exp_trash":            { "mode": "read_only", "required": [] },
+        "exp_user_get":         { "mode": "read_only", "required": [] },
 
-        "ez_content_write":    { "mode": "write", "required": [ "action" ] },
-        "ez_cache_clear":      { "mode": "write", "required": [] },
-        "ez_autoload_regen":   { "mode": "write", "required": [] },
-        "ez_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ] },
-        "ez_user_write":       { "mode": "write", "required": [ "action" ] }
+        "exp_content_write":    { "mode": "write", "required": [ "action" ] },
+        "exp_cache_clear":      { "mode": "write", "required": [] },
+        "exp_autoload_regen":   { "mode": "write", "required": [] },
+        "exp_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ] },
+        "exp_user_write":       { "mode": "write", "required": [ "action" ] }
     },
 
     "exclusions": {
-        "ez_content_write":  "Every successful call creates, changes or deletes content in the database the probe runs against. Only refusals are tested.",
-        "ez_class_write":    "Every successful call changes a content class, and with it every object of that class. Only refusals are tested.",
-        "ez_user_write":     "Every successful call creates or changes an account. Only refusals are tested.",
-        "ez_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless."
+        "exp_content_write":  "Every successful call creates, changes or deletes content in the database the probe runs against. Only refusals are tested.",
+        "exp_class_write":    "Every successful call changes a content class, and with it every object of that class. Only refusals are tested.",
+        "exp_user_write":     "Every successful call creates or changes an account. Only refusals are tested.",
+        "exp_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless."
     },
 
     "cases": [
         {
             "name": "system info reports the booted siteaccess",
-            "tool": "ez_system_info",
+            "tool": "exp_system_info",
             "expect_subset": { "active_siteaccess": "{siteaccess}" }
         },
         {
             "name": "system info reports the write gate closed",
-            "tool": "ez_system_info",
+            "tool": "exp_system_info",
             "modes": [ "read_only" ],
             "expect_subset": { "write_enabled": false }
         },
         {
             "name": "system info reports the write gate open",
-            "tool": "ez_system_info",
+            "tool": "exp_system_info",
             "modes": [ "write" ],
             "expect_subset": { "write_enabled": true }
         },
 
         {
             "name": "ini resolves a scalar with provenance",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "block": "SiteSettings", "setting": "SiteName" },
             "expect_present": [ "value" ],
             "expect_nonempty": [ "defined_in" ]
         },
         {
             "name": "ini resolves an array from several files",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "block": "ExtensionSettings", "setting": "ActiveExtensions" },
             "expect_subset": { "is_array": true },
             "expect_min_items": { "defined_in_files": 2 }
         },
         {
             "name": "ini reports an undefined block as data",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "block": "NoSuchBlockXyz" },
             "error_contains": "is not defined in site.ini"
         },
         {
             "name": "ini refuses a siteaccess outside the allowlist",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "siteaccess": "no_such_siteaccess_xyz" },
             "error_contains": "no_such_siteaccess_xyz"
         },
 
         {
             "name": "template resolves with override conditions",
-            "tool": "ez_template_resolve",
+            "tool": "exp_template_resolve",
             "arguments": { "template": "node/view/full.tpl", "conditions": { "class_identifier": "folder" } },
             "expect_subset": { "found": true },
             "expect_nonempty": [ "design_base", "effective_template" ]
@@ -87,7 +87,7 @@
 
         {
             "name": "class list honours the limit",
-            "tool": "ez_class_list",
+            "tool": "exp_class_list",
             "arguments": { "limit": 5 },
             "expect_nonempty": [ "classes", "total" ],
             "expect_max_items": { "classes": 5 }
@@ -95,25 +95,25 @@
 
         {
             "name": "class describe reports attributes with datatypes",
-            "tool": "ez_class_describe",
+            "tool": "exp_class_describe",
             "arguments": { "identifier": "folder" },
             "expect_nonempty": [ "attributes", "attributes.0.datatype" ]
         },
         {
             "name": "class describe reports an unknown class as data",
-            "tool": "ez_class_describe",
+            "tool": "exp_class_describe",
             "arguments": { "identifier": "no_such_class_xyz" },
             "error_contains": "no_such_class_xyz"
         },
         {
             "name": "class describe requires an identifier",
-            "tool": "ez_class_describe",
+            "tool": "exp_class_describe",
             "error_contains": "Provide either"
         },
 
         {
             "name": "content query separates total from returned",
-            "tool": "ez_content_query",
+            "tool": "exp_content_query",
             "arguments": { "parent_node_id": 2, "limit": 3 },
             "expect_present": [ "nodes", "total", "returned" ],
             "expect_max_items": { "nodes": 3 }
@@ -121,7 +121,7 @@
 
         {
             "name": "content get returns the root node's data map",
-            "tool": "ez_content_get",
+            "tool": "exp_content_get",
             "arguments": { "node_id": 2, "max_value_length": 100 },
             "expect_subset": { "node_id": 2 },
             "expect_nonempty": [ "attributes" ]
@@ -129,13 +129,13 @@
 
         {
             "name": "fetch describes a fetch function",
-            "tool": "ez_fetch",
+            "tool": "exp_fetch",
             "arguments": { "module": "content", "function": "list" },
             "expect_nonempty": [ "parameters", "operation_types" ]
         },
         {
             "name": "fetch executes a read-only fetch",
-            "tool": "ez_fetch",
+            "tool": "exp_fetch",
             "arguments": { "module": "content", "function": "list", "execute": true, "parameters": { "parent_node_id": 2 }, "limit": 2 },
             "expect_present": [ "result.items" ],
             "expect_max_items": { "result.items": 2 }
@@ -143,7 +143,7 @@
 
         {
             "name": "solr answers or states why it cannot",
-            "tool": "ez_solr_query",
+            "tool": "exp_solr_query",
             "arguments": { "q": "*:*", "limit": 1 },
             "expect_one_of": [ "num_found", "error" ],
             "note": "Solr may be down on a development machine. The contract is that this is reported, not thrown; the probe prints which of the two it got."
@@ -151,30 +151,30 @@
 
         {
             "name": "log tail lists log files",
-            "tool": "ez_log_tail",
+            "tool": "exp_log_tail",
             "expect_nonempty": [ "files" ]
         },
         {
             "name": "log tail refuses paths outside var/log",
-            "tool": "ez_log_tail",
+            "tool": "exp_log_tail",
             "arguments": { "file": "../../settings/override/site.ini.append.php" },
             "error_contains": "is not a readable file inside var/log"
         },
 
         {
             "name": "role describe lists roles",
-            "tool": "ez_role_describe",
+            "tool": "exp_role_describe",
             "expect_nonempty": [ "roles" ]
         },
         {
             "name": "role describe spells out wildcard grants",
-            "tool": "ez_role_describe",
+            "tool": "exp_role_describe",
             "arguments": { "role": "Administrator" },
             "expect_nonempty": [ "policies", "policies.0.grants" ]
         },
         {
             "name": "role describe reports effective access for a user",
-            "tool": "ez_role_describe",
+            "tool": "exp_role_describe",
             "arguments": { "login": "anonymous", "module": "content", "function": "create" },
             "expect_present": [ "roles" ],
             "expect_in": { "access": [ "yes", "no", "limited" ] }
@@ -182,12 +182,12 @@
 
         {
             "name": "trash lists its content",
-            "tool": "ez_trash",
+            "tool": "exp_trash",
             "expect_present": [ "total", "items" ]
         },
         {
             "name": "trash refuses restore on a read-only server",
-            "tool": "ez_trash",
+            "tool": "exp_trash",
             "modes": [ "read_only" ],
             "arguments": { "action": "restore", "object_id": 1 },
             "error_contains": "write access"
@@ -195,7 +195,7 @@
 
         {
             "name": "user get resolves a login",
-            "tool": "ez_user_get",
+            "tool": "exp_user_get",
             "arguments": { "login": "admin" },
             "expect_subset": { "login": "admin" },
             "expect_nonempty": [ "user_id", "hash_type", "groups.0.node_id" ],
@@ -204,26 +204,26 @@
         },
         {
             "name": "user get reports an unknown login as data",
-            "tool": "ez_user_get",
+            "tool": "exp_user_get",
             "arguments": { "login": "no_such_login_xyz" },
             "error_contains": "no_such_login_xyz"
         },
         {
             "name": "user get requires an identifier",
-            "tool": "ez_user_get",
+            "tool": "exp_user_get",
             "error_contains": ""
         },
 
         {
             "name": "cache clear without arguments only lists the caches",
-            "tool": "ez_cache_clear",
+            "tool": "exp_cache_clear",
             "modes": [ "write" ],
             "expect_subset": { "cleared": false },
             "expect_nonempty": [ "available_caches" ]
         },
         {
             "name": "cache clear refuses unknown cache ids",
-            "tool": "ez_cache_clear",
+            "tool": "exp_cache_clear",
             "modes": [ "write" ],
             "arguments": { "cache_id": [ "no_such_cache_xyz" ] },
             "expect_subset": { "cleared": false },
@@ -231,28 +231,28 @@
         },
         {
             "name": "content write refuses an action outside its schema",
-            "tool": "ez_content_write",
+            "tool": "exp_content_write",
             "modes": [ "write" ],
             "arguments": { "action": "no_such_action" },
             "error_contains": "Value must be one of the allowed values"
         },
         {
             "name": "content write delete requires a node",
-            "tool": "ez_content_write",
+            "tool": "exp_content_write",
             "modes": [ "write" ],
             "arguments": { "action": "delete" },
             "error_contains": "delete requires \"node_id\""
         },
         {
             "name": "class write refuses an unknown class",
-            "tool": "ez_class_write",
+            "tool": "exp_class_write",
             "modes": [ "write" ],
             "arguments": { "action": "set_field", "class_identifier": "no_such_class_xyz", "field": "is_container", "value": "1" },
             "error_contains": "no_such_class_xyz"
         },
         {
             "name": "user write refuses an action outside its schema",
-            "tool": "ez_user_write",
+            "tool": "exp_user_write",
             "modes": [ "write" ],
             "arguments": { "action": "no_such_action" },
             "error_contains": "Value must be one of the allowed values"

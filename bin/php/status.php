@@ -6,15 +6,15 @@
  * @description Show the MCP server status: SDK, siteaccesses, allowlist, write gate, transport, log, last self-test
  *
  * Usage:
- *   php extension/ezmcp/bin/php/status.php --siteaccess=<name> [--json]   (or ./console ext:ezmcp:status)
+ *   php extension/expmcp/bin/php/status.php --siteaccess=<name> [--json]   (or ./console ext:expmcp:status)
  *   --help shows the options.
  *
  * Exit code 0 when the SDK is installed and the --siteaccess is on [Security] AllowedSiteAccesses, 1 otherwise
  * (the reasons are printed as FAIL lines, and as "problems" with --json).
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 require_once dirname( __FILE__ ) . '/../../../../autoload.php';
@@ -22,7 +22,7 @@ require_once dirname( __FILE__ ) . '/../../../../autoload.php';
 $cli    = eZCLI::instance();
 $script = eZScript::instance( array(
     'description'    => "Show the state of the MCP server (the admin dashboard Setup > MCP as text).\n"
-                      . "Run it with the --siteaccess the server is used with, so ezmcp.ini resolves as it does there.\n"
+                      . "Run it with the --siteaccess the server is used with, so expmcp.ini resolves as it does there.\n"
                       . "Exit code 1 (with FAIL lines) when the SDK is missing or the siteaccess is not on the allowlist.",
     'use-session'    => false,
     'use-modules'    => true,
@@ -37,7 +37,7 @@ $report = expMcpAdmin::statusReport();
 $problems = array();
 if ( !$report['sdk']['installed'] )
 {
-    $problems[] = 'the MCP SDK is not installed (composer install in extension/ezmcp)';
+    $problems[] = 'the MCP SDK is not installed (composer install in extension/expmcp)';
 }
 if ( !$report['allowed'] )
 {
@@ -66,7 +66,7 @@ $l   = $report['log'];
 $cli->output( 'MCP server (' . $t['name'] . ' ' . $t['version'] . '), siteaccess ' . $report['current_siteaccess'] );
 $cli->output();
 $cli->output( 'Server software' );
-$row( 'SDK', $report['sdk']['installed'] ? 'php-mcp/server ' . $report['sdk']['server_version'] . ', php-mcp/schema ' . $report['sdk']['schema_version'] : 'NOT INSTALLED (composer install in extension/ezmcp)' );
+$row( 'SDK', $report['sdk']['installed'] ? 'php-mcp/server ' . $report['sdk']['server_version'] . ', php-mcp/schema ' . $report['sdk']['schema_version'] : 'NOT INSTALLED (composer install in extension/expmcp)' );
 $row( 'Autoloader', $report['sdk']['autoload'] ?: '-' );
 $row( 'Entry point', $report['server_script'] );
 $row( 'PHP binary', $report['php_binary'] ?: 'none found' );
@@ -110,7 +110,7 @@ if ( $s )
 }
 else
 {
-    $row( 'Result', 'none yet (ext:ezmcp:selftest)' );
+    $row( 'Result', 'none yet (ext:expmcp:selftest)' );
 }
 $cli->output();
 $cli->output( 'Connect from Claude Code' );

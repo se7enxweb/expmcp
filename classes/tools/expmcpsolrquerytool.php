@@ -1,6 +1,6 @@
 <?php
 /**
- * ez_solr_query — raw read-only queries against the Solr core.
+ * exp_solr_query — raw read-only queries against the Solr core.
  *
  * The index is the part of this system least visible from the source tree: it
  * holds parent documents (content_type_s=ezcontentobject) and page-level child
@@ -10,7 +10,7 @@
  * Solr being unreachable is an ordinary outcome, not an exception — it is
  * reported as a result so the agent can act on it.
  */
-class ezmcpSolrQueryTool extends ezmcpToolBase
+class expMcpSolrQueryTool extends expMcpToolBase
 {
     public static function description()
     {

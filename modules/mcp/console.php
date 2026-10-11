@@ -63,7 +63,7 @@ if ( $isPost )
     }
     elseif ( !$siteAccessValid )
     {
-        $error = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of ezmcp.ini.', null,
+        $error = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of expmcp.ini.', null,
                               array( '%siteaccess' => $siteAccess ) );
     }
 }
@@ -71,7 +71,7 @@ if ( $isPost )
 // The page always shows a read-only tool.
 if ( $tool === null || $tool['write'] )
 {
-    $toolName = in_array( 'ez_system_info', $names, true ) ? 'ez_system_info' : ( $names ? $names[0] : '' );
+    $toolName = in_array( 'exp_system_info', $names, true ) ? 'exp_system_info' : ( $names ? $names[0] : '' );
     $tool     = $toolName !== '' ? expMcpToolCatalog::find( $toolName ) : null;
     $fields   = array();
     $jsonText = '';

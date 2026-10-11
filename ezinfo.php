@@ -1,17 +1,17 @@
 <?php
 /**
- * @package ezmcp
- * @class   ezmcpInfo
+ * @package expmcp
+ * @class   expmcpInfo
  **/
 
-class ezmcpInfo
+class expmcpInfo
 {
     public static function info()
     {
         return array(
-            'Name'      => 'ezmcp: MCP server for Exponential',
+            'Name'      => 'expmcp: MCP server for Exponential',
             'Version'   => "0.2.0",
-            'Copyright' => "Copyright (C) 2026 the ezmcp contributors. All rights reserved.",
+            'Copyright' => "Copyright (C) 2026 the expmcp contributors. All rights reserved.",
             'License'   => "GNU General Public License v2.0 (or any later version)",
             'Info_url'  => 'https://github.com/ekked/ezmcp',
             'Includes the following third-party software' => array(

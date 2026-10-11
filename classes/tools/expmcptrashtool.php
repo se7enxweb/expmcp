@@ -1,8 +1,8 @@
 <?php
 /**
- * ez_trash — lists, restores and purges trashed content.
+ * exp_trash — lists, restores and purges trashed content.
  *
- * This is the recovery path for ez_content_write's delete, which defaults to
+ * This is the recovery path for exp_content_write's delete, which defaults to
  * moving to trash. Listing is read-only and always available; restoring and
  * purging change content and therefore sit behind the write gate.
  *
@@ -11,17 +11,17 @@
  * the attributes, republish through the operation handler, then drop the trash
  * entry. Doing less than that leaves an object that exists but is not reachable.
  */
-class ezmcpTrashTool extends ezmcpToolBase
+class expMcpTrashTool extends expMcpToolBase
 {
-    /** @var ezmcpWriteGuard|null Null on a read-only server. */
+    /** @var expMcpWriteGuard|null Null on a read-only server. */
     private $guardian;
 
     public function __construct(
-        ezmcpSecurity $security,
+        expMcpSecurity $security,
         Psr\Log\LoggerInterface $logger,
         $siteAccess,
         eZINI $ini,
-        ?ezmcpWriteGuard $guardian = null
+        ?expMcpWriteGuard $guardian = null
     ) {
         parent::__construct( $security, $logger, $siteAccess, $ini );
         $this->guardian = $guardian;
@@ -102,7 +102,7 @@ class ezmcpTrashTool extends ezmcpToolBase
      */
     private function assertWritable( $action )
     {
-        if ( $this->guardian instanceof ezmcpWriteGuard )
+        if ( $this->guardian instanceof expMcpWriteGuard )
         {
             return;
         }

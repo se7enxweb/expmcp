@@ -4,7 +4,7 @@
 {foreach $activity as $row}{if $row.active}{set $active_count = inc( $active_count )}{/if}{/foreach}
 
 {include uri='design:mcp/parts/header.tpl' view='dashboard' title='MCP server'|i18n( 'extension/mcp' )
-         intro='ezmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.'|i18n( 'extension/mcp/dashboard' )}
+         intro='expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.'|i18n( 'extension/mcp/dashboard' )}
 
 <section aria-labelledby="mcp-overview-title">
 <h2 class="exp-mcp-sr" id="mcp-overview-title">{'Overview'|i18n( 'extension/mcp/dashboard' )}</h2>
@@ -28,7 +28,7 @@
         <dt>{'SDK'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>php-mcp/server {$sdk.server_version|wash}{if $sdk.schema_version}, php-mcp/schema {$sdk.schema_version|wash}{/if}</dd>
         <dt>{'Autoloader'|i18n( 'extension/mcp/dashboard' )}</dt>
-        <dd>{if $sdk.autoload}<code>{$sdk.autoload|wash}</code> ({'%count packages'|i18n( 'extension/mcp/dashboard',, hash( '%count', $sdk.packages ) )}){else}{'None found. Run composer install in extension/ezmcp.'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
+        <dd>{if $sdk.autoload}<code>{$sdk.autoload|wash}</code> ({'%count packages'|i18n( 'extension/mcp/dashboard',, hash( '%count', $sdk.packages ) )}){else}{'None found. Run composer install in extension/expmcp.'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
         <dt>{'Server'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>{$transport.name|wash} {$transport.version|wash}</dd>
         <dt>{'Entry point'|i18n( 'extension/mcp/dashboard' )}</dt>
@@ -83,7 +83,7 @@
         {if $gate.ini}<span class="exp-mcp-badge is-warn">{'Can be opened with --allow-write'|i18n( 'extension/mcp/dashboard' )}</span>{else}<span class="exp-mcp-badge is-ok">{'Closed'|i18n( 'extension/mcp/dashboard' )}</span>{/if}</h2>
     <p class="exp-mcp-meta">{'Write tools are registered only when all three conditions hold. Otherwise they do not exist for the client.'|i18n( 'extension/mcp/dashboard' )}</p>
     <ol class="exp-mcp-checks" style="margin-top: 8px">
-        <li class="{if $gate.ini}is-ok{else}is-unmet{/if}">{'[Security] AllowWrite=true in ezmcp.ini'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.ini}{'met'|i18n( 'extension/mcp/dashboard' )}{else}{'not met'|i18n( 'extension/mcp/dashboard' )}{/if}</strong> (<code>AllowWrite={$gate.ini_value|wash}</code>)</li>
+        <li class="{if $gate.ini}is-ok{else}is-unmet{/if}">{'[Security] AllowWrite=true in expmcp.ini'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.ini}{'met'|i18n( 'extension/mcp/dashboard' )}{else}{'not met'|i18n( 'extension/mcp/dashboard' )}{/if}</strong> (<code>AllowWrite={$gate.ini_value|wash}</code>)</li>
         <li class="is-unmet">{'The --allow-write flag on the command line'|i18n( 'extension/mcp/dashboard' )}: <strong>{'given per process'|i18n( 'extension/mcp/dashboard' )}</strong>. {'This admin never passes it.'|i18n( 'extension/mcp/dashboard' )}</li>
         <li class="{if $gate.transport}is-ok{else}is-unmet{/if}">{'The stdio transport'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.transport}{'met, the default is stdio'|i18n( 'extension/mcp/dashboard' )}{else}{'default is %transport, which never carries writes'|i18n( 'extension/mcp/dashboard',, hash( '%transport', $gate.transport_name ) )|wash}{/if}</strong></li>
     </ol>
@@ -159,7 +159,7 @@
     <p class="exp-mcp-meta" style="margin-top: 6px">{'For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.'|i18n( 'extension/mcp/dashboard',, hash( '%account', cond( $gate.write_user, $gate.write_user, '-' ) ) )|wash}</p>
     {/if}
     {else}
-    <div class="exp-mcp-feedback is-warn"><p>{'The allowlist is empty, so the server refuses every siteaccess. Add one to [Security] AllowedSiteAccesses in settings/override/ezmcp.ini.append.php.'|i18n( 'extension/mcp/dashboard' )}</p></div>
+    <div class="exp-mcp-feedback is-warn"><p>{'The allowlist is empty, so the server refuses every siteaccess. Add one to [Security] AllowedSiteAccesses in settings/override/expmcp.ini.append.php.'|i18n( 'extension/mcp/dashboard' )}</p></div>
     {/if}
 
     <h3 style="margin-top: 14px">{'What to ask'|i18n( 'extension/mcp/dashboard' )}</h3>

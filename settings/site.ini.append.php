@@ -2,6 +2,6 @@
 
 # The admin module "mcp" follows the interface language.
 [RegionalSettings]
-TranslationExtensions[]=ezmcp
+TranslationExtensions[]=expmcp
 
 */ ?>

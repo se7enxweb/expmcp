@@ -1,13 +1,13 @@
 <?php
 /**
- * ez_system_info — the Phase 0 tool.
+ * exp_system_info — the Phase 0 tool.
  *
  * Deliberately trivial in scope: its purpose is to prove that the MCP
  * handshake works, that the kernel is reachable from inside a tool call, and
  * that structured data survives the round trip. Everything it reports is
  * runtime state an agent cannot read off the source tree.
  */
-class ezmcpSystemInfoTool extends ezmcpToolBase
+class expMcpSystemInfoTool extends expMcpToolBase
 {
     /**
      * JSON Schema handed to the MCP client. No parameters — the tool reports
@@ -46,7 +46,7 @@ class ezmcpSystemInfoTool extends ezmcpToolBase
                 'active_extensions'     => $this->activeExtensions( $siteIni ),
                 'database'              => $this->databaseInfo(),
                 'versions'              => $this->versions(),
-                'root_dir'              => ezmcpBootstrap::rootDir(),
+                'root_dir'              => expMcpBootstrap::rootDir(),
             );
         } );
     }

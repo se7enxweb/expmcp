@@ -1,28 +1,28 @@
 <?php
 /**
- * ez_cache_clear and ez_autoload_regen — the two maintenance operations that
+ * exp_cache_clear and exp_autoload_regen — the two maintenance operations that
  * an agent working on this codebase actually needs to trigger.
  *
  * Neither destroys content, but both change what the running system serves, so
  * they sit behind the same write gate as content changes.
  */
-class ezmcpMaintenanceTool extends ezmcpToolBase
+class expMcpMaintenanceTool extends expMcpToolBase
 {
-    /** @var ezmcpWriteGuard */
+    /** @var expMcpWriteGuard */
     private $guardian;
 
     public function __construct(
-        ezmcpSecurity $security,
+        expMcpSecurity $security,
         Psr\Log\LoggerInterface $logger,
         $siteAccess,
         eZINI $ini,
-        ezmcpWriteGuard $guardian
+        expMcpWriteGuard $guardian
     ) {
         parent::__construct( $security, $logger, $siteAccess, $ini );
         $this->guardian = $guardian;
     }
 
-    // ── ez_cache_clear ───────────────────────────────────────────────────────
+    // ── exp_cache_clear ───────────────────────────────────────────────────────
 
     public static function cacheDescription()
     {
@@ -122,7 +122,7 @@ class ezmcpMaintenanceTool extends ezmcpToolBase
         return $caches;
     }
 
-    // ── ez_autoload_regen ────────────────────────────────────────────────────
+    // ── exp_autoload_regen ────────────────────────────────────────────────────
 
     public static function autoloadDescription()
     {
@@ -143,7 +143,7 @@ class ezmcpMaintenanceTool extends ezmcpToolBase
     public function runAutoloadRegen()
     {
         return $this->guard( function () {
-            $root   = ezmcpBootstrap::rootDir();
+            $root   = expMcpBootstrap::rootDir();
             $script = $root . '/bin/php/ezpgenerateautoloads.php';
 
             if ( !file_exists( $script ) )
@@ -175,7 +175,7 @@ class ezmcpMaintenanceTool extends ezmcpToolBase
                 // agent reads text rather than terminal control codes.
                 'output'    => preg_replace( '/\e\[[0-9;]*m/', '', $text ),
                 'note'      => 'Classes added by this run are not visible to the current server process. '
-                             . 'Restart ezmcp if you need to use them here.',
+                             . 'Restart expmcp if you need to use them here.',
             );
         } );
     }

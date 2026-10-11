@@ -1,12 +1,12 @@
 <?php
 /**
- * ez_class_write — modifies content class definitions.
+ * exp_class_write — modifies content class definitions.
  *
- * This is the most dangerous tool in ezmcp, and the schema says so. Removing a
+ * This is the most dangerous tool in expmcp, and the schema says so. Removing a
  * class attribute drops the stored value of that attribute from *every* object
  * of the class, irreversibly and without touching the trash. The tool
  * therefore counts affected objects first and demands that the caller confirm
- * that exact number, the same rail ez_content_write uses for subtree deletion.
+ * that exact number, the same rail exp_content_write uses for subtree deletion.
  *
  * Adding an attribute is comparatively safe: existing objects get the new
  * attribute initialised to its default.
@@ -20,9 +20,9 @@
  * eZContentClassAttribute::store() expires the class-identifier cache itself,
  * so no extra cache handling is needed after the write.
  */
-class ezmcpClassWriteTool extends ezmcpToolBase
+class expMcpClassWriteTool extends expMcpToolBase
 {
-    /** @var ezmcpWriteGuard */
+    /** @var expMcpWriteGuard */
     private $guardian;
 
     /** Class fields that may be set. Anything else is refused by name. */
@@ -47,11 +47,11 @@ class ezmcpClassWriteTool extends ezmcpToolBase
     );
 
     public function __construct(
-        ezmcpSecurity $security,
+        expMcpSecurity $security,
         Psr\Log\LoggerInterface $logger,
         $siteAccess,
         eZINI $ini,
-        ezmcpWriteGuard $guardian
+        expMcpWriteGuard $guardian
     ) {
         parent::__construct( $security, $logger, $siteAccess, $ini );
         $this->guardian = $guardian;
@@ -192,7 +192,7 @@ class ezmcpClassWriteTool extends ezmcpToolBase
         if ( $word === 'no' )
         {
             throw new RuntimeException( sprintf(
-                "The write account '%s' has no 'class/update' permission. Use ez_role_describe with "
+                "The write account '%s' has no 'class/update' permission. Use exp_role_describe with "
                 . 'login "%s" to see what it may do.',
                 $this->guardian->login(),
                 $this->guardian->login()

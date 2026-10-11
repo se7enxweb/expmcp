@@ -1,10 +1,10 @@
 <?php /* #?ini charset="utf-8"?
 
-# Housekeeping for ezmcp, in a part of its own so it runs only when asked for:
-#   php runcronjobs.php -s <siteaccess where ezmcp is active> mcp
+# Housekeeping for expmcp, in a part of its own so it runs only when asked for:
+#   php runcronjobs.php -s <siteaccess where expmcp is active> mcp
 # Hourly is enough (see doc/cronjobs.md). Nothing is added to the default part.
 [CronjobSettings]
-ExtensionDirectories[]=ezmcp
+ExtensionDirectories[]=expmcp
 
 [CronjobPart-mcp]
 Scripts[]=mcp_log_rotate.php

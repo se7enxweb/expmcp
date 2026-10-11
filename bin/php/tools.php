@@ -7,13 +7,13 @@
  * @description List the MCP tools with their arguments (--name=<tool> for one, --schema or --json for the input schemas)
  *
  * Usage:
- *   php extension/ezmcp/bin/php/tools.php --siteaccess=<name> [--name=<tool>] [--schema] [--json] [--read-only]
- *   (or ./console ext:ezmcp:tools)
+ *   php extension/expmcp/bin/php/tools.php --siteaccess=<name> [--name=<tool>] [--schema] [--json] [--read-only]
+ *   (or ./console ext:expmcp:tools)
  *   --help shows the options.
  *
- * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @copyright Copyright (C) 2026 the expmcp contributors.
  * @license GNU General Public License v2.0 (or any later version)
- * @package ezmcp
+ * @package expmcp
  */
 
 require_once dirname( __FILE__ ) . '/../../../../autoload.php';
@@ -88,6 +88,6 @@ foreach ( $tools as $tool )
     }
     $cli->output();
 }
-$cli->output( count( $tools ) . ' tool(s); * = required argument. Run one with ext:ezmcp:call (write tools need --allow-write).' );
+$cli->output( count( $tools ) . ' tool(s); * = required argument. Run one with ext:expmcp:call (write tools need --allow-write).' );
 
 $script->shutdown( 0 );

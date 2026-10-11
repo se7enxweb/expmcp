@@ -2,7 +2,7 @@
 
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
-Name=exponential-ezmcp
+Name=exponential-expmcp
 Version=0.2.0
 
 # Wie lange eine Sitzung gilt, in Sekunden. Vorgabe 30 Tage.
@@ -12,8 +12,8 @@ Version=0.2.0
 # Prozesslebensdauer -- und es bringt den Server um: nach dem Verfall
 # beantwortet er die naechste Notification ueber einen Fehlerpfad, der keine
 # leere Kennung annimmt, und stirbt an einem TypeError. Nachgemessen am
-# 2026-09-08 in var/log/ezmcp.log. Begruendung ausfuehrlich an
-# ezmcpServerFactory::sessionTtl().
+# 2026-09-08 in var/log/expmcp.log. Begruendung ausfuehrlich an
+# expMcpServerFactory::sessionTtl().
 #
 # Beim HTTP-Transport melden sich mehrere Clients an; dort ist ein kleinerer
 # Wert richtig (die Vorgabe der Bibliothek waeren 3600).
@@ -47,24 +47,24 @@ AllowWrite=false
 # means "deny everything" — this is deliberately fail-closed.
 #
 # The extension default stays empty on purpose: the names are a property of the
-# installation, not of ezmcp. Fill the list where the installation is
-# configured — settings/override/ezmcp.ini.append.php, or an environment
+# installation, not of expmcp. Fill the list where the installation is
+# configured — settings/override/expmcp.ini.append.php, or an environment
 # extension. See README.md, step 5.
 AllowedSiteAccesses[]
 
 # eZ user that write tools act as. Write operations go through the regular
-# eZUser/eZRole policy check under this account — ezmcp does not implement a
+# eZUser/eZRole policy check under this account — expmcp does not implement a
 # permission model of its own.
 WriteUserLogin=
 
 [LogSettings]
 # All logging goes to this file. Nothing may ever be written to stdout while
 # the stdio transport is active.
-LogFile=var/log/ezmcp.log
+LogFile=var/log/expmcp.log
 LogLevel=info
 
-# Rotation by the cronjob part "mcp" and ext:ezmcp:log-rotate: ezmcp.log
-# becomes ezmcp.log.1 once it reaches RotateSize bytes (0 disables it), and
+# Rotation by the cronjob part "mcp" and ext:expmcp:log-rotate: expmcp.log
+# becomes expmcp.log.1 once it reaches RotateSize bytes (0 disables it), and
 # RotateKeep copies are kept.
 RotateSize=10485760
 RotateKeep=5
@@ -92,11 +92,11 @@ Nice=15
 # Log view: entries per page, and how much of the end of the log is read.
 LogPageSize=50
 LogReadBytes=4194304
-# Settings view: seconds a resolved ezmcp.ini stays cached when no INI file
+# Settings view: seconds a resolved expmcp.ini stays cached when no INI file
 # changed since.
 SettingsCacheTTL=600
 # Seconds after which files a killed request left in the state directory
-# are removed (cronjob part "mcp", ext:ezmcp:prune).
+# are removed (cronjob part "mcp", ext:expmcp:prune).
 PruneAge=3600
 # Siteaccess the periodic self-test (cronjob part "mcp") runs for. Empty: the
 # siteaccess runcronjobs.php runs with when it is allowed, else the first
