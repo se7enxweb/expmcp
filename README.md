@@ -110,7 +110,7 @@ exactly, and every tool passed at least one real call.
 Read-only needs nothing beyond the above. Writes require all three conditions
 below; the startup log names whichever one is missing.
 
-1. **Create or pick an eZ account** for the writes to run as. Its own
+1. **Create or pick a user account** for the writes to run as. Its own
    `eZUser`/`eZRole` policies are the only permission model — expmcp adds none.
    Check what it may do first:
 

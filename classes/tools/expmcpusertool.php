@@ -2,7 +2,7 @@
 /**
  * exp_user_get and exp_user_write — the user accounts themselves.
  *
- * An eZ account is not ordinary content. It is a content object of the class
+ * A user account is not ordinary content. It is a content object of the class
  * named by [UserSettings] UserClassID whose ezuser attribute carries a row in
  * a separate table, and whose group membership is expressed as tree locations.
  * exp_content_write cannot reach any of that: the ezuser datatype's fromString
@@ -35,7 +35,7 @@ class expMcpUserTool extends expMcpToolBase
 
     public static function getDescription()
     {
-        return 'Reads one eZ account by "login" or "user_id": its email, whether it is enabled, the '
+        return 'Reads one user account by "login" or "user_id": its email, whether it is enabled, the '
              . 'user groups it sits in (node id and name), the roles it holds and which password hash '
              . 'type it uses. The password hash itself is never returned. Use exp_role_describe for the '
              . 'policies behind those roles, and this tool to check the result of an exp_user_write.';
@@ -48,7 +48,7 @@ class expMcpUserTool extends expMcpToolBase
             'properties' => array(
                 'login' => array(
                     'type'        => 'string',
-                    'description' => 'eZ login name, e.g. "admin".',
+                    'description' => 'Login name, e.g. "admin".',
                 ),
                 'user_id' => array(
                     'type'        => 'integer',
@@ -743,7 +743,7 @@ class expMcpUserTool extends expMcpToolBase
             $user = eZUser::fetchByName( (string)$login );
             if ( !$user instanceof eZUser )
             {
-                throw new RuntimeException( "No eZ account with login '{$login}'." );
+                throw new RuntimeException( "No user account with login '{$login}'." );
             }
 
             return $user;
@@ -754,7 +754,7 @@ class expMcpUserTool extends expMcpToolBase
             $user = eZUser::fetch( (int)$userId );
             if ( !$user instanceof eZUser )
             {
-                throw new RuntimeException( "No eZ account with user id {$userId}." );
+                throw new RuntimeException( "No user account with user id {$userId}." );
             }
 
             return $user;

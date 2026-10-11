@@ -34,7 +34,7 @@ class expMcpRoleTool extends expMcpToolBase
                 ),
                 'login' => array(
                     'type'        => 'string',
-                    'description' => 'eZ login to report effective access for, e.g. "admin".',
+                    'description' => 'Login to report effective access for, e.g. "admin".',
                 ),
                 'module' => array(
                     'type'        => 'string',
@@ -202,7 +202,7 @@ class expMcpRoleTool extends expMcpToolBase
         $user = eZUser::fetchByName( $login );
         if ( !$user instanceof eZUser )
         {
-            return array( 'error' => "No eZ account with login '{$login}'." );
+            return array( 'error' => "No user account with login '{$login}'." );
         }
 
         $roles     = $user->roles();

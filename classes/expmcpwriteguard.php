@@ -3,7 +3,7 @@
  * Establishes and enforces the identity that write tools act under.
  *
  * expmcp implements no permission model of its own. Write operations run as a
- * configured eZ account and are checked with that account's own eZUser/eZRole
+ * configured user account and are checked with that account's own eZUser/eZRole
  * policies, which is the same gate the admin interface passes through. A
  * separate model would only be a second, weaker one.
  *

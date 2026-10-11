@@ -132,7 +132,7 @@ class expMcpSecurity
     }
 
     /**
-     * The eZ account write tools act as. Write operations run through the
+     * The user account write tools act as. Write operations run through the
      * normal eZUser/eZRole policy check under this login rather than through
      * a permission model of expmcp's own.
      */
