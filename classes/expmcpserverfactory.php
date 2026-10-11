@@ -740,6 +740,207 @@ class expMcpServerFactory
             inputSchema: expMcpSearchTool::inputSchema()
         );
 
+        // Tier 2: read-only, more work or more sensitive.
+        $workflowTool = new expMcpWorkflowTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $workflow_id = null,
+                ?int $status = null,
+                ?string $pending = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $workflowTool, $answer ) {
+                return $answer( $workflowTool->run( $action, $workflow_id, $status, $pending, $limit, $offset ) );
+            },
+            name: 'exp_workflow',
+            description: expMcpWorkflowTool::description(),
+            inputSchema: expMcpWorkflowTool::inputSchema()
+        );
+
+        $cronjobTool = new expMcpCronjobTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?string $action = null, ?string $part = null ) use ( $cronjobTool, $answer ) {
+                return $answer( $cronjobTool->run( $action, $part ) );
+            },
+            name: 'exp_cronjob',
+            description: expMcpCronjobTool::description(),
+            inputSchema: expMcpCronjobTool::inputSchema()
+        );
+
+        $catalogTool = new expMcpCatalogTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?string $action = null, ?string $module = null, ?string $filter = null ) use ( $catalogTool, $answer ) {
+                return $answer( $catalogTool->run( $action, $module, $filter ) );
+            },
+            name: 'exp_catalog',
+            description: expMcpCatalogTool::description(),
+            inputSchema: expMcpCatalogTool::inputSchema()
+        );
+
+        $templateInspect = new expMcpTemplateInspectTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $template = null,
+                ?string $file = null,
+                ?string $design = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $templateInspect, $answer ) {
+                return $answer( $templateInspect->run( $action, $template, $file, $design, $limit, $offset ) );
+            },
+            name: 'exp_template_inspect',
+            description: expMcpTemplateInspectTool::description(),
+            inputSchema: expMcpTemplateInspectTool::inputSchema()
+        );
+
+        // Off by default ([Tools] Disabled[]=exp_render): rendering runs
+        // template code with side effects.
+        $renderTool = new expMcpRenderTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $node_id = null,
+                ?string $view_mode = null,
+                ?string $language = null,
+                ?string $template = null
+            ) use ( $renderTool, $answer ) {
+                return $answer( $renderTool->run( $action, $node_id, $view_mode, $language, $template ) );
+            },
+            name: 'exp_render',
+            description: expMcpRenderTool::description(),
+            inputSchema: expMcpRenderTool::inputSchema()
+        );
+
+        $dbSchema = new expMcpDbSchemaTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $table = null,
+                ?string $filter = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $dbSchema, $answer ) {
+                return $answer( $dbSchema->run( $action, $table, $filter, $limit, $offset ) );
+            },
+            name: 'exp_db_schema',
+            description: expMcpDbSchemaTool::description(),
+            inputSchema: expMcpDbSchemaTool::inputSchema()
+        );
+
+        $systemCheck = new expMcpSystemCheckTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?string $action = null, ?int $limit = null ) use ( $systemCheck, $answer ) {
+                return $answer( $systemCheck->run( $action, $limit ) );
+            },
+            name: 'exp_system_check',
+            description: expMcpSystemCheckTool::description(),
+            inputSchema: expMcpSystemCheckTool::inputSchema()
+        );
+
+        $auditTool = new expMcpAuditTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $id = null,
+                ?string $channel = null,
+                ?string $name = null,
+                ?int $user_id = null,
+                ?string $object = null,
+                ?string $result = null,
+                ?string $severity = null,
+                ?string $from = null,
+                ?string $to = null,
+                ?string $q = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $auditTool, $answer ) {
+                return $answer( $auditTool->run( $action, $id, $channel, $name, $user_id, $object, $result, $severity, $from, $to, $q, $limit, $offset ) );
+            },
+            name: 'exp_audit',
+            description: expMcpAuditTool::description(),
+            inputSchema: expMcpAuditTool::inputSchema()
+        );
+
+        $mediaTool = new expMcpMediaTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $node_id = null,
+                ?int $object_id = null,
+                ?string $kind = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $mediaTool, $answer ) {
+                return $answer( $mediaTool->run( $action, $node_id, $object_id, $kind, $limit, $offset ) );
+            },
+            name: 'exp_media',
+            description: expMcpMediaTool::description(),
+            inputSchema: expMcpMediaTool::inputSchema()
+        );
+
+        $commerceTool = new expMcpCommerceTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $order_id = null,
+                ?int $status_id = null,
+                ?bool $archived = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $commerceTool, $answer ) {
+                return $answer( $commerceTool->run( $action, $order_id, $status_id, $archived, $limit, $offset ) );
+            },
+            name: 'exp_commerce',
+            description: expMcpCommerceTool::description(),
+            inputSchema: expMcpCommerceTool::inputSchema()
+        );
+
+        $infoCollection = new expMcpInfoCollectionTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $object_id = null,
+                ?int $collection_id = null,
+                ?bool $include_values = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $infoCollection, $answer ) {
+                return $answer( $infoCollection->run( $action, $object_id, $collection_id, $include_values, $limit, $offset ) );
+            },
+            name: 'exp_info_collection',
+            description: expMcpInfoCollectionTool::description(),
+            inputSchema: expMcpInfoCollectionTool::inputSchema()
+        );
+
+        $inventoryTool = new expMcpInventoryTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $name = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $inventoryTool, $answer ) {
+                return $answer( $inventoryTool->run( $action, $name, $limit, $offset ) );
+            },
+            name: 'exp_inventory',
+            description: expMcpInventoryTool::description(),
+            inputSchema: expMcpInventoryTool::inputSchema()
+        );
+
     }
 
     /**
