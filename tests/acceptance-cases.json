@@ -24,7 +24,17 @@
         "exp_user_write":       { "mode": "write", "required": [ "action" ], "alias": true },
 
         "exp_service":          { "mode": "read_only", "required": [] },
-        "exp_service_write":    { "mode": "write", "required": [ "domain", "method" ] }
+        "exp_service_write":    { "mode": "write", "required": [ "domain", "method" ] },
+        "exp_content_versions": { "mode": "read_only", "required": [] },
+        "exp_content_relations": { "mode": "read_only", "required": [] },
+        "exp_url": { "mode": "read_only", "required": [] },
+        "exp_content_meta": { "mode": "read_only", "required": [] },
+        "exp_siteaccess": { "mode": "read_only", "required": [] },
+        "exp_access_check": { "mode": "read_only", "required": [] },
+        "exp_module": { "mode": "read_only", "required": [] },
+        "exp_extension": { "mode": "read_only", "required": [] },
+        "exp_cache_info": { "mode": "read_only", "required": [] },
+        "exp_search": { "mode": "read_only", "required": ["text"] }
     },
 
     "exclusions": {
@@ -401,6 +411,373 @@
                 }
             },
             "error_contains": "service"
+        },
+
+        {
+            "name": "versions of the root node's object, with status names",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "action": "list",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "versions",
+                "versions.0.status_name",
+                "current_version"
+            ]
+        },
+        {
+            "name": "the current version's values",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "action": "get",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "attributes",
+                "language"
+            ]
+        },
+        {
+            "name": "drafts across the installation are paged",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "action": "drafts",
+                "limit": 2
+            },
+            "expect_present": [
+                "total",
+                "items"
+            ],
+            "expect_max_items": {
+                "items": 2
+            }
+        },
+        {
+            "name": "a missing object is reported as data",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "object_id": 999999999
+            },
+            "error_contains": "999999999"
+        },
+        {
+            "name": "the root node is the main location of its object",
+            "tool": "exp_content_relations",
+            "arguments": {
+                "action": "locations",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "locations"
+            ],
+            "expect_in": {
+                "locations.0.is_main": [
+                    true
+                ]
+            }
+        },
+        {
+            "name": "reverse relations report a total",
+            "tool": "exp_content_relations",
+            "arguments": {
+                "action": "reverse",
+                "node_id": 2
+            },
+            "expect_present": [
+                "total",
+                "items",
+                "has_more"
+            ]
+        },
+        {
+            "name": "an unknown relation type is refused",
+            "tool": "exp_content_relations",
+            "arguments": {
+                "action": "relations",
+                "node_id": 2,
+                "relation_type": "no_such_type"
+            },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "the index page resolves",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "resolve",
+                "path": "/"
+            },
+            "expect_present": [
+                "found",
+                "system_url",
+                "node_id"
+            ]
+        },
+        {
+            "name": "an unknown path is not found",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "resolve",
+                "path": "/no-such-path-xyz-expmcp"
+            },
+            "expect_subset": {
+                "found": false
+            }
+        },
+        {
+            "name": "wildcards are listed with a total",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "wildcards"
+            },
+            "expect_present": [
+                "total",
+                "items"
+            ]
+        },
+        {
+            "name": "resolve without a path is refused",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "resolve"
+            },
+            "error_contains": "path"
+        },
+        {
+            "name": "sections are listed",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "sections"
+            },
+            "expect_nonempty": [
+                "items",
+                "items.0.id"
+            ]
+        },
+        {
+            "name": "languages are listed",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "languages"
+            },
+            "expect_nonempty": [
+                "languages",
+                "languages.0.locale"
+            ]
+        },
+        {
+            "name": "an object's section and states",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "object",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "section.id",
+                "languages"
+            ]
+        },
+        {
+            "name": "an unknown action is refused",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "no_such_action"
+            },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "siteaccesses are listed with the allowlist",
+            "tool": "exp_siteaccess",
+            "arguments": {
+                "action": "list"
+            },
+            "expect_nonempty": [
+                "siteaccesses"
+            ],
+            "expect_subset": {
+                "current": "{siteaccess}"
+            }
+        },
+        {
+            "name": "the booted siteaccess is described",
+            "tool": "exp_siteaccess",
+            "arguments": {
+                "action": "describe"
+            },
+            "expect_subset": {
+                "siteaccess": "{siteaccess}"
+            }
+        },
+        {
+            "name": "describe refuses a siteaccess outside the allowlist",
+            "tool": "exp_siteaccess",
+            "arguments": {
+                "action": "describe",
+                "siteaccess": "no_such_siteaccess_xyz"
+            },
+            "error_contains": "no_such_siteaccess_xyz"
+        },
+        {
+            "name": "the anonymous user's read access to the root node",
+            "tool": "exp_access_check",
+            "arguments": {
+                "node_id": 2
+            },
+            "expect_present": [
+                "allowed",
+                "refused_by"
+            ],
+            "expect_subset": {
+                "function": "read"
+            }
+        },
+        {
+            "name": "an unknown function is refused",
+            "tool": "exp_access_check",
+            "arguments": {
+                "node_id": 2,
+                "function": "no_such_function"
+            },
+            "error_contains": "no_such_function"
+        },
+        {
+            "name": "the content module has views and policy functions",
+            "tool": "exp_module",
+            "arguments": {
+                "action": "describe",
+                "module": "content"
+            },
+            "expect_nonempty": [
+                "views",
+                "policy_functions"
+            ]
+        },
+        {
+            "name": "an unknown module is reported as data",
+            "tool": "exp_module",
+            "arguments": {
+                "action": "describe",
+                "module": "no_such_module_xyz"
+            },
+            "error_contains": "no_such_module_xyz"
+        },
+        {
+            "name": "active extensions in load order",
+            "tool": "exp_extension",
+            "arguments": {
+                "action": "list"
+            },
+            "expect_nonempty": [
+                "extensions",
+                "extensions.0.position"
+            ]
+        },
+        {
+            "name": "expmcp describes itself",
+            "tool": "exp_extension",
+            "arguments": {
+                "action": "info",
+                "name": "expmcp"
+            },
+            "expect_subset": {
+                "active": true
+            }
+        },
+        {
+            "name": "an unknown extension is reported as data",
+            "tool": "exp_extension",
+            "arguments": {
+                "action": "info",
+                "name": "no_such_extension_xyz"
+            },
+            "error_contains": "no_such_extension_xyz"
+        },
+        {
+            "name": "the caches are listed on a read-only server",
+            "tool": "exp_cache_info",
+            "arguments": {
+                "action": "list"
+            },
+            "expect_nonempty": [
+                "caches",
+                "caches.0.id"
+            ],
+            "expect_present": [
+                "runtime"
+            ]
+        },
+        {
+            "name": "one cache is measured",
+            "tool": "exp_cache_info",
+            "arguments": {
+                "action": "describe",
+                "cache_id": "template"
+            },
+            "expect_present": [
+                "caches.0.files",
+                "caches.0.bytes",
+                "caches.0.truncated"
+            ]
+        },
+        {
+            "name": "an unknown cache is reported as data",
+            "tool": "exp_cache_info",
+            "arguments": {
+                "action": "describe",
+                "cache_id": "no_such_cache_xyz"
+            },
+            "error_contains": "no_such_cache_xyz"
+        },
+        {
+            "name": "the search answers with the engine and a total",
+            "tool": "exp_search",
+            "arguments": {
+                "text": "a",
+                "limit": 3
+            },
+            "expect_one_of": [
+                "total",
+                "error"
+            ]
+        },
+        {
+            "name": "an unknown class identifier is refused",
+            "tool": "exp_search",
+            "arguments": {
+                "text": "a",
+                "class_identifier": [
+                    "no_such_class_xyz"
+                ]
+            },
+            "error_contains": "no_such_class_xyz"
+        },
+        {
+            "name": "content query sorts and counts children",
+            "tool": "exp_content_query",
+            "arguments": {
+                "parent_node_id": 2,
+                "depth": 1,
+                "limit": 3,
+                "sort_by": "published desc",
+                "with_child_count": true,
+                "main_node_only": true
+            },
+            "expect_present": [
+                "nodes",
+                "total"
+            ],
+            "expect_max_items": {
+                "nodes": 3
+            }
+        },
+        {
+            "name": "content query refuses an unknown sort field",
+            "tool": "exp_content_query",
+            "arguments": {
+                "parent_node_id": 2,
+                "sort_by": "no_such_field"
+            },
+            "error_contains": "no_such_field"
         }
     ]
 }

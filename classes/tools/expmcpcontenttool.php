@@ -15,8 +15,10 @@ class expMcpContentTool extends expMcpToolBase
     {
         return 'Queries the content tree below a node and returns matching nodes with id, name, class '
              . 'and path. Filter by content class and depth, and page with limit/offset. Reports the '
-             . 'total match count separately from the returned rows. Use this to find out what content '
-             . 'actually exists rather than assuming from class definitions.';
+             . 'total match count separately from the returned rows. Sort with sort_by ("published desc"), '
+             . 'filter attributes with attribute_filter, match names with name_contains, keep only main '
+             . 'locations with main_node_only, and add children counts with with_child_count. Use this to '
+             . 'find out what content actually exists rather than assuming from class definitions.';
     }
 
     public static function queryInputSchema()
@@ -39,14 +41,33 @@ class expMcpContentTool extends expMcpToolBase
                 ),
                 'limit'  => array( 'type' => 'integer', 'description' => 'Maximum nodes to return.' ),
                 'offset' => array( 'type' => 'integer', 'description' => 'Rows to skip, for paging.' ),
+                'sort_by' => array(
+                    'type'        => 'string',
+                    'description' => 'Sort field and optional direction, e.g. "published desc", "name", "priority asc", '
+                                   . '"modified desc", "path", "class_identifier", or "attribute:<class>/<identifier> desc". '
+                                   . 'Default: the tree order of the database.',
+                ),
+                'attribute_filter' => array(
+                    'type'        => 'array',
+                    'items'       => array( 'type' => 'array' ),
+                    'description' => 'Kernel attribute filter: a list of [attribute, operator, value] triples, combined with '
+                                   . 'AND, e.g. [["folder/name", "like", "*news*"], ["published", ">", 1700000000]]. '
+                                   . 'Operators: =, !=, <, >, <=, >=, in, not_in, like, not_like, between.',
+                ),
+                'name_contains' => array( 'type' => 'string', 'description' => 'Only nodes whose name contains this text.' ),
+                'main_node_only' => array( 'type' => 'boolean', 'description' => 'Only the main location of each object.' ),
+                'with_child_count' => array( 'type' => 'boolean', 'description' => 'Add the number of children to each node.' ),
             ),
             'additionalProperties' => false,
         );
     }
 
-    public function runQuery( $parent_node_id = null, $class_identifier = null, $depth = null, $limit = null, $offset = null )
+    public function runQuery( $parent_node_id = null, $class_identifier = null, $depth = null, $limit = null, $offset = null,
+                              $sort_by = null, $attribute_filter = null, $name_contains = null, $main_node_only = null,
+                              $with_child_count = null )
     {
-        return $this->guard( function () use ( $parent_node_id, $class_identifier, $depth, $limit, $offset ) {
+        return $this->guard( function () use ( $parent_node_id, $class_identifier, $depth, $limit, $offset, $sort_by,
+                                               $attribute_filter, $name_contains, $main_node_only, $with_child_count ) {
             $parent = $parent_node_id === null ? 2 : (int)$parent_node_id;
             $limit  = $this->clampLimit( $limit );
             $offset = max( 0, (int)$offset );
@@ -70,8 +91,61 @@ class expMcpContentTool extends expMcpToolBase
                 $params['ClassFilterArray'] = array_values( $class_identifier );
             }
 
+            if ( $sort_by !== null && trim( (string)$sort_by ) !== '' )
+            {
+                $parts = preg_split( '/\s+/', trim( (string)$sort_by ) );
+                $field = (string)$parts[0];
+                $dir   = strtolower( (string)( $parts[1] ?? 'asc' ) );
+                $valid = array( 'path', 'path_string', 'published', 'modified', 'section', 'depth', 'class_identifier',
+                                'class_name', 'priority', 'name', 'node_id', 'contentobject_id' );
+                if ( str_starts_with( $field, 'attribute:' ) )
+                {
+                    $params['SortBy'] = array( array( 'attribute', $dir !== 'desc', substr( $field, strlen( 'attribute:' ) ) ) );
+                }
+                elseif ( in_array( $field, $valid, true ) && in_array( $dir, array( 'asc', 'desc' ), true ) )
+                {
+                    $params['SortBy'] = array( array( $field, $dir !== 'desc' ) );
+                }
+                else
+                {
+                    return array(
+                        'error'     => "Cannot sort by '{$sort_by}'.",
+                        'hint'      => 'Give a field and optionally asc or desc, e.g. "published desc".',
+                        'available' => array_merge( $valid, array( 'attribute:<class>/<identifier>' ) ),
+                    );
+                }
+            }
+
+            $filter = array();
+            if ( is_array( $attribute_filter ) && $attribute_filter !== array() )
+            {
+                foreach ( $attribute_filter as $condition )
+                {
+                    if ( !is_array( $condition ) || count( $condition ) !== 3 || !is_string( $condition[0] ?? null ) || !is_string( $condition[1] ?? null ) )
+                    {
+                        return array(
+                            'error' => 'Every attribute_filter entry is a list of three: [attribute, operator, value].',
+                            'hint'  => 'e.g. [["folder/name", "like", "*news*"]]',
+                        );
+                    }
+                    $filter[] = array_values( $condition );
+                }
+            }
+            if ( $name_contains !== null && trim( (string)$name_contains ) !== '' )
+            {
+                $filter[] = array( 'name', 'like', '*' . str_replace( '*', '', (string)$name_contains ) . '*' );
+            }
+            if ( $filter !== array() )
+            {
+                $params['AttributeFilter'] = array_merge( array( 'and' ), $filter );
+            }
+            if ( $main_node_only )
+            {
+                $params['MainNodeOnly'] = true;
+            }
+
             $countParams = $params;
-            unset( $countParams['Limit'], $countParams['Offset'], $countParams['AsObject'] );
+            unset( $countParams['Limit'], $countParams['Offset'], $countParams['AsObject'], $countParams['SortBy'] );
 
             $nodes = eZContentObjectTreeNode::subTreeByNodeID( $params, $parent );
             $total = eZContentObjectTreeNode::subTreeCountByNodeID( $countParams, $parent );
@@ -87,7 +161,7 @@ class expMcpContentTool extends expMcpToolBase
             $rows = array();
             foreach ( $nodes as $node )
             {
-                $rows[] = array(
+                $row = array(
                     'node_id'          => (int)$node->attribute( 'node_id' ),
                     'object_id'        => (int)$node->attribute( 'contentobject_id' ),
                     'name'             => (string)$node->attribute( 'name' ),
@@ -95,6 +169,11 @@ class expMcpContentTool extends expMcpToolBase
                     'path_string'      => (string)$node->attribute( 'path_string' ),
                     'depth'            => (int)$node->attribute( 'depth' ),
                 );
+                if ( $with_child_count )
+                {
+                    $row['child_count'] = (int)$node->childrenCount( false );
+                }
+                $rows[] = $row;
             }
 
             return array(

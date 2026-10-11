@@ -413,9 +413,17 @@ class expMcpServerFactory
                 ?array $class_identifier = null,
                 ?int $depth = null,
                 ?int $limit = null,
-                ?int $offset = null
+                ?int $offset = null,
+                ?string $sort_by = null,
+                ?array $attribute_filter = null,
+                ?string $name_contains = null,
+                ?bool $main_node_only = null,
+                ?bool $with_child_count = null
             ) use ( $contentTool, $answer ) {
-                return $answer( $contentTool->runQuery( $parent_node_id, $class_identifier, $depth, $limit, $offset ) );
+                return $answer( $contentTool->runQuery(
+                    $parent_node_id, $class_identifier, $depth, $limit, $offset,
+                    $sort_by, $attribute_filter, $name_contains, $main_node_only, $with_child_count
+                ) );
             },
             name: 'exp_content_query',
             description: expMcpContentTool::queryDescription(),
@@ -554,6 +562,182 @@ class expMcpServerFactory
             name: 'exp_service',
             description: expMcpServiceTool::description(),
             inputSchema: expMcpServiceTool::inputSchema()
+        );
+
+        // Tier 1: read-only, high value, low risk.
+        $versionsTool = new expMcpContentVersionsTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $node_id = null,
+                ?int $object_id = null,
+                ?string $remote_id = null,
+                ?int $version = null,
+                ?string $language = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $versionsTool, $answer ) {
+                return $answer( $versionsTool->run( $action, $node_id, $object_id, $remote_id, $version, $language, $limit, $offset ) );
+            },
+            name: 'exp_content_versions',
+            description: expMcpContentVersionsTool::description(),
+            inputSchema: expMcpContentVersionsTool::inputSchema()
+        );
+
+        $relationsTool = new expMcpContentRelationsTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $node_id = null,
+                ?int $object_id = null,
+                ?string $remote_id = null,
+                ?string $relation_type = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $relationsTool, $answer ) {
+                return $answer( $relationsTool->run( $action, $node_id, $object_id, $remote_id, $relation_type, $limit, $offset ) );
+            },
+            name: 'exp_content_relations',
+            description: expMcpContentRelationsTool::description(),
+            inputSchema: expMcpContentRelationsTool::inputSchema()
+        );
+
+        $urlTool = new expMcpUrlTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $path = null,
+                ?int $node_id = null,
+                ?bool $include_history = null,
+                ?bool $invalid_only = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $urlTool, $answer ) {
+                return $answer( $urlTool->run( $action, $path, $node_id, $include_history, $invalid_only, $limit, $offset ) );
+            },
+            name: 'exp_url',
+            description: expMcpUrlTool::description(),
+            inputSchema: expMcpUrlTool::inputSchema()
+        );
+
+        $metaTool = new expMcpContentMetaTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?int $node_id = null,
+                ?int $object_id = null,
+                ?string $remote_id = null,
+                ?int $parent_tag_id = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $metaTool, $answer ) {
+                return $answer( $metaTool->run( $action, $node_id, $object_id, $remote_id, $parent_tag_id, $limit, $offset ) );
+            },
+            name: 'exp_content_meta',
+            description: expMcpContentMetaTool::description(),
+            inputSchema: expMcpContentMetaTool::inputSchema()
+        );
+
+        $siteAccessTool = new expMcpSiteAccessTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $siteaccess = null,
+                ?string $url = null
+            ) use ( $siteAccessTool, $answer ) {
+                return $answer( $siteAccessTool->run( $action, $siteaccess, $url ) );
+            },
+            name: 'exp_siteaccess',
+            description: expMcpSiteAccessTool::description(),
+            inputSchema: expMcpSiteAccessTool::inputSchema()
+        );
+
+        $accessCheckTool = new expMcpAccessCheckTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $login = null,
+                ?int $user_id = null,
+                ?int $node_id = null,
+                ?int $object_id = null,
+                ?string $function = null,
+                ?string $language = null
+            ) use ( $accessCheckTool, $answer ) {
+                return $answer( $accessCheckTool->run( $login, $user_id, $node_id, $object_id, $function, $language ) );
+            },
+            name: 'exp_access_check',
+            description: expMcpAccessCheckTool::description(),
+            inputSchema: expMcpAccessCheckTool::inputSchema()
+        );
+
+        $moduleTool = new expMcpModuleTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $module = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $moduleTool, $answer ) {
+                return $answer( $moduleTool->run( $action, $module, $limit, $offset ) );
+            },
+            name: 'exp_module',
+            description: expMcpModuleTool::description(),
+            inputSchema: expMcpModuleTool::inputSchema()
+        );
+
+        $extensionTool = new expMcpExtensionTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $name = null
+            ) use ( $extensionTool, $answer ) {
+                return $answer( $extensionTool->run( $action, $name ) );
+            },
+            name: 'exp_extension',
+            description: expMcpExtensionTool::description(),
+            inputSchema: expMcpExtensionTool::inputSchema()
+        );
+
+        $cacheInfoTool = new expMcpCacheInfoTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $cache_id = null,
+                ?string $tag = null
+            ) use ( $cacheInfoTool, $answer ) {
+                return $answer( $cacheInfoTool->run( $action, $cache_id, $tag ) );
+            },
+            name: 'exp_cache_info',
+            description: expMcpCacheInfoTool::description(),
+            inputSchema: expMcpCacheInfoTool::inputSchema()
+        );
+
+        // Runs as [Services] ServiceUserLogin: hits are what that account may read.
+        $searchTool = new expMcpSearchTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $text,
+                ?array $subtree = null,
+                ?array $class_identifier = null,
+                ?int $section_id = null,
+                ?string $sort = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $searchTool, $answer ) {
+                return $answer( $searchTool->run( $text, $subtree, $class_identifier, $section_id, $sort, $limit, $offset ) );
+            },
+            name: 'exp_search',
+            description: expMcpSearchTool::description(),
+            inputSchema: expMcpSearchTool::inputSchema()
         );
 
     }
