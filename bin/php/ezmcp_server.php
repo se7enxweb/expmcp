@@ -1,19 +1,25 @@
+#!/usr/bin/env php
 <?php
 /**
  * ezmcp — MCP server entry point.
  *
- *   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential
- *   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=exponential --transport=http --port=8080
+ * @description Start the MCP server for one siteaccess (stdio for a local AI client, or HTTP); see --help
+ *
+ *   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=<name>
+ *   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=<name> --transport=http --port=<n>
+ *   ./console ext:ezmcp:ezmcp_server --siteaccess=<name>
  *
  * Options:
- *   --siteaccess=<name>     Siteaccess to run under. Required.
+ *   --siteaccess=<name>     Siteaccess to run under. Required; must be on [Security] AllowedSiteAccesses.
  *   --transport=stdio|http  Defaults to [TransportSettings] DefaultTransport.
- *   --host=<ip>             HTTP only. Loopback only; see README.
- *   --port=<n>              HTTP only.
- *   --path=<path>           HTTP only. MCP endpoint path, default /mcp.
- *   --allow-write           Arms write tools. Also requires [Security] AllowWrite=true.
+ *   --host=<ip>             HTTP only. Loopback only; see README. Default [TransportSettings] Host.
+ *   --port=<n>              HTTP only. Default [TransportSettings] Port (8080 when unset).
+ *   --path=<path>           HTTP only. MCP endpoint path, default [TransportSettings] Path (/mcp when unset).
+ *   --allow-write           Arms write tools. Also requires [Security] AllowWrite=true and the stdio transport.
  *   --help
  *
+ * Nothing but JSON-RPC is written to stdout; logging goes to [LogSettings] LogFile.
+ * The commands ext:ezmcp:status, tools, call and selftest check and drive this server.
  * Both transports serve the same tool set; only the framing differs.
  */
 
@@ -35,6 +41,14 @@ if ( !file_exists( $composerAutoload ) )
     exit( 2 );
 }
 require_once $composerAutoload;
+
+// The MCP SDK may be installed into the extension's own vendor directory
+// instead of the root one. The root autoloader stays first, so a package both
+// carry (psr/log) is the root's copy.
+if ( file_exists( $rootDir . '/extension/ezmcp/vendor/autoload.php' ) )
+{
+    require_once $rootDir . '/extension/ezmcp/vendor/autoload.php';
+}
 
 // The extension's own classes are loaded explicitly rather than through eZ's
 // autoloader: the bootstrap class is needed *before* the kernel — and with it
@@ -241,12 +255,15 @@ ezmcp — MCP server for Exponential
 
   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=<name> [options]
 
-  --siteaccess=<name>       Siteaccess to run under (required)
-  --transport=stdio|http    Transport, default from ezmcp.ini
-  --host=<ip>               HTTP only, loopback addresses only
-  --port=<n>                HTTP only, default 8080
-  --path=<path>             HTTP only, default /mcp
-  --allow-write             Arm write tools (also needs [Security] AllowWrite=true)
+  --siteaccess=<name>       Siteaccess to run under (required, must be on
+                            [Security] AllowedSiteAccesses in ezmcp.ini)
+  --transport=stdio|http    Transport, default [TransportSettings] DefaultTransport
+  --host=<ip>               HTTP only, loopback addresses only,
+                            default [TransportSettings] Host
+  --port=<n>                HTTP only, default [TransportSettings] Port (8080 when unset)
+  --path=<path>             HTTP only, default [TransportSettings] Path (/mcp when unset)
+  --allow-write             Arm write tools (also needs [Security] AllowWrite=true
+                            and the stdio transport)
   --help                    This text
 
 TXT;

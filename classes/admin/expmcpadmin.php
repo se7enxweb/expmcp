@@ -1,0 +1,497 @@
+<?php
+/**
+ * Status, configuration and stored state for the admin module "mcp".
+ *
+ * Everything here describes the MCP server from the outside: what is
+ * installed, how ezmcp.ini is set, where the server would run and what the
+ * last self-test said. The server itself is never booted in the web request;
+ * the console, the settings view and the self-test start it as a separate
+ * process (expMcpStdioClient), so the answer is the one an AI client gets.
+ */
+class expMcpAdmin
+{
+    /** Directory below the var directory that keeps the module's state. */
+    const STATE_DIR = 'mcp';
+
+    /**
+     * @return string Absolute installation root, without a trailing slash.
+     */
+    public static function rootDir()
+    {
+        $root = eZSys::rootDir();
+        if ( !is_string( $root ) || $root === '' )
+        {
+            $root = getcwd();
+        }
+
+        return rtrim( $root, '/' );
+    }
+
+    /**
+     * @return eZINI ezmcp.ini of the current siteaccess.
+     */
+    public static function ini()
+    {
+        return eZINI::instance( 'ezmcp.ini' );
+    }
+
+    public static function setting( $block, $key, $default = null )
+    {
+        $ini = self::ini();
+        if ( !$ini->hasVariable( $block, $key ) )
+        {
+            return $default;
+        }
+
+        $value = $ini->variable( $block, $key );
+
+        return ( $value === '' || $value === null ) ? $default : $value;
+    }
+
+    /**
+     * @return ezmcpSecurity The server's own gate, read with this request's ezmcp.ini.
+     */
+    public static function security()
+    {
+        return new ezmcpSecurity( self::ini(), false, self::defaultTransport() );
+    }
+
+    /**
+     * @return string[] [Security] AllowedSiteAccesses, as the server reads it.
+     */
+    public static function allowedSiteAccesses()
+    {
+        return self::security()->allowedSiteAccesses();
+    }
+
+    public static function currentSiteAccess()
+    {
+        $current = eZSiteAccess::current();
+
+        return is_array( $current ) && isset( $current['name'] ) ? (string)$current['name'] : '';
+    }
+
+    public static function defaultTransport()
+    {
+        return (string)self::setting( 'TransportSettings', 'DefaultTransport', 'stdio' );
+    }
+
+    public static function serverScript()
+    {
+        return self::rootDir() . '/extension/ezmcp/bin/php/ezmcp_server.php';
+    }
+
+    public static function probeScript()
+    {
+        return self::rootDir() . '/extension/ezmcp/tests/probe_stdio.php';
+    }
+
+    /**
+     * The PHP command line binary the server is started with. The PHP that
+     * serves this request may be FPM, whose PHP_BINARY is not a CLI; its CLI
+     * twin lives in PHP_BINDIR.
+     *
+     * @return string|false Absolute path, or false when none is executable.
+     */
+    public static function phpBinary()
+    {
+        $configured = trim( (string)self::setting( 'AdminSettings', 'PhpBinary', 'auto' ) );
+        $candidates = array();
+        if ( $configured !== '' && $configured !== 'auto' )
+        {
+            $candidates[] = $configured;
+        }
+        else
+        {
+            $candidates[] = PHP_BINDIR . '/php';
+            if ( PHP_SAPI === 'cli' && PHP_BINARY !== '' )
+            {
+                $candidates[] = PHP_BINARY;
+            }
+            $candidates[] = '/usr/bin/php';
+            $candidates[] = '/usr/local/bin/php';
+        }
+
+        foreach ( $candidates as $candidate )
+        {
+            if ( is_file( $candidate ) && is_executable( $candidate ) )
+            {
+                return $candidate;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return string[] Command prefix that lowers the priority, or an empty array.
+     */
+    public static function nicePrefix()
+    {
+        $nice = (int)self::setting( 'AdminSettings', 'Nice', 15 );
+        if ( $nice <= 0 )
+        {
+            return array();
+        }
+
+        foreach ( array( '/usr/bin/nice', '/bin/nice' ) as $binary )
+        {
+            if ( is_file( $binary ) && is_executable( $binary ) )
+            {
+                return array( $binary, '-n', (string)min( 19, $nice ) );
+            }
+        }
+
+        return array();
+    }
+
+    /**
+     * Environment for a started process: no variable of the web server is
+     * passed on, only a PATH on which "php" is the binary chosen above (the
+     * self-test starts the server by that name).
+     */
+    public static function processEnvironment()
+    {
+        $php  = self::phpBinary();
+        $path = ( $php ? dirname( $php ) . ':' : '' ) . '/usr/local/bin:/usr/bin:/bin';
+
+        return array(
+            'PATH' => $path,
+            'HOME' => self::rootDir(),
+            'LANG' => 'C.UTF-8',
+        );
+    }
+
+    /**
+     * The SDK: present in the extension's own vendor directory or the root one,
+     * and its installed version.
+     */
+    public static function sdkInfo()
+    {
+        $root = self::rootDir();
+        $info = array(
+            'installed'       => false,
+            'autoload'        => '',
+            'server_version'  => '',
+            'schema_version'  => '',
+            'packages'        => 0,
+        );
+
+        foreach ( array( 'extension/ezmcp/vendor', 'vendor' ) as $vendor )
+        {
+            if ( !is_file( $root . '/' . $vendor . '/php-mcp/server/composer.json' ) )
+            {
+                continue;
+            }
+
+            $info['installed'] = is_file( $root . '/' . $vendor . '/autoload.php' );
+            $info['autoload']  = $vendor . '/autoload.php';
+
+            $installed = $root . '/' . $vendor . '/composer/installed.json';
+            if ( is_file( $installed ) )
+            {
+                $data     = json_decode( (string)file_get_contents( $installed ), true );
+                $packages = isset( $data['packages'] ) ? $data['packages'] : ( is_array( $data ) ? $data : array() );
+                $info['packages'] = count( $packages );
+                foreach ( $packages as $package )
+                {
+                    $name = isset( $package['name'] ) ? $package['name'] : '';
+                    if ( $name === 'php-mcp/server' )
+                    {
+                        $info['server_version'] = ltrim( (string)$package['version'], 'v' );
+                    }
+                    elseif ( $name === 'php-mcp/schema' )
+                    {
+                        $info['schema_version'] = ltrim( (string)$package['version'], 'v' );
+                    }
+                }
+            }
+            break;
+        }
+
+        return $info;
+    }
+
+    /**
+     * Where ezmcp is active: globally (ActiveExtensions) or per siteaccess
+     * (ActiveAccessExtensions), for every siteaccess of the installation.
+     *
+     * @return array[] One row per siteaccess: name, active, how, allowed.
+     */
+    public static function extensionActivity()
+    {
+        $site    = eZINI::instance( 'site.ini' );
+        $global  = in_array( 'ezmcp', (array)$site->variable( 'ExtensionSettings', 'ActiveExtensions' ), true );
+        $allowed = self::allowedSiteAccesses();
+        $rows    = array();
+
+        $list = (array)$site->variable( 'SiteAccessSettings', 'AvailableSiteAccessList' );
+        foreach ( array_values( array_unique( $list ) ) as $siteAccess )
+        {
+            $access = false;
+            $file   = 'settings/siteaccess/' . $siteAccess . '/site.ini.append.php';
+            if ( is_file( self::rootDir() . '/' . $file ) )
+            {
+                // Read the siteaccess file itself: loading every siteaccess's
+                // merged INI in one request is slow and changes nothing here.
+                $access = self::fileActivatesAccessExtension( self::rootDir() . '/' . $file, 'ezmcp' );
+            }
+
+            $rows[] = array(
+                'name'    => $siteAccess,
+                'active'  => $global || $access,
+                'how'     => $global ? 'global' : ( $access ? 'access' : '' ),
+                'allowed' => in_array( $siteAccess, $allowed, true ),
+            );
+        }
+
+        return $rows;
+    }
+
+    private static function fileActivatesAccessExtension( $file, $extension )
+    {
+        $lines = @file( $file, FILE_IGNORE_NEW_LINES );
+        if ( !is_array( $lines ) )
+        {
+            return false;
+        }
+
+        $active = false;
+        $block  = '';
+        foreach ( $lines as $line )
+        {
+            $line = trim( $line );
+            if ( preg_match( '/^\[(.+)\]$/', $line, $m ) )
+            {
+                $block = $m[1];
+                continue;
+            }
+            if ( $block !== 'ExtensionSettings' )
+            {
+                continue;
+            }
+            if ( $line === 'ActiveAccessExtensions[]' )
+            {
+                $active = false;
+            }
+            elseif ( $line === 'ActiveAccessExtensions[]=' . $extension )
+            {
+                $active = true;
+            }
+        }
+
+        return $active;
+    }
+
+    /**
+     * The write gate's three conditions, as the server checks them.
+     */
+    public static function writeGate()
+    {
+        $iniAllows = self::setting( 'Security', 'AllowWrite', 'false' ) === 'true';
+        $transport = self::defaultTransport();
+
+        return array(
+            'ini'               => $iniAllows,
+            'ini_value'         => (string)self::setting( 'Security', 'AllowWrite', 'false' ),
+            'flag'              => false,
+            'transport'         => $transport === 'stdio',
+            'transport_name'    => $transport,
+            'write_user'        => trim( (string)self::setting( 'Security', 'WriteUserLogin', '' ) ),
+            'open'              => false,
+        );
+    }
+
+    public static function transportInfo()
+    {
+        return array(
+            'default'   => self::defaultTransport(),
+            'host'      => (string)self::setting( 'TransportSettings', 'Host', '127.0.0.1' ),
+            'port'      => (int)self::setting( 'TransportSettings', 'Port', 8080 ),
+            'path'      => (string)self::setting( 'TransportSettings', 'Path', '/mcp' ),
+            'json'      => self::setting( 'TransportSettings', 'EnableJsonResponse', 'true' ) !== 'false',
+            'stateless' => self::setting( 'TransportSettings', 'Stateless', 'false' ) === 'true',
+            'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-ezmcp' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.2.0' ),
+        );
+    }
+
+    /**
+     * Everything the dashboard shows, as one array: the admin view mcp/dashboard
+     * and the CLI command ext:ezmcp:status (also as --json) read the same.
+     */
+    public static function statusReport()
+    {
+        $log        = expMcpLogReader::read();
+        $readCount  = 0;
+        $writeCount = 0;
+        foreach ( expMcpToolCatalog::all() as $tool )
+        {
+            $tool['write'] ? $writeCount++ : $readCount++;
+        }
+        $php = self::phpBinary();
+
+        return array(
+            'sdk'                => self::sdkInfo(),
+            'activity'           => self::extensionActivity(),
+            'allowed'            => self::allowedSiteAccesses(),
+            'current_siteaccess' => self::currentSiteAccess(),
+            'gate'               => self::writeGate(),
+            'transport'          => self::transportInfo(),
+            'log'                => array(
+                'file'      => $log['file'],
+                'exists'    => $log['exists'],
+                'writable'  => $log['writable'],
+                'size'      => $log['size'],
+                'size_text' => $log['size_text'],
+                'mtime'     => $log['mtime'],
+                'counts'    => $log['counts'],
+                'audit'     => $log['audit'],
+                'recent'    => array_slice( $log['entries'], 0, 6 ),
+            ),
+            'selftest'           => expMcpSelfTest::last(),
+            'connect'            => self::connectCommands(),
+            'server_script'      => self::relativePath( self::serverScript() ),
+            'php_binary'         => $php === false ? '' : $php,
+            'tool_counts'        => array( 'read' => $readCount, 'write' => $writeCount ),
+        );
+    }
+
+    /**
+     * @return string Absolute path of the server log.
+     */
+    public static function logFile()
+    {
+        $file = (string)self::setting( 'LogSettings', 'LogFile', 'var/log/ezmcp.log' );
+
+        return str_starts_with( $file, '/' ) ? $file : self::rootDir() . '/' . $file;
+    }
+
+    public static function relativePath( $path )
+    {
+        $root = self::rootDir() . '/';
+
+        return str_starts_with( (string)$path, $root ) ? substr( $path, strlen( $root ) ) : (string)$path;
+    }
+
+    /**
+     * The commands that register the server with Claude Code, one per allowed
+     * siteaccess. They start the same stdio server the console uses.
+     */
+    public static function connectCommands()
+    {
+        $commands = array();
+        foreach ( self::allowedSiteAccesses() as $siteAccess )
+        {
+            $commands[] = array(
+                'siteaccess' => $siteAccess,
+                'name'       => 'exponential-' . preg_replace( '/[^a-z0-9_-]+/i', '-', $siteAccess ),
+                'command'    => sprintf(
+                    'claude mcp add --scope local %s -- php %s --siteaccess=%s',
+                    'exponential-' . preg_replace( '/[^a-z0-9_-]+/i', '-', $siteAccess ),
+                    self::serverScript(),
+                    $siteAccess
+                ),
+            );
+        }
+
+        return $commands;
+    }
+
+    // ── stored state ─────────────────────────────────────────────────────────
+
+    public static function stateDir()
+    {
+        $dir = self::rootDir() . '/' . trim( eZSys::varDirectory(), '/' ) . '/' . self::STATE_DIR;
+        if ( !is_dir( $dir ) )
+        {
+            @mkdir( $dir, 0777, true );
+            @chmod( $dir, 0777 );
+        }
+
+        return $dir;
+    }
+
+    /**
+     * @return array|null The stored value, or null when there is none.
+     */
+    public static function readState( $name )
+    {
+        $file = self::stateDir() . '/' . self::stateName( $name ) . '.json';
+        if ( !is_file( $file ) )
+        {
+            return null;
+        }
+
+        $data = json_decode( (string)@file_get_contents( $file ), true );
+
+        return is_array( $data ) ? $data : null;
+    }
+
+    /**
+     * Written world-readable and -writable: the web server and Velocity run as
+     * different users here, and either may write next.
+     */
+    public static function writeState( $name, array $data )
+    {
+        $file = self::stateDir() . '/' . self::stateName( $name ) . '.json';
+        $tmp  = $file . '.' . getmypid() . '.tmp';
+        $json = json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+        if ( $json === false || @file_put_contents( $tmp, $json ) === false )
+        {
+            return false;
+        }
+        @chmod( $tmp, 0666 );
+
+        return @rename( $tmp, $file );
+    }
+
+    private static function stateName( $name )
+    {
+        return preg_replace( '/[^a-z0-9_-]+/i', '_', (string)$name );
+    }
+
+    /**
+     * Pretty JSON for display.
+     */
+    public static function prettyJson( $value )
+    {
+        $json = json_encode( $value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+
+        return $json === false ? '' : $json;
+    }
+
+    public static function formatBytes( $bytes )
+    {
+        $bytes = (int)$bytes;
+        if ( $bytes < 1024 )
+        {
+            return $bytes . ' B';
+        }
+        if ( $bytes < 1048576 )
+        {
+            return number_format( $bytes / 1024, 1 ) . ' KB';
+        }
+
+        return number_format( $bytes / 1048576, 1 ) . ' MB';
+    }
+
+    /**
+     * The view's tabs, for the shared navigation template.
+     */
+    public static function result( $view, $template, array $title )
+    {
+        $Result = array();
+        $Result['content'] = $template;
+        $Result['path'] = array(
+            array( 'url' => 'setup/cache', 'text' => ezpI18n::tr( 'design/admin/parts/setup/menu', 'Setup' ) ),
+            array( 'url' => 'mcp/dashboard', 'text' => 'MCP' ),
+        );
+        foreach ( $title as $text )
+        {
+            $Result['path'][] = array( 'url' => false, 'text' => $text );
+        }
+
+        return $Result;
+    }
+}

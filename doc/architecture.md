@@ -1,0 +1,134 @@
+# Architecture
+
+ezmcp is a long-running PHP process that boots the Exponential kernel once
+for one siteaccess and then answers MCP requests from an AI client. It is
+built on [`php-mcp/server`](https://github.com/php-mcp/server) (MIT), which
+provides JSON-RPC framing, protocol negotiation, sessions and both
+transports on a ReactPHP event loop. ezmcp itself only provides the kernel
+binding: boot, output discipline, the security gate and the tools.
+
+## Process model
+
+```
+AI client (Claude Code, ...)
+   |  stdio: newline-delimited JSON-RPC         or   HTTP POST /mcp (loopback, behind a proxy)
+   v
+bin/php/ezmcp_server.php --siteaccess=<sa> [--transport=..] [--allow-write]
+   |-- vendor/autoload.php (root), then extension/ezmcp/vendor/autoload.php (SDK)
+   |-- ezmcpBootstrap::boot()      eZScript for <sa>, no session, modules + extensions, output captured
+   |-- eZINI ezmcp.ini             log destination, transport, security
+   |-- ezmcpSecurity               allowlist + write gate
+   |-- ezmcpServerFactory::build() registers 13 read-only tools (+5 write tools if the gate is open)
+   `-- Server::listen(transport)   event loop until the client closes stdin / the process is stopped
+```
+
+A tool call costs milliseconds, because the kernel is already booted; a
+start of the server costs roughly half a second to two seconds.
+
+One server serves one siteaccess. To work with two siteaccesses, register
+two servers.
+
+## Components
+
+| File | Role |
+|---|---|
+| `bin/php/ezmcp_server.php` | Entry point: options, autoloaders, boot, transport, error handling. Loads the extension's classes with `require_once`, because they are needed before the kernel (and its autoloader) exists |
+| `classes/ezmcpbootstrap.php` | Boots the kernel with all output captured; `guardOutput()` wraps each tool call |
+| `classes/ezmcplogger.php` | PSR-3 logger that writes only to the log file, never to stdout |
+| `classes/ezmcpsecurity.php` | Siteaccess allowlist and the three-way write gate, with the reasons a gate is closed |
+| `classes/ezmcpwriteguard.php` | Logs the write account in, checks policies, writes AUDIT lines, drops in-process caches after a write |
+| `classes/ezmcpserverfactory.php` | Builds the SDK server and registers the tools |
+| `classes/tools/*.php` | One class per tool (or pair of tools); each has static `description()` and `inputSchema()` and an instance `run()` |
+| `classes/admin/*.php` | The admin module, CLI and cronjob support (`expMcp*` classes) |
+| `modules/mcp/` | Admin module views |
+| `design/admin/templates/mcp/` | Admin module templates |
+| `bin/php/*.php` | CLI commands, reachable as `./console ext:ezmcp:<name>` |
+| `cronjobs/` | The cronjob part `mcp` |
+| `tests/probe_stdio.php` | Protocol and tool probe over real stdio |
+
+## Tool registration
+
+Tools are registered by hand in `ezmcpServerFactory` rather than discovered
+from attributes. The schemas and descriptions are part of the contract with
+the agent: a generated schema drifts silently, and the description decides
+whether the right tool is picked at all.
+
+Handlers are closures whose parameter names mirror the input schema; the SDK
+maps incoming arguments onto them by name. The tool classes therefore have no
+coupling to the SDK.
+
+The admin module and `ext:ezmcp:tools` read the same registrations
+(`expMcpToolCatalog` parses the factory and calls the tool classes' static
+methods), so a tool added to the server shows up there without a second list
+to maintain.
+
+## Output discipline
+
+With stdio, stdout is the protocol channel. ezmcp:
+
+1. sets `display_errors=stderr` before anything else runs;
+2. captures everything the kernel prints while booting and logs it as a
+   warning;
+3. runs each tool inside `ob_start()`/`ob_get_clean()` and logs captured
+   output as `Stray output during tool call`;
+4. writes its own log only to the log file.
+
+Fatal start-up errors go to stderr as one line prefixed `ezmcp:` and to the
+log, and the process exits with code 1 (2 for usage errors and a missing
+`vendor/autoload.php`).
+
+## Long-running process and kernel caches
+
+The kernel is designed for request lifetimes. Static caches in `eZINI`,
+`eZContentObject`, class attribute caches and the design resources stay
+populated for the life of the server. Consequences:
+
+- **Writes through ezmcp** drop the caches of the objects they touched
+  (`eZContentObject::clearCache()`, `eZContentCacheManager::clearObjectViewCacheArray()`),
+  so the next read in the same server sees the new state.
+- **Changes made elsewhere** (an INI file edited, a class changed in the
+  administration interface, new PHP classes) may not be visible to a server
+  that is already running. Restart the server; in Claude Code, reconnect it
+  from `/mcp` or start a new session.
+- `ez_autoload_regen` runs the generator in a separate process and says that
+  new classes are not visible to the running server until it restarts.
+
+## How the admin module, CLI and cronjob reach the server
+
+None of them boots the MCP server inside their own request. They start
+`bin/php/ezmcp_server.php --siteaccess=<name>` as a child process
+(`proc_open`, at `nice` priority, with a timeout and a minimal environment
+of `PATH`, `HOME` and `LANG`, none of the web server's variables), do the MCP handshake over its stdin/stdout, call
+`tools/list` and the requested tool, and close stdin, which ends the
+server. The answer they show is therefore byte for byte what an AI client
+receives, and a web request never loads a second siteaccess in-process.
+
+The self-test runs `tests/probe_stdio.php`, which does the same with its own
+client and checks every tool.
+
+## Logging
+
+One log, `var/log/ezmcp.log` by default:
+
+```
+[2026-10-11 05:35:55] INFO      Read-only: the --allow-write command line flag was not given
+[2026-10-11 05:35:55] INFO      Listening {"transport":"stdio","siteaccess":"<siteaccess>","write":false}
+```
+
+Format: `[timestamp] LEVEL message {json context}`. The SDK logs through the
+same logger, so connection and session events appear too. The file is
+written by whichever system user starts the server; see
+[troubleshooting.md](troubleshooting.md#the-log-stays-empty-or-is-not-written)
+for what that means when the web server and a shell user both start it.
+
+## Dependencies
+
+`composer.json` of the extension requires `php >= 8.1` and
+`php-mcp/server ^3.3`, which brings `php-mcp/schema`, ReactPHP,
+`opis/json-schema` and PSR interfaces. They are installed into
+`extension/ezmcp/vendor/` (not committed). The root `vendor/autoload.php` of
+the installation is loaded first, so a package both provide (such as
+`psr/log`) comes from the root.
+
+ezmcp depends on no other extension. `ez_solr_query` needs ezfind on the
+siteaccess and reports its absence as a result rather than failing to start.

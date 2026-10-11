@@ -1,0 +1,27 @@
+<?php
+/**
+ * mcp/settings: ezmcp.ini as the server resolves it on each allowed
+ * siteaccess, with the file each value comes from.
+ */
+
+$tpl  = eZTemplate::factory();
+$http = eZHTTPTool::instance();
+
+$force = $_SERVER['REQUEST_METHOD'] === 'POST' && $http->hasPostVariable( 'RefreshButton' );
+if ( $force && !class_exists( 'ezxFormToken' ) )
+{
+    $force = false;
+}
+
+$results = array();
+foreach ( expMcpAdmin::allowedSiteAccesses() as $siteAccess )
+{
+    $results[] = expMcpSettingsResolver::resolve( $siteAccess, $force );
+}
+
+$tpl->setVariable( 'results', $results );
+$tpl->setVariable( 'refreshed', $force );
+$tpl->setVariable( 'ttl', (int)expMcpAdmin::setting( 'AdminSettings', 'SettingsCacheTTL', 600 ) );
+
+$Result = expMcpAdmin::result( 'settings', $tpl->fetch( 'design:mcp/settings.tpl' ),
+                               array( ezpI18n::tr( 'extension/mcp', 'Settings' ) ) );

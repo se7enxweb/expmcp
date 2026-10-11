@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-ezmcp
-Version=0.1.0
+Version=0.2.0
 
 # Wie lange eine Sitzung gilt, in Sekunden. Vorgabe 30 Tage.
 #
@@ -63,10 +63,44 @@ WriteUserLogin=
 LogFile=var/log/ezmcp.log
 LogLevel=info
 
+# Rotation by the cronjob part "mcp" and ext:ezmcp:log-rotate: ezmcp.log
+# becomes ezmcp.log.1 once it reaches RotateSize bytes (0 disables it), and
+# RotateKeep copies are kept.
+RotateSize=10485760
+RotateKeep=5
+
 [ToolSettings]
 # Hard ceiling on rows returned by any list-style tool, so a broad query
 # cannot flood the agent's context window.
 DefaultLimit=25
 MaxLimit=200
+
+[AdminSettings]
+# The admin module "mcp" (Setup > MCP). Its console and self-test start the
+# real server over stdio, exactly as an AI client does, and never with
+# --allow-write.
+#
+# PHP command line binary used to start the server. "auto" takes the CLI
+# binary next to the PHP that serves the request, then /usr/bin/php.
+PhpBinary=auto
+# Seconds one console run (start, handshake, one tools/call) may take.
+ConsoleTimeout=30
+# Seconds the self-test (tests/probe_stdio.php) may take.
+SelfTestTimeout=120
+# Priority the started processes run at (nice -n). 0 runs them unchanged.
+Nice=15
+# Log view: entries per page, and how much of the end of the log is read.
+LogPageSize=50
+LogReadBytes=4194304
+# Settings view: seconds a resolved ezmcp.ini stays cached when no INI file
+# changed since.
+SettingsCacheTTL=600
+# Seconds after which files a killed request left in the state directory
+# are removed (cronjob part "mcp", ext:ezmcp:prune).
+PruneAge=3600
+# Siteaccess the periodic self-test (cronjob part "mcp") runs for. Empty: the
+# siteaccess runcronjobs.php runs with when it is allowed, else the first
+# allowed one.
+CronSelfTestSiteAccess=
 
 */ ?>

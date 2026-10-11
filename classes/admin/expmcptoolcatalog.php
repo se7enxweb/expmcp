@@ -1,0 +1,352 @@
+<?php
+/**
+ * Every tool the ezmcp server registers, read from the server itself.
+ *
+ * The tool names live only in ezmcpServerFactory, where each registration
+ * pairs a name with the tool class's own description() and inputSchema()
+ * methods. This catalog reads those registrations from the factory's source
+ * (read-only ones from registerReadOnlyTools, write tools from
+ * registerWriteTools) and calls the static methods on the tool classes, so a
+ * tool added to the server appears here without a list to keep in step.
+ *
+ * Calling the static methods needs no kernel boot and no SDK: they return
+ * plain arrays and strings.
+ *
+ * Whether a tool is read-only is taken from where the factory registers it,
+ * cross-checked against the tool contract tests/acceptance-cases.json: a tool
+ * either of them calls a write tool is treated as one.
+ */
+class expMcpToolCatalog
+{
+    /** @var array[]|null */
+    private static $tools = null;
+
+    /** @var string */
+    private static $error = '';
+
+    /** @var string[]|null Tool name => mode, from tests/acceptance-cases.json */
+    private static $contract = null;
+
+    /**
+     * @return array[] name, class, description, schema, write, properties, required.
+     */
+    public static function all()
+    {
+        if ( self::$tools !== null )
+        {
+            return self::$tools;
+        }
+
+        self::$tools = array();
+        $file = expMcpAdmin::rootDir() . '/extension/ezmcp/classes/ezmcpserverfactory.php';
+        $source = is_file( $file ) ? (string)file_get_contents( $file ) : '';
+        if ( $source === '' )
+        {
+            self::$error = 'ezmcpserverfactory.php could not be read.';
+            return self::$tools;
+        }
+
+        $writeStart = strpos( $source, 'function registerWriteTools' );
+        $pattern = "/name:\s*'([a-z0-9_]+)'\s*,\s*description:\s*(ezmcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)\s*,"
+                 . "\s*inputSchema:\s*(ezmcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)/";
+
+        if ( !preg_match_all( $pattern, $source, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) )
+        {
+            self::$error = 'No tool registration was found in ezmcpserverfactory.php.';
+            return self::$tools;
+        }
+
+        foreach ( $matches as $m )
+        {
+            $name        = $m[1][0];
+            $descClass   = $m[2][0];
+            $descMethod  = $m[3][0];
+            $schemaClass = $m[4][0];
+            $schemaMethod = $m[5][0];
+            $contract    = self::contractMode( $name );
+            // Registered among the write tools, or contracted as one: either
+            // is enough to keep a tool out of the console.
+            $isWrite     = ( $writeStart !== false && $m[0][1] > $writeStart ) || $contract === 'write';
+
+            $description = self::callStatic( $descClass, $descMethod );
+            $schema      = self::callStatic( $schemaClass, $schemaMethod );
+            $schema      = json_decode( json_encode( $schema ), true );
+            if ( !is_array( $schema ) )
+            {
+                $schema = array( 'type' => 'object' );
+            }
+
+            self::$tools[$name] = array(
+                'name'        => $name,
+                'class'       => $descClass,
+                'description' => is_string( $description ) ? $description : '',
+                'schema'      => $schema,
+                'schema_json' => expMcpAdmin::prettyJson( $schema ),
+                'write'       => $isWrite,
+                'contract'    => $contract,
+                'properties'  => self::properties( $schema ),
+                'required'    => isset( $schema['required'] ) ? (array)$schema['required'] : array(),
+            );
+        }
+
+        return self::$tools;
+    }
+
+    public static function error()
+    {
+        return self::$error;
+    }
+
+    /**
+     * The mode tests/acceptance-cases.json gives a tool: "read_only", "write",
+     * or "" when the contract does not name it (the self-test then fails on
+     * it, since every registered tool must be in the contract).
+     *
+     * @return string
+     */
+    public static function contractMode( $name )
+    {
+        if ( self::$contract === null )
+        {
+            self::$contract = array();
+            $file    = expMcpAdmin::rootDir() . '/extension/ezmcp/tests/acceptance-cases.json';
+            $decoded = is_file( $file ) ? json_decode( (string)file_get_contents( $file ), true ) : null;
+            if ( is_array( $decoded ) && isset( $decoded['tools'] ) && is_array( $decoded['tools'] ) )
+            {
+                foreach ( $decoded['tools'] as $tool => $entry )
+                {
+                    self::$contract[(string)$tool] = (string)( $entry['mode'] ?? '' );
+                }
+            }
+        }
+
+        return self::$contract[(string)$name] ?? '';
+    }
+
+    /**
+     * @return array|null
+     */
+    public static function find( $name )
+    {
+        $all = self::all();
+
+        return isset( $all[$name] ) ? $all[$name] : null;
+    }
+
+    /**
+     * @return string[] Tools the console may run: only those registered as read-only.
+     */
+    public static function readOnlyNames()
+    {
+        $names = array();
+        foreach ( self::all() as $name => $tool )
+        {
+            if ( !$tool['write'] )
+            {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    public static function isReadOnly( $name )
+    {
+        return in_array( (string)$name, self::readOnlyNames(), true );
+    }
+
+    private static function callStatic( $class, $method )
+    {
+        if ( !class_exists( $class ) || !method_exists( $class, $method ) )
+        {
+            return null;
+        }
+
+        $reflection = new ReflectionMethod( $class, $method );
+        if ( !$reflection->isStatic() || !$reflection->isPublic() || $reflection->getNumberOfRequiredParameters() > 0 )
+        {
+            return null;
+        }
+
+        return $reflection->invoke( null );
+    }
+
+    /**
+     * Flattens a JSON Schema's properties into rows for the templates and the
+     * console form.
+     */
+    private static function properties( array $schema )
+    {
+        $rows     = array();
+        $required = isset( $schema['required'] ) ? (array)$schema['required'] : array();
+
+        foreach ( (array)( $schema['properties'] ?? array() ) as $name => $property )
+        {
+            $property = (array)$property;
+            $type     = $property['type'] ?? 'string';
+            if ( is_array( $type ) )
+            {
+                $type = implode( '|', $type );
+            }
+            $itemsType = '';
+            if ( isset( $property['items'] ) && is_array( $property['items'] ) )
+            {
+                $itemsType = (string)( $property['items']['type'] ?? '' );
+            }
+
+            $enum = isset( $property['enum'] ) ? array_map( 'strval', (array)$property['enum'] ) : array();
+            if ( !$enum && isset( $property['items']['enum'] ) )
+            {
+                $enum = array_map( 'strval', (array)$property['items']['enum'] );
+            }
+
+            $limits = array();
+            foreach ( array( 'minimum', 'maximum', 'minItems', 'maxItems', 'minLength', 'maxLength', 'pattern' ) as $key )
+            {
+                if ( isset( $property[$key] ) )
+                {
+                    $limits[] = $key . ' ' . ( is_scalar( $property[$key] ) ? (string)$property[$key] : json_encode( $property[$key] ) );
+                }
+            }
+
+            $rows[] = array(
+                'name'        => (string)$name,
+                'type'        => (string)$type,
+                'type_label'  => $type === 'array' && $itemsType !== '' ? 'array<' . $itemsType . '>' : (string)$type,
+                'items_type'  => $itemsType,
+                'description' => (string)( $property['description'] ?? '' ),
+                'required'    => in_array( $name, $required, true ),
+                'enum'        => $enum,
+                'default'     => array_key_exists( 'default', $property )
+                    ? ( is_scalar( $property['default'] ) ? var_export( $property['default'], true ) : json_encode( $property['default'] ) )
+                    : '',
+                'limits'      => implode( ', ', $limits ),
+                'input'       => self::inputKind( (string)$type, $enum ),
+            );
+        }
+
+        return $rows;
+    }
+
+    private static function inputKind( $type, array $enum )
+    {
+        if ( $enum && $type !== 'array' )
+        {
+            return 'select';
+        }
+        switch ( $type )
+        {
+            case 'integer':
+            case 'number':
+                return 'number';
+            case 'boolean':
+                return 'boolean';
+            case 'array':
+                return 'list';
+            case 'object':
+                return 'json';
+            default:
+                return 'text';
+        }
+    }
+
+    /**
+     * Turns the console form's fields into tool arguments, typed by the schema.
+     * An empty field is left out, so the tool's own default applies.
+     *
+     * @return array arguments, errors (field => message)
+     */
+    public static function argumentsFromForm( array $tool, array $fields )
+    {
+        $arguments = array();
+        $errors    = array();
+
+        foreach ( $tool['properties'] as $property )
+        {
+            $name = $property['name'];
+            if ( !isset( $fields[$name] ) )
+            {
+                continue;
+            }
+            $raw = trim( (string)$fields[$name] );
+            if ( $raw === '' )
+            {
+                continue;
+            }
+
+            switch ( $property['input'] )
+            {
+                case 'number':
+                    if ( !is_numeric( $raw ) )
+                    {
+                        $errors[$name] = ezpI18n::tr( 'extension/mcp/console', 'Not a number.' );
+                        break;
+                    }
+                    $arguments[$name] = $property['type'] === 'integer' ? (int)$raw : (float)$raw;
+                    break;
+
+                case 'boolean':
+                    $arguments[$name] = ( $raw === 'true' || $raw === '1' );
+                    break;
+
+                case 'list':
+                    if ( $raw[0] === '[' )
+                    {
+                        $decoded = json_decode( $raw, true );
+                        if ( !is_array( $decoded ) )
+                        {
+                            $errors[$name] = ezpI18n::tr( 'extension/mcp/console', 'Not a JSON list.' );
+                            break;
+                        }
+                        $arguments[$name] = array_values( $decoded );
+                        break;
+                    }
+                    $items = array_values( array_filter( array_map( 'trim', explode( ',', $raw ) ), 'strlen' ) );
+                    if ( $property['items_type'] === 'integer' )
+                    {
+                        $items = array_map( 'intval', $items );
+                    }
+                    $arguments[$name] = $items;
+                    break;
+
+                case 'json':
+                    $decoded = json_decode( $raw, true );
+                    if ( !is_array( $decoded ) )
+                    {
+                        $errors[$name] = ezpI18n::tr( 'extension/mcp/console', 'Not a JSON object.' );
+                        break;
+                    }
+                    $arguments[$name] = $decoded;
+                    break;
+
+                default:
+                    $arguments[$name] = $raw;
+            }
+        }
+
+        return array( 'arguments' => $arguments, 'errors' => $errors );
+    }
+
+    /**
+     * Arguments the console starts a tool with, so a first run shows something.
+     */
+    public static function exampleArguments( $name )
+    {
+        $examples = array(
+            'ez_ini_resolve'      => array( 'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName' ),
+            'ez_template_resolve' => array( 'template' => 'node/view/full.tpl' ),
+            'ez_class_list'       => array( 'limit' => 10 ),
+            'ez_class_describe'   => array( 'identifier' => 'folder' ),
+            'ez_content_query'    => array( 'parent_node_id' => 2, 'depth' => 1, 'limit' => 5 ),
+            'ez_content_get'      => array( 'node_id' => 2 ),
+            'ez_fetch'            => array( 'module' => 'content' ),
+            'ez_solr_query'       => array( 'q' => '*:*', 'limit' => 3 ),
+            'ez_log_tail'         => array( 'file' => 'ezmcp.log', 'lines' => 20 ),
+            'ez_role_describe'    => array( 'limit' => 10 ),
+            'ez_trash'            => array( 'limit' => 10 ),
+            'ez_user_get'         => array( 'login' => 'anonymous' ),
+        );
+
+        return isset( $examples[$name] ) ? $examples[$name] : array();
+    }
+}

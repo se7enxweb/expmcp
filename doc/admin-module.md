@@ -1,0 +1,183 @@
+# Admin module (Setup > MCP)
+
+The module `mcp` lets administrators inspect and try the MCP server from the
+administration interface, without a terminal. It exists on every siteaccess
+that activates ezmcp (globally or as an access extension) and nowhere else.
+
+Entry: **Setup > MCP** in the left menu, or `/<admin siteaccess>/mcp/dashboard`.
+Every view has tabs to the others.
+
+| View | URL | Policy | Shows |
+|---|---|---|---|
+| Dashboard | `mcp/dashboard` | `mcp/dashboard` | The state of the server at a glance |
+| Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments |
+| Console | `mcp/console` | `mcp/console` | Runs one read-only tool and shows its JSON |
+| Log | `mcp/log` | `mcp/dashboard` | The end of the server log, filtered and paged |
+| Settings | `mcp/settings` | `mcp/dashboard` | `ezmcp.ini` as resolved per allowed siteaccess, with the file of every value |
+| Self-test | `mcp/selftest` | `mcp/console` | Runs the protocol probe and keeps the result |
+
+## Permissions
+
+The module defines two policy functions:
+
+- **`mcp/dashboard`** — every view that only reads: dashboard, tools, log,
+  settings. The Setup menu entry is shown with this policy.
+- **`mcp/console`** — the console and the self-test, which start the server
+  as a process on the host.
+
+A role with all modules (`*/*`, as the default Administrator role) has both.
+To give an editor group read access only, add a policy *Module: mcp,
+Function: dashboard* to its role (Roles and policies > the role > New
+policy). Give `mcp/console` only to people who may start processes on the
+server.
+
+## Dashboard
+
+Sections:
+
+- **Overview** — the counts that matter: tools, allowed siteaccesses, the
+  state of the write gate, the last self-test.
+- **Server software** — `php-mcp/server` and `php-mcp/schema` versions and
+  the autoloader they come from, the entry point, the PHP binary the module
+  starts it with (`[AdminSettings] PhpBinary`).
+- **Transport** — default transport, HTTP host, port, path, JSON or SSE,
+  sessions or stateless.
+- **Siteaccesses** — the siteaccesses where ezmcp is active (globally or as
+  an access extension) or that are on the allowlist, with both facts per
+  row. Siteaccesses that are neither are left out.
+- **Write gate** — the three conditions (`AllowWrite`, `--allow-write`, stdio)
+  and the write account. `--allow-write` is shown as "given per process":
+  it is a property of each started server, not of the installation.
+- **Log** — size, counts per level, AUDIT count and the last entries; a
+  warning when the log is not writable for the web server's user.
+- **Last self-test** — result, time, siteaccess and who ran it (admin, cli
+  or cron).
+- **Connect from Claude Code** — a ready `claude mcp add` command for every
+  allowed siteaccess, with a copy button (check with `claude mcp list`,
+  remove with `claude mcp remove <name>`).
+- **What to ask** — sample questions for an agent, with links to the
+  console and the tool list.
+
+Detection of per-siteaccess activation reads the line
+`ActiveAccessExtensions[]=ezmcp` in `settings/siteaccess/<name>/site.ini.append.php`
+(honouring a reset line), so it does not have to load every siteaccess.
+
+## Tools
+
+Every tool with its description and argument table (name, type, required,
+description), read from the server's own registrations, so it is always in
+step with the code. Write tools are listed and marked as gated. When the
+console or the self-test has started a server for a siteaccess, the view
+also shows which tools that server really registered, and when.
+
+## Console
+
+Runs one **read-only** tool on one allowed siteaccess through the real
+server and shows the JSON it returned.
+
+1. Pick the tool and the siteaccess. The form starts with example
+   arguments, so a first run shows something.
+2. Enter the arguments either in the form (one field per argument, typed by
+   the schema; empty fields are left out, so the tool's default applies) or
+   as a JSON object.
+3. Press the run button.
+
+The result shows the request, the decoded result (pretty printed, with a
+copy button), its size, the time of the call and of the whole server run,
+the server name and version, how many tools it registered, anything the
+server wrote to stderr, and the command that was run.
+
+A tool and a siteaccess can be preselected in the URL:
+
+```
+/mcp/console/(tool)/ez_ini_resolve/(siteaccess)/<siteaccess>
+```
+
+How it runs: the console starts `bin/php/ezmcp_server.php --siteaccess=<name>`
+as a separate process (at `nice` priority, with `[AdminSettings] ConsoleTimeout`),
+does the handshake, `tools/list` and one `tools/call` over stdio, and closes
+it. It never starts the server with `--allow-write`, so write tools are not
+registered in it; a write tool name posted by hand is refused before
+anything starts. Running needs a POST with the form token of `ezformtoken`;
+without that extension active the console runs nothing.
+
+## Log
+
+The end of `var/log/ezmcp.log` (the last `[AdminSettings] LogReadBytes`
+bytes), newest first, `LogPageSize` entries per page.
+
+Filters (also usable as URL parameters):
+
+| Filter | Parameter | Values |
+|---|---|---|
+| Lowest level | `level` | `debug` (default, everything), `info`, `notice`, `warning`, `error` |
+| AUDIT only | `audit=1` | Only completed writes |
+| Search | `q` | Case-insensitive text |
+| Page | `offset` | Entry offset |
+
+Example: `/mcp/log?level=warning&q=Read-only`.
+
+AUDIT lines are highlighted. A line without a timestamp belongs to the
+entry before it.
+
+## Settings
+
+`ezmcp.ini` as the server sees it on each allowed siteaccess: every block,
+every value and the file it was defined in. The values come from the
+server's own `ez_ini_resolve` tool, started for that siteaccess, so they are
+the merged settings of *that* siteaccess (kernel, extensions, siteaccess and
+override directories), not of the siteaccess the page runs on.
+
+A result is cached for `[AdminSettings] SettingsCacheTTL` seconds and
+dropped as soon as an INI file that took part changes. The refresh button
+resolves again at once.
+
+## Self-test
+
+Runs `tests/probe_stdio.php` for one allowed siteaccess: handshake,
+the registered tools and every case of the tool contract
+`tests/acceptance-cases.json`, the siteaccess alternation and the closed
+write gate. Shows every check, the counts (passed, failed, skipped) and the
+time, and stores the result for the dashboard.
+Time limit: `[AdminSettings] SelfTestTimeout`. The same test runs from the
+command line (`ext:ezmcp:selftest`) and from the cronjob part `mcp`.
+
+## Look and translations
+
+Templates are in `design/admin/templates/mcp/`, which every administration
+design falls back to (`DesignExtensions[]=ezmcp`). Their style is scoped to
+`.exp-mcp-page` and uses the admin design's colour tokens where present.
+
+Translations: `translations/ger-DE/translation.ts` and
+`translations/eng-US/translation.ts` (contexts `extension/mcp`,
+`extension/mcp/<view>`), enabled by `TranslationExtensions[]=ezmcp`. The
+module follows the interface language.
+
+## After activating or updating
+
+The module, its templates and its menu entry are only found after:
+
+```bash
+php bin/php/ezpgenerateautoloads.php -e
+php bin/php/ezcache.php --clear-tag=ini
+php bin/php/ezcache.php --clear-id=template,template-override,design_base
+```
+
+and, on a persistent PHP worker server, a restart of the workers, which
+keep the classes they loaded at start.
+
+## State
+
+The module keeps small JSON files in `<var dir>/mcp/`:
+`selftest-last.json`, `settings-<siteaccess>.json`, `tools-<siteaccess>.json`.
+The cronjob part `mcp` and `ext:ezmcp:prune` remove stale temporary files
+there; the stored results are kept.
+
+## What is written where
+
+The server log is written by the system user that starts the server. When
+the console or self-test runs from the web server, that is the web server's
+user; from a shell, it is yours. If `var/log/ezmcp.log` was created by a
+user the web server cannot write as, servers started from the admin run
+without logging, and the dashboard says so. `ext:ezmcp:log-rotate` and the
+cronjob recreate the log writable for every user.

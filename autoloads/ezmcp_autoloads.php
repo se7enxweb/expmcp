@@ -40,4 +40,12 @@ return array(
     'ezmcpContentWriteTool'   => 'extension/ezmcp/classes/tools/ezmcpcontentwritetool.php',
     'ezmcpMaintenanceTool'    => 'extension/ezmcp/classes/tools/ezmcpmaintenancetool.php',
     'ezmcpClassWriteTool'     => 'extension/ezmcp/classes/tools/ezmcpclasswritetool.php',
+
+    // Admin module "mcp" (Setup > MCP)
+    'expMcpAdmin'             => 'extension/ezmcp/classes/admin/expmcpadmin.php',
+    'expMcpStdioClient'       => 'extension/ezmcp/classes/admin/expmcpstdioclient.php',
+    'expMcpToolCatalog'       => 'extension/ezmcp/classes/admin/expmcptoolcatalog.php',
+    'expMcpLogReader'         => 'extension/ezmcp/classes/admin/expmcplogreader.php',
+    'expMcpSelfTest'          => 'extension/ezmcp/classes/admin/expmcpselftest.php',
+    'expMcpSettingsResolver'  => 'extension/ezmcp/classes/admin/expmcpsettingsresolver.php',
 );

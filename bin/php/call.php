@@ -1,0 +1,113 @@
+#!/usr/bin/env php
+<?php
+/**
+ * Run one MCP tool through the real server over stdio, exactly as an AI client would, and print its JSON result.
+ *
+ * @description Run one MCP tool on a siteaccess through the real stdio server and print the JSON result
+ *
+ * Usage:
+ *   php extension/ezmcp/bin/php/call.php --siteaccess=<name> --tool=<tool> [--args='<json>'] [--raw] [--allow-write]
+ *   (or ./console ext:ezmcp:call)
+ *   --help shows the options.
+ *
+ * The server is started for the siteaccess given with --siteaccess, which must be on the allowlist. Write tools
+ * need --allow-write here AND [Security] AllowWrite=true in ezmcp.ini; without both the server does not register
+ * them and the call is refused. Exit code 0 when the tool answered without an error, 1 otherwise (refused,
+ * timed out, protocol error, or a result carrying an "error" key).
+ *
+ * @copyright Copyright (C) 2026 the ezmcp contributors.
+ * @license GNU General Public License v2.0 (or any later version)
+ * @package ezmcp
+ */
+
+require_once dirname( __FILE__ ) . '/../../../../autoload.php';
+
+$cli    = eZCLI::instance();
+$script = eZScript::instance( array(
+    'description'    => "Run one MCP tool through the real server over stdio and print its JSON result.\n"
+                      . "The server runs for the --siteaccess of this command. Write tools need --allow-write and\n"
+                      . "[Security] AllowWrite=true in ezmcp.ini; they then act as [Security] WriteUserLogin.\n"
+                      . "Example: --tool=ez_ini_resolve --args='{\"file\":\"site.ini\",\"block\":\"SiteSettings\",\"setting\":\"SiteName\"}'",
+    'use-session'    => false,
+    'use-modules'    => true,
+    'use-extensions' => true,
+) );
+$script->startup();
+$options = $script->getOptions( '[tool:][args:][raw][allow-write][timeout:]', '', array(
+    'tool'        => 'The tool to run, e.g. ez_system_info (list them with ext:ezmcp:tools)',
+    'args'        => 'Arguments as a JSON object, default {}',
+    'raw'         => 'Print the whole JSON-RPC response instead of the tool result',
+    'allow-write' => 'Start the server with --allow-write (write tools; needs [Security] AllowWrite=true)',
+    'timeout'     => 'Seconds the call may take, default [AdminSettings] ConsoleTimeout',
+) );
+$script->initialize();
+
+$siteAccess = expMcpAdmin::currentSiteAccess();
+$toolName   = (string)$options['tool'];
+$tool       = $toolName !== '' ? expMcpToolCatalog::find( $toolName ) : null;
+
+if ( $tool === null )
+{
+    $cli->error( 'FAIL ' . ( $toolName === '' ? 'no --tool given.' : "there is no tool '{$toolName}'." )
+                 . ' Known: ' . implode( ', ', array_keys( expMcpToolCatalog::all() ) ) );
+    $script->shutdown( 1 );
+}
+if ( $tool['write'] && !$options['allow-write'] )
+{
+    $cli->error( "FAIL {$toolName} is a write tool. Pass --allow-write (and set [Security] AllowWrite=true) to run it." );
+    $script->shutdown( 1 );
+}
+if ( $tool['write'] && !expMcpAdmin::writeGate()['ini'] )
+{
+    $cli->error( "FAIL {$toolName} is a write tool and [Security] AllowWrite is not true in ezmcp.ini, so the server would not register it." );
+    $script->shutdown( 1 );
+}
+
+$arguments = array();
+if ( $options['args'] !== null && trim( (string)$options['args'] ) !== '' )
+{
+    $arguments = json_decode( (string)$options['args'], true );
+    if ( !is_array( $arguments ) || ( $arguments !== array() && array_is_list( $arguments ) ) )
+    {
+        $cli->error( 'FAIL --args is not a JSON object.' );
+        $script->shutdown( 1 );
+    }
+}
+
+$timeout = $options['timeout'] ? (int)$options['timeout'] : (int)expMcpAdmin::setting( 'AdminSettings', 'ConsoleTimeout', 30 );
+$client  = new expMcpStdioClient( $siteAccess, $timeout, (bool)$options['allow-write'] );
+$report  = $client->run( array( array( 'name' => $toolName, 'arguments' => $arguments ) ), true );
+// The dashboard shows the read-only tool list; a run with --allow-write is not stored.
+if ( is_array( $report['tools'] ) && !$options['allow-write'] )
+{
+    expMcpAdmin::writeState( 'tools-' . $siteAccess, array( 'time' => time(), 'tools' => $report['tools'] ) );
+}
+
+if ( !$report['ok'] || !isset( $report['results'][0] ) )
+{
+    $cli->error( 'FAIL ' . $report['error'] );
+    if ( $report['stderr'] !== '' )
+    {
+        $cli->error( $report['stderr'] );
+    }
+    $script->shutdown( 1 );
+}
+
+$result = $report['results'][0];
+if ( $options['raw'] )
+{
+    $cli->output( expMcpAdmin::prettyJson( $result['response'] ) );
+}
+else
+{
+    $cli->output( $result['payload'] !== null ? expMcpAdmin::prettyJson( $result['payload'] ) : $result['text'] );
+}
+// A tool reports a domain error (unknown class, bad argument) as a normal result
+// with a top-level "error" key; the protocol marks only server faults isError.
+$failed = $result['is_error'] || ( is_array( $result['payload'] ) && isset( $result['payload']['error'] ) );
+fwrite( STDERR, sprintf( "%s %s on %s: %d ms call, %d ms start to stop, %d tools registered%s%s\n",
+    $failed ? 'FAIL' : 'PASS', $toolName, $siteAccess, $result['elapsed_ms'], $report['elapsed_ms'],
+    is_array( $report['tools'] ) ? count( $report['tools'] ) : 0, $options['allow-write'] ? ', --allow-write' : '',
+    $failed && !$result['is_error'] ? ', the tool reported an error' : '' ) );
+
+$script->shutdown( $failed ? 1 : 0 );

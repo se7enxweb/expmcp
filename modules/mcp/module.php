@@ -1,0 +1,61 @@
+<?php
+/**
+ * The admin module "mcp" (Setup > MCP): the dashboard, tools, console, log,
+ * settings and self-test of the ezmcp MCP server.
+ *
+ * Policies: mcp/dashboard (every view that only reads) and mcp/console (the
+ * console and the self-test, which start the server process). Only the
+ * Administrator role, which holds every policy, has them in a new installation.
+ *
+ * The module exists only on the siteaccesses that activate ezmcp (an access
+ * extension of admin and editor on alpha).
+ */
+
+$Module = array( 'name' => 'MCP',
+                 'variable_params' => false );
+
+$ViewList = array();
+
+$ViewList['dashboard'] = array(
+    'default_navigation_part' => 'ezsetupnavigationpart',
+    'script' => 'dashboard.php',
+    'functions' => array( 'dashboard' ),
+    'params' => array() );
+
+$ViewList['tools'] = array(
+    'default_navigation_part' => 'ezsetupnavigationpart',
+    'script' => 'tools.php',
+    'functions' => array( 'dashboard' ),
+    'params' => array() );
+
+$ViewList['console'] = array(
+    'default_navigation_part' => 'ezsetupnavigationpart',
+    'script' => 'console.php',
+    'functions' => array( 'console' ),
+    'params' => array(),
+    'unordered_params' => array( 'tool' => 'Tool', 'siteaccess' => 'SiteAccess' ) );
+
+$ViewList['log'] = array(
+    'default_navigation_part' => 'ezsetupnavigationpart',
+    'script' => 'log.php',
+    'functions' => array( 'dashboard' ),
+    'params' => array(),
+    'unordered_params' => array() );
+
+$ViewList['settings'] = array(
+    'default_navigation_part' => 'ezsetupnavigationpart',
+    'script' => 'settings.php',
+    'functions' => array( 'dashboard' ),
+    'params' => array() );
+
+$ViewList['selftest'] = array(
+    'default_navigation_part' => 'ezsetupnavigationpart',
+    'script' => 'selftest.php',
+    'functions' => array( 'console' ),
+    'params' => array() );
+
+$FunctionList = array();
+$FunctionList['dashboard'] = array();
+$FunctionList['console'] = array();
+
+?>

@@ -48,7 +48,7 @@ class ezmcpServerFactory
     {
         $builder = Server::make()
             ->withServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-ezmcp' ),
-                              $this->setting( 'ServerSettings', 'Version', '0.1.0' ) )
+                              $this->setting( 'ServerSettings', 'Version', '0.2.0' ) )
             ->withCapabilities( ServerCapabilities::make(
                 tools: true,
                 resources: false,

@@ -9,8 +9,14 @@ stdio and the streamable HTTP transport serve the same tool set.
 
 ## Status
 
-Phase 5, feature complete. Thirteen read-only tools plus five write tools
-behind a three-way gate. Both transports verified end to end against a live kernel.
+Version 0.2.0. Phase 5, feature complete. Thirteen read-only tools plus five
+write tools behind a three-way gate. Both transports verified end to end
+against a live kernel.
+
+Around the server: an administration module (Setup > MCP) with dashboard,
+tool list, console, log viewer, resolved settings and self-test; command line
+tools (`./console ext:ezmcp:*`); and a cronjob part `mcp` for log rotation,
+cleanup and a periodic self-test. See [Administration](#administration).
 
 No eep code is bundled. eep was read as a reference for kernel call sequences
 and its bootstrap shape; everything here is written fresh, which keeps ezmcp at
@@ -30,6 +36,11 @@ This pulls `php-mcp/server:^3.3` and ReactPHP. `ezmcp` has no dependency on
 other extensions — `ez_solr_query` needs `ezfind` to be active for the
 siteaccess, but reports that as an error rather than failing to start, so load
 order does not matter here.
+
+Alternatively, install the dependency into the extension itself
+(`cd extension/ezmcp && composer install`), using its own `composer.json`.
+The server loads `extension/ezmcp/vendor/autoload.php` after the root
+autoloader, so the root project needs no change.
 
 **2. Activate the extension** in `settings/override/site.ini.append.php`:
 
@@ -243,6 +254,14 @@ WARNING  AUDIT content.delete {"node_id":455,"object_id":585,
                                "affected_nodes":2,"move_to_trash":true,"account":"admin"}
 ```
 
+### Admin module
+
+The console and the self-test of Setup > MCP start the server as a separate
+process, without `--allow-write`, so the administration interface cannot run a
+write tool; the console additionally refuses every tool that the factory
+registers as a write tool or `tests/acceptance-cases.json` names as one.
+Running anything needs the `mcp/console` policy and a valid form token.
+
 ### Siteaccess allowlist
 
 `[Security] AllowedSiteAccesses[]` gates every tool, including read-only ones.
@@ -440,6 +459,10 @@ The probe then demands:
 
 Adding a tool therefore means adding its entry and a case in the same change.
 
+The self-test of Setup > MCP, `./console ext:ezmcp:selftest` and the cronjob
+part `mcp` run this same probe in read-only mode and keep its result for the
+dashboard; the `skip` lines of excluded tools are counted, not failed.
+
 Write mode changes nothing in the database: `ez_content_write`,
 `ez_class_write` and `ez_user_write` are called only with arguments they must
 refuse, `ez_cache_clear` only without arguments (which lists the caches) or
@@ -462,6 +485,50 @@ guards against surfaced first. Pass `--siteaccess=exponential_admin` to run the
 same checks in the other direction; the second siteaccess is taken from the
 allowlist, so both directions are covered by the same code.
 
+## Administration
+
+### Admin module (Setup > MCP)
+
+| View | URL | Policy | Shows |
+|---|---|---|---|
+| Dashboard | `mcp/dashboard` | `mcp/dashboard` | SDK version, where the extension is active, the allowlist, the three write-gate conditions, transport, the log, the last self-test, and a ready `claude mcp add` line for every allowed siteaccess |
+| Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments; write tools marked as gated, and which tools a started server really registered |
+| Console | `mcp/console` | `mcp/console` | Runs one **read-only** tool on one allowed siteaccess and shows the JSON result |
+| Log | `mcp/log` | `mcp/dashboard` | The end of `var/log/ezmcp.log`, newest first, with level filter, search, paging and AUDIT lines highlighted |
+| Settings | `mcp/settings` | `mcp/dashboard` | `ezmcp.ini` as resolved on each allowed siteaccess, with the file every value comes from |
+| Self-test | `mcp/selftest` | `mcp/console` | Runs `tests/probe_stdio.php` for one allowed siteaccess and keeps the result for the dashboard |
+
+The module exists on every siteaccess that activates the extension. The
+Administrator role has both policies; give other roles `mcp/dashboard` for
+the read-only views and `mcp/console` only to those who may start the server
+process. Details in [doc/admin-module.md](doc/admin-module.md).
+
+### Command line
+
+```bash
+./console ext:ezmcp:status     -s <siteaccess>            # dashboard as text (--json)
+./console ext:ezmcp:tools      -s <siteaccess>            # tools and arguments (--name, --json, --read-only)
+./console ext:ezmcp:call       -s <siteaccess> --tool=ez_system_info [--args='{...}'] [--raw]
+./console ext:ezmcp:selftest   -s <siteaccess>            # the probe, result kept for the dashboard
+./console ext:ezmcp:log        -s <siteaccess> --level=warning --audit --grep=<text>
+./console ext:ezmcp:log-rotate -s <siteaccess> --dry-run
+./console ext:ezmcp:prune      -s <siteaccess> --dry-run
+```
+
+Each is a script in `bin/php/` and can also be run as
+`php extension/ezmcp/bin/php/<name>.php -s <siteaccess>`. Reference:
+[doc/cli.md](doc/cli.md).
+
+### Cronjob
+
+```bash
+php runcronjobs.php -s <siteaccess> mcp
+```
+
+Rotates the log at `[LogSettings] RotateSize`, removes stale state files of
+the admin module, and runs the self-test. Hourly is enough. See
+[doc/cronjobs.md](doc/cronjobs.md).
+
 ## Notes on the kernel
 
 - **stdout discipline.** With the stdio transport, stdout carries only
@@ -475,3 +542,19 @@ allowlist, so both directions are covered by the same code.
   Restart it after such a change.
 - **Bootstrap.** The startup sequence follows `eep` (GPL-3) in shape. No eep
   code is bundled — see [Status](#status) for the licensing note.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [INSTALL.md](INSTALL.md) | Requirements, installation, activation, settings, roles, client registration, write access, cron, verification |
+| [USAGE.md](USAGE.md) | Asking an agent, the admin views, the command line, write tools and their confirmations |
+| [doc/tools.md](doc/tools.md) | Every tool: arguments, results, errors |
+| [doc/security.md](doc/security.md) | Allowlist, write gate, write account, HTTP transport, audit |
+| [doc/configuration.md](doc/configuration.md) | Every `ezmcp.ini` setting |
+| [doc/cli.md](doc/cli.md) | Command line tools and the server's options |
+| [doc/cronjobs.md](doc/cronjobs.md) | The cronjob part `mcp` |
+| [doc/admin-module.md](doc/admin-module.md) | Setup > MCP |
+| [doc/architecture.md](doc/architecture.md) | How the server, the module and the tools fit together |
+| [doc/troubleshooting.md](doc/troubleshooting.md) | Common problems and their fixes |
+| [doc/changelog/](doc/changelog/) | Changes per version |

@@ -1,0 +1,177 @@
+# Using ezmcp
+
+ezmcp lets an AI agent ask the running installation instead of guessing
+from files. This page shows how to use it from three places: an AI client,
+the administration interface and the command line. Installation is in
+[INSTALL.md](INSTALL.md); every tool argument is in [doc/tools.md](doc/tools.md).
+
+Siteaccess names in angle brackets are placeholders.
+
+## From an AI client
+
+Once the server is registered (INSTALL.md, step 9), the agent sees the
+tools and picks them by their descriptions. You ask in plain language; you
+do not have to name a tool, although naming one helps when you want a
+specific answer.
+
+### Typical questions and the tool that answers them
+
+| Ask | Tool | Typical arguments |
+|---|---|---|
+| Which siteaccesses and extensions are active? Is the database connected? | `ez_system_info` | none |
+| What is `SiteDesign` on this siteaccess, and which file sets it? | `ez_ini_resolve` | `{"file":"site.ini","block":"DesignSettings","setting":"SiteDesign"}` |
+| Which INI files contribute to `ActiveExtensions`? | `ez_ini_resolve` | `{"file":"site.ini","block":"ExtensionSettings","setting":"ActiveExtensions"}` |
+| Which template renders the full view of a folder, and which override wins? | `ez_template_resolve` | `{"template":"node/view/full.tpl","conditions":{"class_identifier":"folder"}}` |
+| Which content classes exist? Is there a class for events? | `ez_class_list` | `{"filter":"event"}` |
+| Describe the attributes of the article class. | `ez_class_describe` | `{"identifier":"article"}` |
+| What is below node 2, two levels deep? | `ez_content_query` | `{"parent_node_id":2,"depth":2}` |
+| Show me all articles below this folder. | `ez_content_query` | `{"parent_node_id":<node>,"class_identifier":["article"]}` |
+| What does this object contain right now? | `ez_content_get` | `{"node_id":<node>}` or `{"remote_id":"..."}` |
+| What does `fetch('content','list', ...)` return here? | `ez_fetch` | `{"module":"content","function":"list","execute":true,"parameters":{"parent_node_id":2}}` |
+| Is this object in the search index, and with which fields? | `ez_solr_query` | `{"q":"*:*","fq":["<field>:<value>"],"fl":["<field>",...],"limit":3}` (needs ezfind; field names depend on your Solr schema) |
+| Show the last errors in `var/log/error.log`. | `ez_log_tail` | `{"file":"error.log","lines":50}` |
+| Why may the anonymous user not read this? Why was a write refused? | `ez_role_describe` | `{"login":"anonymous","module":"content","function":"read"}` |
+| What is in the trash? | `ez_trash` | `{}` |
+| Which groups and roles does this account have, and is it enabled? | `ez_user_get` | `{"login":"<login>"}` |
+| What is `SiteDesign` on another siteaccess than the server runs on? | `ez_ini_resolve` | `{"file":"site.ini","block":"DesignSettings","setting":"SiteDesign","siteaccess":"<siteaccess>"}` |
+
+Good habits for prompts:
+
+- Ask for the runtime answer explicitly ("check with ezmcp", "resolve it on
+  the admin siteaccess") when the source tree would suggest a different one.
+- For INI questions, ask for the *file a value came from*. That is the part
+  reading the settings directory by hand gets wrong.
+- For large trees, ask for a class filter and a depth; results are capped
+  at `[ToolSettings] MaxLimit` (default 200) and say when there is more.
+- A result with an `error` key is an answer, not a crash. The agent is
+  expected to read the hint and try again.
+
+One server answers for one siteaccess; only `ez_ini_resolve` can be asked
+about another allowed one (`"siteaccess"`). Register a second server for the
+other tools on another siteaccess.
+
+### Writes
+
+With a write-enabled server (INSTALL.md, step 10) the agent can also change
+content, classes and accounts. The tools are built to stop and report before a
+destructive step, and to go ahead only when called again with the number
+they reported:
+
+| Request | What happens |
+|---|---|
+| "Create a folder 'Archive' below node 2." | `ez_content_write` `create` with `parent_node_id`, `class_identifier` and `attributes` (`{"name":"Archive"}`). Checked against `content/create` of the write account. Unknown attribute names are refused with the valid list |
+| "Change the title of node X." | `ez_content_write` `update`. Publishes a new version; reports `version_before` and `version_after` |
+| "Delete node X." | First call: `performed: false`, `affected_nodes: N` (the whole subtree) and the request to repeat with `"confirm_nodes": N`. Second call with that number deletes, to the trash by default. A single node without children is deleted at once |
+| "Restore what was just deleted." | `ez_trash` `list`, then `restore` with `object_id` (optionally `parent_node_id`) |
+| "Empty that object from the trash." | `ez_trash` `purge` needs `"confirm": true`; it is irreversible |
+| "Remove the attribute X from class Y." | First call reports `affected_objects: N` and asks for `"confirm_objects": N`, **even when N is 0**. The attribute's data in every object is deleted, without trash |
+| "Add a text line attribute 'subtitle' to the article class." | `ez_class_write` `add_attribute` with `datatype: "ezstring"`; the attribute is added to every existing object |
+| "Set the naming pattern of the folder class." | `ez_class_write` `set_field` with `field: "contentobject_name"` |
+| "Clear the template cache." | `ez_cache_clear` without arguments lists the cache ids and clears nothing; then `{"cache_id":["template"]}`. `{"all":true}` clears everything |
+| "Create an account for <name> in the editors group." | `ez_user_write` `create` with `login`, `password`, `email`, `parent_node_id` (the group node) and `attributes` (`first_name`, `last_name`). The password is hashed with the configured hash type and never appears in the result or the log; check with `ez_user_get` |
+| "Move this account to another group." | `ez_user_write` `assign_group`, then `remove_group`; removing the last group is refused |
+| "Make the search ignore attribute X of class Y." | `ez_class_write` `set_attribute_field` with `attribute_field: "is_searchable"`, `value: "0"` |
+| "Regenerate the autoloads." | `ez_autoload_regen`. New classes are visible to the running server only after it restarts |
+
+Review what the agent proposes before it repeats a call with a
+confirmation number. Every completed write is an AUDIT line in the log:
+
+```bash
+./console ext:ezmcp:log -s <siteaccess> --audit
+```
+
+## In the administration interface (Setup > MCP)
+
+Open **Setup > MCP** (policy `mcp/dashboard`). The tabs:
+
+1. **Dashboard** — is the SDK installed, where is the extension active,
+   which siteaccesses are allowed, is the write gate open, what did the log
+   and the last self-test say. The section *Connect from Claude Code* has
+   the `claude mcp add` command for each allowed siteaccess, ready to copy.
+2. **Tools** — every tool with its arguments. Write tools are marked as
+   gated.
+3. **Console** (policy `mcp/console`) — pick a read-only tool and an allowed
+   siteaccess, fill in the arguments (form or JSON) and run it. You see
+   exactly the JSON an agent would get, the time it took and the command
+   that ran. Example: tool `ez_class_list`, JSON `{"limit": 2}` returns
+   `total`, `returned: 2` and two classes.
+4. **Log** — the server log, newest first; filter by lowest level, AUDIT
+   only, or a search text.
+5. **Settings** — `ezmcp.ini` as each allowed siteaccess resolves it, with
+   the file every value comes from. Use it to find out why a setting does
+   not take effect.
+6. **Self-test** (policy `mcp/console`) — run the protocol probe for a
+   siteaccess; the result also appears on the dashboard.
+
+The console and the self-test start the server as a separate, read-only
+process. Nothing in the administration interface can run a write tool.
+
+Details: [doc/admin-module.md](doc/admin-module.md).
+
+## On the command line
+
+All commands take `-s <siteaccess>`. Run them as the installation's owner.
+Full reference: [doc/cli.md](doc/cli.md).
+
+```bash
+# Is everything in place?
+./console ext:ezmcp:status -s <siteaccess>
+
+# Which tools are there, and what arguments do they take?
+./console ext:ezmcp:tools -s <siteaccess> --read-only
+./console ext:ezmcp:tools -s <siteaccess> --name=ez_template_resolve
+
+# Ask the server something, exactly as an agent would
+./console ext:ezmcp:call -s <siteaccess> --tool=ez_system_info
+./console ext:ezmcp:call -s <siteaccess> --tool=ez_ini_resolve \
+    --args='{"file":"ezmcp.ini","block":"Security"}'
+./console ext:ezmcp:call -s <siteaccess> --tool=ez_template_resolve \
+    --args='{"template":"node/view/full.tpl","conditions":{"class_identifier":"folder"}}'
+./console ext:ezmcp:call -s <siteaccess> --tool=ez_content_query \
+    --args='{"parent_node_id":2,"depth":2,"limit":3}'
+./console ext:ezmcp:call -s <siteaccess> --tool=ez_role_describe \
+    --args='{"login":"anonymous","module":"content","function":"read"}'
+
+# The whole JSON-RPC response instead of the decoded result
+./console ext:ezmcp:call -s <siteaccess> --tool=ez_class_list --args='{"limit":2}' --raw
+
+# Health and housekeeping
+./console ext:ezmcp:selftest -s <siteaccess> --summary
+./console ext:ezmcp:log -s <siteaccess> --level=warning --lines=20
+./console ext:ezmcp:log-rotate -s <siteaccess> --dry-run
+./console ext:ezmcp:prune -s <siteaccess> --dry-run
+```
+
+`ext:ezmcp:call --allow-write` runs a write tool through a write-enabled
+server (it still needs `[Security] AllowWrite=true`). It changes the CMS;
+use it with the same care as the admin interface.
+
+Without the root `./console`, call the scripts directly, for example
+`php extension/ezmcp/bin/php/call.php -s <siteaccess> --tool=ez_system_info`.
+
+## Reading results
+
+A typical answer, from `ez_ini_resolve`:
+
+```json
+{
+    "file": "site.ini",
+    "siteaccess": "<siteaccess>",
+    "block": "SiteSettings",
+    "setting": "DefaultAccess",
+    "value": "<value>",
+    "is_array": false,
+    "defined_in": "settings/override/site.ini.append.php"
+}
+```
+
+and a refusal, from `ez_trash` on a read-only server:
+
+```json
+{
+    "error": "'purge' needs write access, which is off: the --allow-write command line flag was not given."
+}
+```
+
+List results carry `total`, `returned` and `truncated` or `has_more`; ask
+for the next page with `offset` or narrow the query.
