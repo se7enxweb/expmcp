@@ -32,7 +32,9 @@ class expMcpTrashTool extends expMcpToolBase
         return 'Lists trashed content, and restores or purges it. "list" is read-only. "restore" puts '
              . 'an object back into the tree — give "parent_node_id" to choose where, otherwise its '
              . 'original parent is used. "purge" deletes permanently and cannot be undone, so it '
-             . 'requires "confirm": true. Restore and purge need write access.';
+             . 'requires "confirm": true. "purge_all" empties the whole trash in batches; it needs the '
+             . 'content/cleantrash policy and "confirm_objects" equal to the number of trashed objects '
+             . '(a call without it reports the number). Restore and the purges need write access.';
     }
 
     public static function inputSchema()
@@ -42,7 +44,7 @@ class expMcpTrashTool extends expMcpToolBase
             'properties' => array(
                 'action' => array(
                     'type'        => 'string',
-                    'enum'        => array( 'list', 'restore', 'purge' ),
+                    'enum'        => array( 'list', 'restore', 'purge', 'purge_all' ),
                     'description' => 'Defaults to "list".',
                 ),
                 'object_id' => array(
@@ -57,6 +59,10 @@ class expMcpTrashTool extends expMcpToolBase
                     'type'        => 'boolean',
                     'description' => 'purge: must be true. Purging is irreversible.',
                 ),
+                'confirm_objects' => array(
+                    'type'        => 'integer',
+                    'description' => 'purge_all: the number of objects in the trash, as reported by a call without it.',
+                ),
                 'limit'  => array( 'type' => 'integer', 'description' => 'list: maximum rows.' ),
                 'offset' => array( 'type' => 'integer', 'description' => 'list: rows to skip.' ),
             ),
@@ -64,9 +70,10 @@ class expMcpTrashTool extends expMcpToolBase
         );
     }
 
-    public function run( $action = null, $object_id = null, $parent_node_id = null, $confirm = null, $limit = null, $offset = null )
+    public function run( $action = null, $object_id = null, $parent_node_id = null, $confirm = null, $limit = null, $offset = null,
+                         $confirm_objects = null )
     {
-        return $this->guard( function () use ( $action, $object_id, $parent_node_id, $confirm, $limit, $offset ) {
+        return $this->guard( function () use ( $action, $object_id, $parent_node_id, $confirm, $limit, $offset, $confirm_objects ) {
             $action = $action === null ? 'list' : (string)$action;
 
             try
@@ -86,8 +93,13 @@ class expMcpTrashTool extends expMcpToolBase
 
                         return $this->purge( $object_id, $confirm );
 
+                    case 'purge_all':
+                        $this->assertWritable( 'purge_all' );
+
+                        return $this->purgeAll( $confirm_objects );
+
                     default:
-                        return array( 'error' => "Unknown action '{$action}'. Use list, restore or purge." );
+                        return array( 'error' => "Unknown action '{$action}'. Use list, restore, purge or purge_all." );
                 }
             }
             catch ( RuntimeException $e )
@@ -272,6 +284,76 @@ class expMcpTrashTool extends expMcpToolBase
             'object_id' => $objectId,
             'name'      => $name,
             'performed' => true,
+        );
+    }
+
+    /**
+     * Empties the trash in batches, as bin/php/trashpurge.php and the trash
+     * view's Empty button do (Exponential\Service\Trash::purgeInBatches():
+     * each batch one transaction). The count the caller confirms has to be
+     * the current count: a trash that changed since is not emptied blind.
+     */
+    private function purgeAll( $confirmObjects )
+    {
+        $this->guardian->assertPolicy( 'content', 'cleantrash' );
+
+        $count = (int)eZContentObjectTrashNode::trashListCount();
+        if ( $count === 0 )
+        {
+            return array( 'action' => 'purge_all', 'trashed_objects' => 0, 'performed' => false, 'note' => 'The trash is empty.' );
+        }
+        if ( $confirmObjects === null || (int)$confirmObjects !== $count )
+        {
+            return array(
+                'action'          => 'purge_all',
+                'trashed_objects' => $count,
+                'performed'       => false,
+                'error'           => sprintf( 'Emptying the trash deletes %d object(s) permanently. Repeat the call with "confirm_objects": %d.', $count, $count ),
+            );
+        }
+
+        $service = expMcpBootstrap::rootDir() . '/kernel/private/classes/services/trash.php';
+        if ( !class_exists( 'Exponential\\Service\\Trash' ) && is_file( $service ) )
+        {
+            require_once $service;
+        }
+
+        if ( class_exists( 'Exponential\\Service\\Trash' ) )
+        {
+            $result = \Exponential\Service\Trash::purgeInBatches( 50, 0, null );
+            $purged = (int)( $result['purged'] ?? 0 );
+            $ok     = (bool)( $result['ok'] ?? false );
+        }
+        else
+        {
+            // Older kernels: the same loop, a batch at a time.
+            $purged = 0;
+            $ok     = true;
+            while ( $purged <= $count && ( $batch = eZContentObjectTrashNode::trashList( array( 'Limit' => 50, 'Offset' => 0 ), false ) ) )
+            {
+                $db = eZDB::instance();
+                $db->begin();
+                foreach ( $batch as $trashNode )
+                {
+                    $object = $trashNode->attribute( 'object' );
+                    if ( $object instanceof eZContentObject )
+                    {
+                        $object->purge();
+                    }
+                    eZContentObjectTrashNode::purgeForObject( (int)$trashNode->attribute( 'contentobject_id' ) );
+                    $purged++;
+                }
+                $db->commit();
+            }
+        }
+
+        $this->guardian->audit( 'trash.purge_all', array( 'confirmed' => $count, 'purged' => $purged, 'ok' => $ok ) );
+
+        return array(
+            'action'          => 'purge_all',
+            'performed'       => $ok,
+            'purged'          => $purged,
+            'trashed_objects' => (int)eZContentObjectTrashNode::trashListCount(),
         );
     }
 }

@@ -497,6 +497,11 @@ class expMcpToolCatalog
             'exp_info_collection' => array( 'action' => 'objects' ),
             'exp_inventory' => array( 'action' => 'sessions' ),
             'about' => 'Example arguments for expMcpToolCatalog::exampleArguments() (console starts with them). Only exp_content_job is read-only; the write tools are never run by the console, the examples are for the tools view.',
+            'exp_content_job' => array( 'action' => 'list', 'limit' => 10 ),
+            'exp_location_write' => array( 'action' => 'move', 'node_id' => 0, 'target_node_id' => 0 ),
+            'exp_content_meta_write' => array( 'action' => 'reindex', 'node_id' => 0 ),
+            'exp_url_write' => array( 'action' => 'alias_add', 'path' => 'my-alias', 'node_id' => 0 ),
+            'exp_role_write' => array( 'action' => 'create_role', 'role' => 'Editors', 'confirm' => true ),
             'exp_service' => array( 'action' => 'domains' ),
         );
 

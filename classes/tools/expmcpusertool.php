@@ -103,7 +103,9 @@ class expMcpUserTool extends expMcpToolBase
              . 'password, email and parent_node_id — the user group node to create under; the content '
              . 'class comes from [UserSettings] UserClassID and the password is hashed with the hash '
              . 'type this installation is configured for), "set_password", "assign_group", '
-             . '"remove_group" and "set_enabled". Target an existing account with "login" or "user_id". '
+             . '"remove_group", "set_enabled", "kill_sessions" (ends every session of the account) and '
+             . '"unlock" (resets the failed-login counter that locks an account); the last two need the '
+             . 'user/setting policy and "confirm": true. Target an existing account with "login" or "user_id". '
              . 'Removing the last group is refused, because an account with no location is unreachable '
              . 'from the administration interface. Runs as the configured write account and is refused '
              . 'if that account lacks the permission. Passwords never appear in the result, the log or '
@@ -117,7 +119,8 @@ class expMcpUserTool extends expMcpToolBase
             'properties' => array(
                 'action' => array(
                     'type'        => 'string',
-                    'enum'        => array( 'create', 'set_password', 'assign_group', 'remove_group', 'set_enabled' ),
+                    'enum'        => array( 'create', 'set_password', 'assign_group', 'remove_group', 'set_enabled',
+                                            'kill_sessions', 'unlock' ),
                     'description' => 'Operation to perform.',
                 ),
                 'login' => array(
@@ -160,6 +163,10 @@ class expMcpUserTool extends expMcpToolBase
                                             . 'login, password and email and must not be listed here.',
                     'additionalProperties' => true,
                 ),
+                'confirm' => array(
+                    'type'        => 'boolean',
+                    'description' => 'kill_sessions/unlock: must be true.',
+                ),
             ),
             'required'             => array( 'action' ),
             'additionalProperties' => false,
@@ -175,10 +182,11 @@ class expMcpUserTool extends expMcpToolBase
         $parent_node_id = null,
         $group_node_id = null,
         $enabled = null,
-        $attributes = null
+        $attributes = null,
+        $confirm = null
     ) {
         return $this->guard( function () use (
-            $action, $login, $user_id, $password, $email, $parent_node_id, $group_node_id, $enabled, $attributes
+            $action, $login, $user_id, $password, $email, $parent_node_id, $group_node_id, $enabled, $attributes, $confirm
         ) {
             try
             {
@@ -201,10 +209,14 @@ class expMcpUserTool extends expMcpToolBase
                     case 'set_enabled':
                         return $this->setEnabled( $login, $user_id, $enabled );
 
+                    case 'kill_sessions':
+                    case 'unlock':
+                        return $this->sessionAction( $action, $login, $user_id, $confirm );
+
                     default:
                         return array(
                             'error' => "Unknown action '{$action}'. Use create, set_password, "
-                                     . 'assign_group, remove_group or set_enabled.',
+                                     . 'assign_group, remove_group, set_enabled, kill_sessions or unlock.',
                         );
                 }
             }
@@ -711,6 +723,60 @@ class expMcpUserTool extends expMcpToolBase
             'enabled_before' => $before,
             'performed'      => true,
         );
+    }
+
+    // ── kill_sessions / unlock ───────────────────────────────────────────────
+
+    /**
+     * kill_sessions ends every session of the account (the sessions view's
+     * "end sessions"); unlock resets the failed-login counter as the user
+     * settings view's "Reset" does. Both need user/setting, as that view.
+     */
+    private function sessionAction( $action, $login, $userId, $confirm )
+    {
+        $user = $this->resolveUser( $login, $userId );
+        $id   = (int)$user->attribute( 'contentobject_id' );
+        $name = (string)$user->attribute( 'login' );
+        $this->guardian->assertPolicy( 'user', 'setting' );
+
+        if ( $action === 'kill_sessions' && strcasecmp( $name, $this->guardian->login() ) === 0 )
+        {
+            return array( 'action' => $action, 'user_id' => $id, 'login' => $name, 'performed' => false,
+                          'error' => "Account '{$name}' is the write account this server acts as; its sessions are not ended from here." );
+        }
+
+        $before = $action === 'unlock' ? eZUser::failedLoginAttemptsByUserID( $id ) : null;
+        if ( $confirm !== true )
+        {
+            return array(
+                'action'    => $action,
+                'user_id'   => $id,
+                'login'     => $name,
+                'performed' => false,
+                'failed_login_attempts' => $before,
+                'error'     => $action === 'kill_sessions'
+                    ? "Ending every session of '{$name}' signs the account out everywhere. Repeat with \"confirm\": true."
+                    : "Unlocking '{$name}' resets its failed-login counter ({$before}). Repeat with \"confirm\": true.",
+            );
+        }
+
+        if ( $action === 'kill_sessions' )
+        {
+            eZSession::getHandlerInstance()->deleteByUserIDs( array( $id ) );
+            $this->guardian->audit( 'user.kill_sessions', array( 'user_id' => $id, 'login' => $name ) );
+            $this->invalidateUser( $id );
+
+            return array( 'action' => $action, 'user_id' => $id, 'login' => $name, 'performed' => true );
+        }
+
+        eZUser::setFailedLoginAttempts( $id, 0, true );
+        $this->guardian->audit( 'user.unlock', array( 'user_id' => $id, 'login' => $name, 'failed_before' => $before ) );
+        $this->invalidateUser( $id );
+
+        return array( 'action' => $action, 'user_id' => $id, 'login' => $name, 'performed' => true,
+                      'failed_login_attempts_before' => $before,
+                      'failed_login_attempts' => eZUser::failedLoginAttemptsByUserID( $id ),
+                      'locked' => eZUser::fetch( $id )->isLocked() );
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────

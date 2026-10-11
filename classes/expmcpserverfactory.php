@@ -520,13 +520,35 @@ class expMcpServerFactory
                 ?int $parent_node_id = null,
                 ?bool $confirm = null,
                 ?int $limit = null,
-                ?int $offset = null
+                ?int $offset = null,
+                ?int $confirm_objects = null
             ) use ( $trashTool, $answer ) {
-                return $answer( $trashTool->run( $action, $object_id, $parent_node_id, $confirm, $limit, $offset ) );
+                return $answer( $trashTool->run( $action, $object_id, $parent_node_id, $confirm, $limit, $offset, $confirm_objects ) );
             },
             name: 'exp_trash',
             description: expMcpTrashTool::description(),
             inputSchema: expMcpTrashTool::inputSchema()
+        );
+
+        // Content jobs: list and status are read-only, so the tool is always
+        // registered; cancel checks for the write guard itself.
+        $contentJobTool = new expMcpContentJobTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $job_id = null,
+                ?string $state = null,
+                ?bool $mine = null,
+                ?int $log_lines = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $contentJobTool, $answer ) {
+                return $answer( $contentJobTool->run( $action, $job_id, $state, $mine, $log_lines, $limit, $offset ) );
+            },
+            name: 'exp_content_job',
+            description: expMcpContentJobTool::description(),
+            inputSchema: expMcpContentJobTool::inputSchema()
         );
 
         // Accounts are content objects with a second table and a tree-shaped
@@ -999,8 +1021,14 @@ class expMcpServerFactory
         $maintenance = new expMcpMaintenanceTool( ...$args );
         $this->addTool(
             $builder,
-            static fn( Closure $answer ) => static function ( ?array $cache_id = null, ?bool $all = null ) use ( $maintenance, $answer ) {
-                return $answer( $maintenance->runCacheClear( $cache_id, $all ) );
+            static fn( Closure $answer ) => static function (
+                ?array $cache_id = null,
+                ?bool $all = null,
+                ?array $tag = null,
+                ?int $node_id = null,
+                ?int $image_aliases_for_object = null
+            ) use ( $maintenance, $answer ) {
+                return $answer( $maintenance->runCacheClear( $cache_id, $all, $tag, $node_id, $image_aliases_for_object ) );
             },
             name: 'exp_cache_clear',
             description: expMcpMaintenanceTool::cacheDescription(),
@@ -1057,11 +1085,12 @@ class expMcpServerFactory
                 ?int $parent_node_id = null,
                 ?int $group_node_id = null,
                 ?bool $enabled = null,
-                ?array $attributes = null
+                ?array $attributes = null,
+                ?bool $confirm = null
             ) use ( $userWrite, $answer ) {
                 return $answer( $userWrite->runWrite(
                     $action, $login, $user_id, $password, $email,
-                    $parent_node_id, $group_node_id, $enabled, $attributes
+                    $parent_node_id, $group_node_id, $enabled, $attributes, $confirm
                 ) );
             },
             name: 'exp_user_write',
@@ -1085,6 +1114,113 @@ class expMcpServerFactory
             inputSchema: expMcpServiceWriteTool::writeInputSchema()
         );
 
+        // Tier 3: write tools.
+        // Where content sits: move, copy, locations, visibility, order.
+        // Subtrees from SynchronousLimit nodes on become content jobs.
+        $locationWrite = new expMcpLocationWriteTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                ?int $node_id = null,
+                ?int $target_node_id = null,
+                ?int $other_node_id = null,
+                ?bool $subtree = null,
+                ?int $priority = null,
+                ?string $sort_field = null,
+                ?string $sort_order = null,
+                ?int $confirm_nodes = null,
+                ?string $mode = null
+            ) use ( $locationWrite, $answer ) {
+                return $answer( $locationWrite->run(
+                    $action, $node_id, $target_node_id, $other_node_id, $subtree,
+                    $priority, $sort_field, $sort_order, $confirm_nodes, $mode
+                ) );
+            },
+            name: 'exp_location_write',
+            description: expMcpLocationWriteTool::description(),
+            inputSchema: expMcpLocationWriteTool::inputSchema()
+        );
+
+        $metaWrite = new expMcpContentMetaWriteTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                ?int $node_id = null,
+                ?int $object_id = null,
+                ?string $remote_id = null,
+                ?int $section_id = null,
+                ?int $state_id = null,
+                ?bool $subtree = null,
+                ?string $language = null,
+                ?bool $value = null,
+                ?int $to_object_id = null,
+                ?int $version = null,
+                ?bool $confirm = null,
+                ?int $confirm_nodes = null,
+                ?string $mode = null
+            ) use ( $metaWrite, $answer ) {
+                return $answer( $metaWrite->run(
+                    $action, $node_id, $object_id, $remote_id, $section_id, $state_id, $subtree,
+                    $language, $value, $to_object_id, $version, $confirm, $confirm_nodes, $mode
+                ) );
+            },
+            name: 'exp_content_meta_write',
+            description: expMcpContentMetaWriteTool::description(),
+            inputSchema: expMcpContentMetaWriteTool::inputSchema()
+        );
+
+        $urlWrite = new expMcpUrlWriteTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                ?string $path = null,
+                ?int $node_id = null,
+                ?string $destination = null,
+                ?string $language = null,
+                ?bool $redirect = null,
+                ?string $source = null,
+                ?string $type = null,
+                ?bool $force = null
+            ) use ( $urlWrite, $answer ) {
+                return $answer( $urlWrite->run( $action, $path, $node_id, $destination, $language, $redirect, $source, $type, $force ) );
+            },
+            name: 'exp_url_write',
+            description: expMcpUrlWriteTool::description(),
+            inputSchema: expMcpUrlWriteTool::inputSchema()
+        );
+
+        // Roles: refuses everything unless [Security] AllowRoleWrite=true,
+        // and never touches the write account's own roles.
+        $roleWrite = new expMcpRoleWriteTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                ?string $role = null,
+                ?int $role_id = null,
+                ?int $target_object_id = null,
+                ?string $login = null,
+                ?string $limit_identifier = null,
+                ?string $limit_value = null,
+                ?string $module = null,
+                ?string $function = null,
+                ?array $limitations = null,
+                ?int $policy_id = null,
+                ?bool $confirm = null,
+                ?int $confirm_users = null
+            ) use ( $roleWrite, $answer ) {
+                return $answer( $roleWrite->run(
+                    $action, $role, $role_id, $target_object_id, $login, $limit_identifier, $limit_value,
+                    $module, $function, $limitations, $policy_id, $confirm, $confirm_users
+                ) );
+            },
+            name: 'exp_role_write',
+            description: expMcpRoleWriteTool::description(),
+            inputSchema: expMcpRoleWriteTool::inputSchema()
+        );
     }
 
     private function instructions()

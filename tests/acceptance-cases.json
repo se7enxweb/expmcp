@@ -46,7 +46,12 @@
         "exp_media": { "mode": "read_only", "required": [] },
         "exp_commerce": { "mode": "read_only", "required": [] },
         "exp_info_collection": { "mode": "read_only", "required": [] },
-        "exp_inventory": { "mode": "read_only", "required": [] }
+        "exp_inventory": { "mode": "read_only", "required": [] },
+        "exp_content_job": { "mode": "read_only", "required": [] },
+        "exp_location_write": { "mode": "write", "required": ["action"] },
+        "exp_content_meta_write": { "mode": "write", "required": ["action"] },
+        "exp_url_write": { "mode": "write", "required": ["action"] },
+        "exp_role_write": { "mode": "write", "required": ["action"] }
     },
 
     "exclusions": {
@@ -54,7 +59,11 @@
         "exp_class_write":    "Every successful call changes a content class, and with it every object of that class. Only refusals are tested.",
         "exp_user_write":     "Every successful call creates or changes an account. Only refusals are tested.",
         "exp_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless.",
-        "exp_service_write": "Every successful call runs a write service of expservices. Only refusals are tested here; the allowlisted call is tested on objects the test creates itself."
+        "exp_service_write": "Every successful call runs a write service of expservices. Only refusals are tested here; the allowlisted call is tested on objects the test creates itself.",
+        "exp_location_write": "Every successful call moves, copies, hides or reorders content in the database the probe runs against. Only refusals are tested.",
+        "exp_content_meta_write": "Every successful call changes sections, states, translations, relations or versions of content. Only refusals are tested.",
+        "exp_url_write": "Every successful call adds or removes URL aliases or wildcards visitors are routed by. Only refusals are tested.",
+        "exp_role_write": "Every successful call changes who may do what, and the tool is off unless [Security] AllowRoleWrite=true. Only refusals are tested."
     },
 
     "generated": {
@@ -1260,6 +1269,242 @@
                 "name": "no_such_package_xyz"
             },
             "error_contains": "no_such_package_xyz"
+        },
+
+        {
+            "name": "content job list answers with the paging fields",
+            "tool": "exp_content_job",
+            "arguments": {
+                "action": "list",
+                "limit": 5
+            },
+            "expect_present": [
+                "total",
+                "items",
+                "synchronous_limit"
+            ],
+            "expect_max_items": {
+                "items": 5
+            }
+        },
+        {
+            "name": "content job status of an unknown job is reported as data",
+            "tool": "exp_content_job",
+            "arguments": {
+                "action": "status",
+                "job_id": "nosuchjob357"
+            },
+            "error_contains": "no job"
+        },
+        {
+            "name": "content job cancel is refused on a read-only server",
+            "tool": "exp_content_job",
+            "modes": [
+                "read_only"
+            ],
+            "arguments": {
+                "action": "cancel",
+                "job_id": "nosuchjob357"
+            },
+            "error_contains": "needs write access"
+        },
+        {
+            "name": "content job cancel of an unknown job is reported as data",
+            "tool": "exp_content_job",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "cancel",
+                "job_id": "nosuchjob357"
+            },
+            "error_contains": "no job"
+        },
+        {
+            "name": "location move without a target is refused",
+            "tool": "exp_location_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "move",
+                "node_id": 2
+            },
+            "error_contains": "target_node_id"
+        },
+        {
+            "name": "location write on a missing node is refused",
+            "tool": "exp_location_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "hide",
+                "node_id": 999999999
+            },
+            "error_contains": "does not exist"
+        },
+        {
+            "name": "location set_sort with an unknown field is refused",
+            "tool": "exp_location_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "set_sort",
+                "node_id": 2
+            },
+            "error_contains": "sort_field"
+        },
+        {
+            "name": "set_section without a node is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "set_section",
+                "object_id": 1,
+                "section_id": 1
+            },
+            "error_contains": "needs \"node_id\""
+        },
+        {
+            "name": "content meta write without an object is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "reindex"
+            },
+            "error_contains": "Provide one of"
+        },
+        {
+            "name": "remove_translation of an unknown language is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "remove_translation",
+                "node_id": 2,
+                "language": "xxx-XX"
+            },
+            "error_contains": "not configured"
+        },
+        {
+            "name": "url alias add on a path that is a node's generated URL is refused",
+            "tool": "exp_url_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "alias_add",
+                "path": "Media",
+                "node_id": 2
+            },
+            "error_contains": "generated"
+        },
+        {
+            "name": "url wildcard without a star is refused",
+            "tool": "exp_url_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "wildcard_add",
+                "source": "no-star-357",
+                "destination": "content/view/full/2"
+            },
+            "error_contains": "at least one *"
+        },
+        {
+            "name": "url alias remove of an unknown path is refused",
+            "tool": "exp_url_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "alias_remove",
+                "path": "no-such-alias-357"
+            },
+            "error_contains": "no URL alias"
+        },
+        {
+            "name": "role write is refused while AllowRoleWrite is off",
+            "tool": "exp_role_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "create_role",
+                "role": "probe role 357",
+                "confirm": true
+            },
+            "error_contains": "AllowRoleWrite"
+        },
+        {
+            "name": "cache clear with an unknown tag is refused",
+            "tool": "exp_cache_clear",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "tag": [
+                    "no_such_tag_357"
+                ]
+            },
+            "error_contains": "Unknown cache tags"
+        },
+        {
+            "name": "cache clear for a missing node is refused",
+            "tool": "exp_cache_clear",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "node_id": 999999999
+            },
+            "error_contains": "does not exist"
+        },
+        {
+            "name": "user unlock without confirm reports and changes nothing",
+            "tool": "exp_user_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "unlock",
+                "login": "anonymous"
+            },
+            "error_contains": "confirm"
+        },
+        {
+            "name": "trash purge_all with a count that cannot match is refused or reports an empty trash",
+            "tool": "exp_trash",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "purge_all",
+                "confirm_objects": -1
+            },
+            "expect_one_of": [
+                "trashed_objects"
+            ]
+        },
+        {
+            "name": "trash purge_all is refused on a read-only server",
+            "tool": "exp_trash",
+            "modes": [
+                "read_only"
+            ],
+            "arguments": {
+                "action": "purge_all",
+                "confirm_objects": 1
+            },
+            "error_contains": "needs write access"
         }
     ]
 }
