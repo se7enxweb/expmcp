@@ -14,7 +14,14 @@ foreach ( expMcpAdmin::allowedSiteAccesses() as $siteAccess )
         $names = array();
         foreach ( (array)$state['tools'] as $tool )
         {
-            $names[] = (string)( $tool['name'] ?? '' );
+            $name = (string)( $tool['name'] ?? '' );
+            // The old ez_* names are aliases of the exp_* tools
+            // ([Compatibility] LegacyToolNames), not tools of their own.
+            if ( str_starts_with( $name, 'ez_' ) )
+            {
+                continue;
+            }
+            $names[] = $name;
         }
         $live[] = array( 'siteaccess' => $siteAccess, 'time' => (int)$state['time'], 'names' => $names );
     }

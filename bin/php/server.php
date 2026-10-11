@@ -56,6 +56,7 @@ if ( file_exists( $rootDir . '/extension/expmcp/vendor/autoload.php' ) )
 foreach ( array(
     'classes/expmcplogger.php',
     'classes/expmcpbootstrap.php',
+    'classes/expmcpsettings.php',
     'classes/expmcpsecurity.php',
     'classes/expmcpwriteguard.php',
     'classes/tools/expmcptoolbase.php',
@@ -110,7 +111,9 @@ try
 {
     expMcpBootstrap::boot( $rootDir, $siteAccess, $logger );
 
-    $ini = eZINI::instance( 'expmcp.ini' );
+    // expmcp.ini, with the values of a not yet renamed ezmcp.ini applied
+    // where expmcp.ini sets nothing itself ([Compatibility] LegacySettings).
+    $ini = expMcpSettings::ini();
 
     // Now that INI is readable, honour the configured log destination and level.
     $logFile = $ini->hasVariable( 'LogSettings', 'LogFile' )
@@ -124,6 +127,23 @@ try
         str_starts_with( $logFile, '/' ) ? $logFile : $rootDir . '/' . $logFile,
         $logLevel
     );
+
+    // Names from before the rename still work, but say once per start what
+    // is left to rename, so the log is the place an operator finds it.
+    foreach ( expMcpSettings::legacyApplied() as $legacySetting )
+    {
+        $logger->warning( 'Deprecated: setting read from ezmcp.ini; rename the file to expmcp.ini.append.php', array(
+            'setting' => '[' . $legacySetting['block'] . '] ' . $legacySetting['setting'],
+            'files'   => implode( ', ', $legacySetting['files'] ),
+        ) );
+    }
+    $legacyEntry = getenv( 'EXPMCP_LEGACY_ENTRY' );
+    if ( is_string( $legacyEntry ) && $legacyEntry !== '' )
+    {
+        $logger->warning( 'Deprecated: started through the old entry point; register extension/expmcp/bin/php/server.php with the client instead', array(
+            'entry' => $legacyEntry,
+        ) );
+    }
 
     // The transport has to be known before the security gate is built: write
     // tools are only available on a transport that can authenticate callers.

@@ -28,11 +28,13 @@ class expMcpAdmin
     }
 
     /**
-     * @return eZINI expmcp.ini of the current siteaccess.
+     * @return eZINI expmcp.ini of the current siteaccess, read as the server
+     *               reads it (legacy ezmcp.ini values included, see
+     *               expMcpSettings).
      */
     public static function ini()
     {
-        return eZINI::instance( 'expmcp.ini' );
+        return expMcpSettings::ini();
     }
 
     public static function setting( $block, $key, $default = null )
@@ -354,6 +356,10 @@ class expMcpAdmin
             'server_script'      => self::relativePath( self::serverScript() ),
             'php_binary'         => $php === false ? '' : $php,
             'tool_counts'        => array( 'read' => $readCount, 'write' => $writeCount ),
+            'compatibility'      => array(
+                'legacy_tool_names' => expMcpSettings::legacyToolNames(),
+                'legacy_settings'   => expMcpSettings::legacyApplied(),
+            ),
         );
     }
 

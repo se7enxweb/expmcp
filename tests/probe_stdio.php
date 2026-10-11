@@ -415,11 +415,20 @@ fwrite( STDOUT, "\n-- inventory ({$casesFile}) --\n" );
 $list      = rpc( $pipes, array( 'jsonrpc' => '2.0', 'id' => ++$nextId, 'method' => 'tools/list' ), $nextId );
 $toolNames = array();
 $schemas   = array();
+// Old ez_* names ([Compatibility] LegacyToolNames) are aliases of contract
+// tools, not tools of their own; they are checked in a section of their own.
+$aliasNames = array();
 
 foreach ( $list['result']['tools'] ?? array() as $tool )
 {
-    $toolNames[]                  = $tool['name'] ?? '?';
-    $schemas[$tool['name'] ?? ''] = $tool;
+    $name = $tool['name'] ?? '?';
+    $schemas[$name] = $tool;
+    if ( str_starts_with( $name, 'ez_' ) )
+    {
+        $aliasNames[] = $name;
+        continue;
+    }
+    $toolNames[] = $name;
 }
 
 // The write mode registers the read-only tools as well.
@@ -473,6 +482,73 @@ check(
     'exp_ini_resolve advertises the optional siteaccess parameter',
     isset( $schemas['exp_ini_resolve']['inputSchema']['properties']['siteaccess'] )
 );
+
+// ── old tool names ───────────────────────────────────────────────────────────
+// Up to 0.2.0 the tools were called ez_*. With [Compatibility]
+// LegacyToolNames enabled (exp_system_info reports it) every tool is
+// registered under its old name too, deprecated, with the same input and
+// the same result plus a note; disabled, an old name is an unknown tool.
+$legacyOn = ( callTool( $pipes, 'exp_system_info' )['legacy_tool_names'] ?? null ) === true;
+fwrite( STDOUT, "\n-- old tool names (" . ( $legacyOn ? 'enabled' : 'disabled' ) . ") --\n" );
+
+if ( $legacyOn )
+{
+    $expectedAliases = array();
+    foreach ( $toolNames as $name )
+    {
+        if ( str_starts_with( $name, 'exp_' ) )
+        {
+            $expectedAliases[] = 'ez_' . substr( $name, strlen( 'exp_' ) );
+        }
+    }
+    $missingAliases = array_values( array_diff( $expectedAliases, $aliasNames ) );
+    $strayAliases   = array_values( array_diff( $aliasNames, $expectedAliases ) );
+    check( 'every tool is registered under its old ez_ name too', $missingAliases === array(), 'missing: ' . implode( ', ', $missingAliases ) );
+    check( 'no old name is registered without its current tool', $strayAliases === array(), implode( ', ', $strayAliases ) );
+
+    $notDeprecated = array();
+    $otherSchema   = array();
+    foreach ( $aliasNames as $alias )
+    {
+        $current = 'exp_' . substr( $alias, strlen( 'ez_' ) );
+        if ( !str_starts_with( (string)( $schemas[$alias]['description'] ?? '' ), 'Deprecated' ) )
+        {
+            $notDeprecated[] = $alias;
+        }
+        if ( json_encode( $schemas[$alias]['inputSchema'] ?? null ) !== json_encode( $schemas[$current]['inputSchema'] ?? null ) )
+        {
+            $otherSchema[] = $alias;
+        }
+    }
+    check( 'every old name is described as deprecated', $notDeprecated === array(), implode( ', ', $notDeprecated ) );
+    check( 'every old name takes the input of its current tool', $otherSchema === array(), implode( ', ', $otherSchema ) );
+
+    $legacyCall = rpc( $pipes, array(
+        'jsonrpc' => '2.0',
+        'id'      => ++$nextId,
+        'method'  => 'tools/call',
+        'params'  => array( 'name' => 'ez_system_info', 'arguments' => new stdClass() ),
+    ), $nextId );
+    $legacyContent = (array)( $legacyCall['result']['content'] ?? array() );
+    $legacyPayload = json_decode( (string)( $legacyContent[0]['text'] ?? '' ), true );
+    $legacyNote    = (string)( end( $legacyContent )['text'] ?? '' );
+    check(
+        'ez_system_info answers with the result of exp_system_info',
+        ( $legacyCall['result']['isError'] ?? true ) === false
+            && is_array( $legacyPayload ) && ( $legacyPayload['active_siteaccess'] ?? null ) === $siteAccess
+    );
+    check(
+        'the answer to an old name carries a deprecation note naming the new one',
+        count( $legacyContent ) >= 2 && str_contains( $legacyNote, 'exp_system_info' ) && str_contains( $legacyNote, 'Deprecated' ),
+        $legacyNote
+    );
+}
+else
+{
+    check( 'no old ez_ name is registered', $aliasNames === array(), implode( ', ', $aliasNames ) );
+    $legacyCall = callToolRaw( $pipes, 'ez_system_info' );
+    check( 'a call through an old name is refused', $legacyCall['answered'] && $legacyCall['transport'], (string)$legacyCall['error'] );
+}
 
 // ── contract cases ───────────────────────────────────────────────────────────
 fwrite( STDOUT, "\n-- cases --\n" );

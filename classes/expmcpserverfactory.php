@@ -73,7 +73,78 @@ class expMcpServerFactory
             $this->logger->info( 'Read-only: ' . implode( '; ', $this->security->writeBlockedReasons() ) );
         }
 
+        if ( $this->legacyNames !== array() )
+        {
+            $this->logger->info( 'Legacy tool names registered as deprecated aliases ([Compatibility] LegacyToolNames)', array(
+                'aliases' => count( $this->legacyNames ),
+            ) );
+        }
+
         return $builder->build();
+    }
+
+    /** @var string[] Legacy ez_* names registered as aliases. */
+    private $legacyNames = array();
+
+    /**
+     * Registers one tool, and with [Compatibility] LegacyToolNames enabled
+     * also its name from before the rename (exp_system_info was
+     * ez_system_info), so AI clients and scripts that still call the old
+     * names keep working.
+     *
+     * $make builds the handler. It is called once per registered name with
+     * the function the tool's result is passed through: unchanged for the
+     * current name, with a deprecation note added for the old one. The SDK
+     * binds arguments to the handler's parameter names, so the alias has to
+     * be the same closure with the same signature, not a wrapper around it.
+     *
+     * The named arguments name, description and inputSchema are kept side by
+     * side as with withTool(): the tool catalog of the admin module reads
+     * them from this file.
+     */
+    private function addTool( $builder, Closure $make, string $name, string $description, array $inputSchema )
+    {
+        $builder->withTool(
+            $make( static function ( $result ) { return $result; } ),
+            name: $name,
+            description: $description,
+            inputSchema: $inputSchema
+        );
+
+        if ( !str_starts_with( $name, 'exp_' ) || !expMcpSettings::legacyToolNames( $this->ini ) )
+        {
+            return;
+        }
+
+        $legacy = 'ez_' . substr( $name, strlen( 'exp_' ) );
+        $builder->withTool(
+            $make( self::deprecatedAnswer( $legacy, $name, $this->logger ) ),
+            name: $legacy,
+            description: "Deprecated: the old name of {$name}. Call {$name} instead; this name is removed "
+                       . "once [Compatibility] LegacyToolNames is disabled. " . $description,
+            inputSchema: $inputSchema
+        );
+        $this->legacyNames[] = $legacy;
+    }
+
+    /**
+     * The result of a call through an old tool name: the tool's own result,
+     * unchanged and first, followed by one text item that names the new tool.
+     * A client reading the first content item sees exactly what it saw
+     * before; the note is for the model and the person reading along.
+     */
+    private static function deprecatedAnswer( string $legacy, string $name, Psr\Log\LoggerInterface $logger ): Closure
+    {
+        return static function ( $result ) use ( $legacy, $name, $logger ) {
+            $logger->warning( 'Deprecated tool name called', array( 'tool' => $legacy, 'renamed_to' => $name ) );
+
+            return array(
+                $result,
+                PhpMcp\Schema\Content\TextContent::make(
+                    "Deprecated tool name: {$legacy} was renamed to {$name}. Call {$name} instead."
+                ),
+            );
+        };
     }
 
     /**
@@ -121,22 +192,24 @@ class expMcpServerFactory
         $args = array( $this->security, $this->logger, $this->siteAccess, $this->ini );
 
         $systemInfo = new expMcpSystemInfoTool( ...$args );
-        $builder->withTool(
-            static function () use ( $systemInfo ) { return $systemInfo->run(); },
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function () use ( $systemInfo, $answer ) { return $answer( $systemInfo->run() ); },
             name: 'exp_system_info',
             description: expMcpSystemInfoTool::description(),
             inputSchema: expMcpSystemInfoTool::inputSchema()
         );
 
         $iniResolve = new expMcpIniResolveTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 string $file,
                 ?string $block = null,
                 ?string $setting = null,
                 ?string $siteaccess = null
-            ) use ( $iniResolve ) {
-                return $iniResolve->run( $file, $block, $setting, $siteaccess );
+            ) use ( $iniResolve, $answer ) {
+                return $answer( $iniResolve->run( $file, $block, $setting, $siteaccess ) );
             },
             name: 'exp_ini_resolve',
             description: expMcpIniResolveTool::description(),
@@ -144,9 +217,10 @@ class expMcpServerFactory
         );
 
         $templateResolve = new expMcpTemplateResolveTool( ...$args );
-        $builder->withTool(
-            static function ( string $template, ?array $conditions = null, ?int $limit = null ) use ( $templateResolve ) {
-                return $templateResolve->run( $template, $conditions, $limit );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( string $template, ?array $conditions = null, ?int $limit = null ) use ( $templateResolve, $answer ) {
+                return $answer( $templateResolve->run( $template, $conditions, $limit ) );
             },
             name: 'exp_template_resolve',
             description: expMcpTemplateResolveTool::description(),
@@ -154,17 +228,19 @@ class expMcpServerFactory
         );
 
         $classTool = new expMcpClassTool( ...$args );
-        $builder->withTool(
-            static function ( ?string $filter = null, ?int $limit = null ) use ( $classTool ) {
-                return $classTool->runList( $filter, $limit );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?string $filter = null, ?int $limit = null ) use ( $classTool, $answer ) {
+                return $answer( $classTool->runList( $filter, $limit ) );
             },
             name: 'exp_class_list',
             description: expMcpClassTool::listDescription(),
             inputSchema: expMcpClassTool::listInputSchema()
         );
-        $builder->withTool(
-            static function ( ?string $identifier = null, ?int $id = null ) use ( $classTool ) {
-                return $classTool->runDescribe( $identifier, $id );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?string $identifier = null, ?int $id = null ) use ( $classTool, $answer ) {
+                return $answer( $classTool->runDescribe( $identifier, $id ) );
             },
             name: 'exp_class_describe',
             description: expMcpClassTool::describeDescription(),
@@ -172,28 +248,30 @@ class expMcpServerFactory
         );
 
         $contentTool = new expMcpContentTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 ?int $parent_node_id = null,
                 ?array $class_identifier = null,
                 ?int $depth = null,
                 ?int $limit = null,
                 ?int $offset = null
-            ) use ( $contentTool ) {
-                return $contentTool->runQuery( $parent_node_id, $class_identifier, $depth, $limit, $offset );
+            ) use ( $contentTool, $answer ) {
+                return $answer( $contentTool->runQuery( $parent_node_id, $class_identifier, $depth, $limit, $offset ) );
             },
             name: 'exp_content_query',
             description: expMcpContentTool::queryDescription(),
             inputSchema: expMcpContentTool::queryInputSchema()
         );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 ?int $node_id = null,
                 ?int $object_id = null,
                 ?string $remote_id = null,
                 ?int $max_value_length = null
-            ) use ( $contentTool ) {
-                return $contentTool->runGet( $node_id, $object_id, $remote_id, $max_value_length );
+            ) use ( $contentTool, $answer ) {
+                return $answer( $contentTool->runGet( $node_id, $object_id, $remote_id, $max_value_length ) );
             },
             name: 'exp_content_get',
             description: expMcpContentTool::getDescription(),
@@ -201,15 +279,16 @@ class expMcpServerFactory
         );
 
         $fetchTool = new expMcpFetchTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 ?string $module = null,
                 ?string $function = null,
                 ?bool $execute = null,
                 ?array $parameters = null,
                 ?int $limit = null
-            ) use ( $fetchTool ) {
-                return $fetchTool->run( $module, $function, $execute, $parameters, $limit );
+            ) use ( $fetchTool, $answer ) {
+                return $answer( $fetchTool->run( $module, $function, $execute, $parameters, $limit ) );
             },
             name: 'exp_fetch',
             description: expMcpFetchTool::description(),
@@ -217,16 +296,17 @@ class expMcpServerFactory
         );
 
         $solrTool = new expMcpSolrQueryTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 string $q,
                 ?array $fq = null,
                 ?array $fl = null,
                 ?string $sort = null,
                 ?int $limit = null,
                 ?int $offset = null
-            ) use ( $solrTool ) {
-                return $solrTool->run( $q, $fq, $fl, $sort, $limit, $offset );
+            ) use ( $solrTool, $answer ) {
+                return $answer( $solrTool->run( $q, $fq, $fl, $sort, $limit, $offset ) );
             },
             name: 'exp_solr_query',
             description: expMcpSolrQueryTool::description(),
@@ -234,9 +314,10 @@ class expMcpServerFactory
         );
 
         $logTail = new expMcpLogTailTool( ...$args );
-        $builder->withTool(
-            static function ( ?string $file = null, ?int $lines = null, ?string $contains = null ) use ( $logTail ) {
-                return $logTail->run( $file, $lines, $contains );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?string $file = null, ?int $lines = null, ?string $contains = null ) use ( $logTail, $answer ) {
+                return $answer( $logTail->run( $file, $lines, $contains ) );
             },
             name: 'exp_log_tail',
             description: expMcpLogTailTool::description(),
@@ -244,15 +325,16 @@ class expMcpServerFactory
         );
 
         $roleTool = new expMcpRoleTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 ?string $role = null,
                 ?string $login = null,
                 ?string $module = null,
                 ?string $function = null,
                 ?int $limit = null
-            ) use ( $roleTool ) {
-                return $roleTool->run( $role, $login, $module, $function, $limit );
+            ) use ( $roleTool, $answer ) {
+                return $answer( $roleTool->run( $role, $login, $module, $function, $limit ) );
             },
             name: 'exp_role_describe',
             description: expMcpRoleTool::description(),
@@ -264,16 +346,17 @@ class expMcpServerFactory
         // report why they are unavailable, which is more useful than the tool
         // silently not existing when someone is looking for deleted content.
         $trashTool = new expMcpTrashTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 ?string $action = null,
                 ?int $object_id = null,
                 ?int $parent_node_id = null,
                 ?bool $confirm = null,
                 ?int $limit = null,
                 ?int $offset = null
-            ) use ( $trashTool ) {
-                return $trashTool->run( $action, $object_id, $parent_node_id, $confirm, $limit, $offset );
+            ) use ( $trashTool, $answer ) {
+                return $answer( $trashTool->run( $action, $object_id, $parent_node_id, $confirm, $limit, $offset ) );
             },
             name: 'exp_trash',
             description: expMcpTrashTool::description(),
@@ -284,9 +367,10 @@ class expMcpServerFactory
         // group membership behind them; reading one back is how a caller
         // checks what exp_user_write did. Read-only, so always registered.
         $userTool = new expMcpUserTool( ...$args );
-        $builder->withTool(
-            static function ( ?string $login = null, ?int $user_id = null ) use ( $userTool ) {
-                return $userTool->runGet( $login, $user_id );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?string $login = null, ?int $user_id = null ) use ( $userTool, $answer ) {
+                return $answer( $userTool->runGet( $login, $user_id ) );
             },
             name: 'exp_user_get',
             description: expMcpUserTool::getDescription(),
@@ -323,8 +407,9 @@ class expMcpServerFactory
         $args     = array( $this->security, $this->logger, $this->siteAccess, $this->ini, $guardian );
 
         $contentWrite = new expMcpContentWriteTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 string $action,
                 ?int $parent_node_id = null,
                 ?string $class_identifier = null,
@@ -335,11 +420,11 @@ class expMcpServerFactory
                 ?string $language = null,
                 ?bool $move_to_trash = null,
                 ?int $confirm_nodes = null
-            ) use ( $contentWrite ) {
-                return $contentWrite->run(
+            ) use ( $contentWrite, $answer ) {
+                return $answer( $contentWrite->run(
                     $action, $parent_node_id, $class_identifier, $node_id, $object_id,
                     $remote_id, $attributes, $language, $move_to_trash, $confirm_nodes
-                );
+                ) );
             },
             name: 'exp_content_write',
             description: expMcpContentWriteTool::description(),
@@ -347,17 +432,19 @@ class expMcpServerFactory
         );
 
         $maintenance = new expMcpMaintenanceTool( ...$args );
-        $builder->withTool(
-            static function ( ?array $cache_id = null, ?bool $all = null ) use ( $maintenance ) {
-                return $maintenance->runCacheClear( $cache_id, $all );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( ?array $cache_id = null, ?bool $all = null ) use ( $maintenance, $answer ) {
+                return $answer( $maintenance->runCacheClear( $cache_id, $all ) );
             },
             name: 'exp_cache_clear',
             description: expMcpMaintenanceTool::cacheDescription(),
             inputSchema: expMcpMaintenanceTool::cacheInputSchema()
         );
-        $builder->withTool(
-            static function () use ( $maintenance ) {
-                return $maintenance->runAutoloadRegen();
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function () use ( $maintenance, $answer ) {
+                return $answer( $maintenance->runAutoloadRegen() );
             },
             name: 'exp_autoload_regen',
             description: expMcpMaintenanceTool::autoloadDescription(),
@@ -365,8 +452,9 @@ class expMcpServerFactory
         );
 
         $classWrite = new expMcpClassWriteTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 string $action,
                 string $class_identifier,
                 ?string $field = null,
@@ -377,12 +465,12 @@ class expMcpServerFactory
                 ?bool $is_required = null,
                 ?int $confirm_objects = null,
                 ?string $attribute_field = null
-            ) use ( $classWrite ) {
-                return $classWrite->run(
+            ) use ( $classWrite, $answer ) {
+                return $answer( $classWrite->run(
                     $action, $class_identifier, $field, $value,
                     $attribute_identifier, $datatype, $name, $is_required, $confirm_objects,
                     $attribute_field
-                );
+                ) );
             },
             name: 'exp_class_write',
             description: expMcpClassWriteTool::description(),
@@ -393,8 +481,9 @@ class expMcpServerFactory
         // "login|email|hash|hash_type" and no plain password, so hashing and
         // hash-type choice would land on the caller. This tool owns that.
         $userWrite = new expMcpUserTool( ...$args );
-        $builder->withTool(
-            static function (
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
                 string $action,
                 ?string $login = null,
                 ?int $user_id = null,
@@ -404,11 +493,11 @@ class expMcpServerFactory
                 ?int $group_node_id = null,
                 ?bool $enabled = null,
                 ?array $attributes = null
-            ) use ( $userWrite ) {
-                return $userWrite->runWrite(
+            ) use ( $userWrite, $answer ) {
+                return $answer( $userWrite->runWrite(
                     $action, $login, $user_id, $password, $email,
                     $parent_node_id, $group_node_id, $enabled, $attributes
-                );
+                ) );
             },
             name: 'exp_user_write',
             description: expMcpUserTool::writeDescription(),

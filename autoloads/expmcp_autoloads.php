@@ -17,6 +17,7 @@ return array(
     'expMcpSecurity'           => 'extension/expmcp/classes/expmcpsecurity.php',
     'expMcpWriteGuard'         => 'extension/expmcp/classes/expmcpwriteguard.php',
     'expMcpServerFactory'      => 'extension/expmcp/classes/expmcpserverfactory.php',
+    'expMcpSettings'           => 'extension/expmcp/classes/expmcpsettings.php',
 
     // Tools
     'expMcpToolBase'           => 'extension/expmcp/classes/tools/expmcptoolbase.php',

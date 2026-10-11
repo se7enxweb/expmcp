@@ -124,13 +124,36 @@ class expMcpToolCatalog
     }
 
     /**
+     * A tool by its name. An old ez_* name is found too while the server
+     * registers those ([Compatibility] LegacyToolNames): the entry is the
+     * current tool's, under the old name and marked 'legacy_of'.
+     *
      * @return array|null
      */
     public static function find( $name )
     {
-        $all = self::all();
+        $all  = self::all();
+        $name = (string)$name;
 
-        return isset( $all[$name] ) ? $all[$name] : null;
+        if ( isset( $all[$name] ) )
+        {
+            return $all[$name];
+        }
+
+        if ( str_starts_with( $name, 'ez_' ) && expMcpSettings::legacyToolNames() )
+        {
+            $current = 'exp_' . substr( $name, strlen( 'ez_' ) );
+            if ( isset( $all[$current] ) )
+            {
+                $tool              = $all[$current];
+                $tool['name']      = $name;
+                $tool['legacy_of'] = $current;
+
+                return $tool;
+            }
+        }
+
+        return null;
     }
 
     /**

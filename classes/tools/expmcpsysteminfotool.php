@@ -43,6 +43,7 @@ class expMcpSystemInfoTool extends expMcpToolBase
                 'available_siteaccesses'=> $this->availableSiteAccesses( $siteIni ),
                 'allowed_siteaccesses'  => $this->security->allowedSiteAccesses(),
                 'write_enabled'         => $this->security->writeEnabled(),
+                'legacy_tool_names'     => expMcpSettings::legacyToolNames( $this->ini ),
                 'active_extensions'     => $this->activeExtensions( $siteIni ),
                 'database'              => $this->databaseInfo(),
                 'versions'              => $this->versions(),

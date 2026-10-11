@@ -561,6 +561,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>These settings still come from ezmcp.ini, the settings file of the extension before it was renamed to expmcp. Rename the files to expmcp.ini.append.php; until then they are read while [Compatibility] LegacySettings is enabled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>What to ask</source>
         <translation type="unfinished"></translation>
     </message>

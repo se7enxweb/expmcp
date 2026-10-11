@@ -76,6 +76,15 @@ $cli->output( 'Transport' );
 $row( 'Default', $t['default'] );
 $row( 'HTTP', $t['host'] . ':' . $t['port'] . $t['path'] . ( $t['json'] ? ', plain JSON' : ', SSE' ) . ( $t['stateless'] ? ', stateless' : ', with sessions' ) );
 $cli->output();
+$c = $report['compatibility'];
+$cli->output( 'Compatibility with ezmcp 0.2.0' );
+$row( 'Old tool names ez_*', $c['legacy_tool_names'] ? 'registered as deprecated aliases' : 'not registered' );
+$row( 'From ezmcp.ini', $c['legacy_settings'] ? count( $c['legacy_settings'] ) . ' setting(s); rename these files to expmcp.ini.append.php' : 'nothing' );
+foreach ( $c['legacy_settings'] as $legacySetting )
+{
+    $row( '', '[' . $legacySetting['block'] . '] ' . $legacySetting['setting'] . ' from ' . implode( ', ', $legacySetting['files'] ) );
+}
+$cli->output();
 $cli->output( 'Siteaccesses' );
 foreach ( $report['activity'] as $sa )
 {

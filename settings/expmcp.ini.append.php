@@ -103,4 +103,20 @@ PruneAge=3600
 # allowed one.
 CronSelfTestSiteAccess=
 
+[Compatibility]
+# Up to 0.2.0 the extension was called ezmcp, its tools ez_* and its settings
+# file ezmcp.ini. These switches keep an installation and its AI clients
+# working through the rename; doc/upgrading.md has the steps to move over.
+#
+# enabled = every tool is registered a second time under its old name
+# (ez_system_info next to exp_system_info), marked deprecated in its
+# description; a call through an old name returns the same result plus a note
+# naming the new tool, and is logged. disabled = only the exp_* names exist.
+LegacyToolNames=enabled
+# enabled = settings found in ezmcp.ini files (settings/override, siteaccess
+# directories, settings extensions) are applied where expmcp.ini does not set
+# the value itself; the server log, ext:expmcp:status and the dashboard name
+# every value taken this way. disabled = ezmcp.ini files are ignored.
+LegacySettings=enabled
+
 */ ?>

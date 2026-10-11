@@ -561,6 +561,10 @@
         <translation>Die Freigabeliste ist leer, daher lehnt der Server jeden Siteaccess ab. Tragen Sie einen in [Security] AllowedSiteAccesses in settings/override/expmcp.ini.append.php ein.</translation>
     </message>
     <message>
+        <source>These settings still come from ezmcp.ini, the settings file of the extension before it was renamed to expmcp. Rename the files to expmcp.ini.append.php; until then they are read while [Compatibility] LegacySettings is enabled.</source>
+        <translation>Diese Einstellungen stammen noch aus ezmcp.ini, der Einstellungsdatei der Erweiterung vor ihrer Umbenennung in expmcp. Benennen Sie die Dateien in expmcp.ini.append.php um; bis dahin werden sie gelesen, solange [Compatibility] LegacySettings aktiviert ist.</translation>
+    </message>
+    <message>
         <source>What to ask</source>
         <translation>Was Sie fragen können</translation>
     </message>

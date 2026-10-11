@@ -18,6 +18,17 @@
 </ul>
 </section>
 
+{if $compatibility.legacy_settings}
+<div class="exp-mcp-feedback is-warn">
+    <p>{'These settings still come from ezmcp.ini, the settings file of the extension before it was renamed to expmcp. Rename the files to expmcp.ini.append.php; until then they are read while [Compatibility] LegacySettings is enabled.'|i18n( 'extension/mcp/dashboard' )}</p>
+    <ul>
+    {foreach $compatibility.legacy_settings as $legacy}
+        <li><code>[{$legacy.block|wash}] {$legacy.setting|wash}</code>: <code>{$legacy.files|implode( ', ' )|wash}</code></li>
+    {/foreach}
+    </ul>
+</div>
+{/if}
+
 <div class="exp-mcp-grid">
 
 {* SDK and runtime *}
