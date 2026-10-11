@@ -20,7 +20,8 @@ $ViewList['dashboard'] = array(
     'default_navigation_part' => 'ezsetupnavigationpart',
     'script' => 'dashboard.php',
     'functions' => array( 'dashboard' ),
-    'params' => array() );
+    'params' => array(),
+    'unordered_params' => array() );
 
 $ViewList['tools'] = array(
     'default_navigation_part' => 'ezsetupnavigationpart',
@@ -41,19 +42,21 @@ $ViewList['log'] = array(
     'script' => 'log.php',
     'functions' => array( 'dashboard' ),
     'params' => array(),
-    'unordered_params' => array() );
+    'unordered_params' => array( 'level' => 'Level', 'audit' => 'Audit', 'search' => 'Search', 'offset' => 'Offset' ) );
 
 $ViewList['settings'] = array(
     'default_navigation_part' => 'ezsetupnavigationpart',
     'script' => 'settings.php',
     'functions' => array( 'dashboard' ),
-    'params' => array() );
+    'params' => array(),
+    'unordered_params' => array() );
 
 $ViewList['selftest'] = array(
     'default_navigation_part' => 'ezsetupnavigationpart',
     'script' => 'selftest.php',
     'functions' => array( 'console' ),
-    'params' => array() );
+    'params' => array(),
+    'unordered_params' => array( 'siteaccess' => 'SiteAccess' ) );
 
 $FunctionList = array();
 $FunctionList['dashboard'] = array();

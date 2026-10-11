@@ -3,6 +3,8 @@
  * mcp/tools: every tool the server registers, from the tool classes themselves.
  */
 
+expMcpAdmin::redirectQuery( 'tools', array( 'profile' => 'profile' ) );
+
 $tpl = eZTemplate::factory();
 
 $live = array();
@@ -30,7 +32,11 @@ foreach ( expMcpAdmin::allowedSiteAccesses() as $siteAccess )
 // Which profile the view explains: the one asked for in the URL, else
 // [Tools] Profile. An unknown name falls back to the configured one.
 $ini       = expMcpAdmin::ini();
-$requested = isset( $Params['Profile'] ) && $Params['Profile'] !== false ? (string)$Params['Profile'] : null;
+$requested = expMcpAdmin::viewParameter( $Params, 'profile' );
+if ( $requested === '' )
+{
+    $requested = null;
+}
 $selection = new expMcpToolSelection( $ini, $requested );
 if ( $selection->error() !== '' )
 {

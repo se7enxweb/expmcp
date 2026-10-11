@@ -16,8 +16,12 @@ $allowed = expMcpAdmin::allowedSiteAccesses();
 $current = expMcpAdmin::currentSiteAccess();
 $names   = expMcpToolCatalog::readOnlyNames();
 
-$toolName   = isset( $Params['Tool'] ) && $Params['Tool'] !== false ? (string)$Params['Tool'] : '';
-$siteAccess = isset( $Params['SiteAccess'] ) && $Params['SiteAccess'] !== false ? (string)$Params['SiteAccess'] : '';
+expMcpAdmin::redirectQuery( 'console', array( 'tool' => 'tool', 'siteaccess' => 'siteaccess' ) );
+
+// Preselection: mcp/console/(tool)/<name>/(siteaccess)/<name>. Both are checked
+// against the read-only tools and the allowlist below.
+$toolName   = (string)expMcpAdmin::viewParameter( $Params, 'tool' );
+$siteAccess = (string)expMcpAdmin::viewParameter( $Params, 'siteaccess' );
 
 $error       = '';
 $fieldErrors = array();
@@ -45,6 +49,11 @@ if ( !$isPost && !$siteAccessValid )
 
 $requested = $toolName;
 $tool      = expMcpToolCatalog::find( $toolName );
+// A preselected tool must be one the console offers.
+if ( !$isPost && !in_array( $toolName, $names, true ) )
+{
+    $tool = null;
+}
 if ( $isPost )
 {
     if ( !class_exists( 'ezxFormToken' ) )

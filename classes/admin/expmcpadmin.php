@@ -495,6 +495,125 @@ class expMcpAdmin
     }
 
     /**
+     * The address of a view of the module with its view parameters:
+     * mcp/<view>/(name)/value/... Empty values are left out.
+     *
+     * The kernel decodes a request path twice (eZSys and eZURI), so every
+     * part of a value between slashes is percent-encoded twice, as the
+     * kernel's own views do. A "/" stays as it is: the URI parser joins the
+     * parts after a view parameter back into its value, and an encoded slash
+     * is refused by Apache.
+     *
+     * @param string $view
+     * @param array $parameters name => value, in the order they appear
+     * @return string Without a leading slash, for ezurl or redirect().
+     */
+    public static function viewUrl( $view, array $parameters = array() )
+    {
+        $url = 'mcp/' . $view;
+        foreach ( $parameters as $name => $value )
+        {
+            $value = (string)$value;
+            if ( $value === '' )
+            {
+                continue;
+            }
+            $parts = array();
+            foreach ( explode( '/', $value ) as $part )
+            {
+                $parts[] = rawurlencode( rawurlencode( $part ) );
+            }
+            $url .= '/(' . $name . ')/' . implode( '/', $parts );
+        }
+
+        return $url;
+    }
+
+    /**
+     * One view parameter of the request, from $Params['UserParameters'].
+     *
+     * @return string|null The value, or null when the URL does not carry it.
+     */
+    public static function viewParameter( array $Params, $name )
+    {
+        if ( !isset( $Params['UserParameters'] ) || !is_array( $Params['UserParameters'] )
+             || !array_key_exists( $name, $Params['UserParameters'] ) )
+        {
+            return null;
+        }
+        $value = $Params['UserParameters'][$name];
+
+        return is_scalar( $value ) ? (string)$value : null;
+    }
+
+    /**
+     * Redirects to a view of the module with view parameters and ends the
+     * request.
+     *
+     * Not eZModule::redirectTo(): the kernel adds the request's query string
+     * to every module redirect, so an old ?query address would be sent back
+     * to itself.
+     *
+     * @param string $view
+     * @param array $parameters See viewUrl().
+     * @param string $status For example "301 Moved Permanently".
+     */
+    public static function redirect( $view, array $parameters, $status )
+    {
+        $target = self::viewUrl( $view, $parameters );
+        eZURI::transformURI( $target, false, 'full', false );
+        eZHTTPTool::redirect( $target, array(), $status, false );
+        eZExecution::cleanExit();
+    }
+
+    /**
+     * Redirects an address of the old form (mcp/log?level=warning) once to
+     * the same view with view parameters (mcp/log/(level)/warning). Returns
+     * only when the request carries none of the old query names.
+     *
+     * @param string $view
+     * @param array $map query name => view parameter name (null: dropped), in URL order
+     */
+    public static function redirectQuery( $view, array $map )
+    {
+        if ( ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) !== 'GET' || !$_GET )
+        {
+            return;
+        }
+
+        $found      = false;
+        $parameters = array();
+        foreach ( $map as $query => $name )
+        {
+            if ( !array_key_exists( $query, $_GET ) )
+            {
+                continue;
+            }
+            $found = true;
+            if ( $name !== null && is_scalar( $_GET[$query] ) )
+            {
+                $parameters[$name] = self::cleanValue( (string)$_GET[$query] );
+            }
+        }
+        if ( $found )
+        {
+            self::redirect( $view, $parameters, '301 Moved Permanently' );
+        }
+    }
+
+    /**
+     * A value fit for a view parameter: no control characters and no
+     * backslash (both are refused in a redirect address), at most 200
+     * characters, trimmed.
+     */
+    public static function cleanValue( $value )
+    {
+        $value = preg_replace( '/[\x00-\x1F\x7F\\\\]+/u', ' ', (string)$value );
+
+        return mb_substr( trim( (string)$value ), 0, 200 );
+    }
+
+    /**
      * The view's tabs, for the shared navigation template.
      */
     public static function result( $view, $template, array $title )

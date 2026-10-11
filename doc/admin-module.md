@@ -16,6 +16,27 @@ Every view has tabs to the others.
 | Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved per allowed siteaccess, with the file of every value |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs the protocol probe and keeps the result |
 
+### View parameters
+
+Every filter and preselection is a view parameter, `(name)/value` after the
+view; the module never reads a query string. A form that filters (the log)
+posts to its view, which redirects to the address with the view parameters,
+so every filtered page can be bookmarked and shared. Actions that start a
+process (running a tool in the console, the self-test, refreshing the
+settings) stay a POST with the form token. An old address with a query
+string, such as `/mcp/log?level=warning`, is redirected once (301) to
+`/mcp/log/(level)/warning`. Every value is checked: names against the
+allowlist or the list they come from, numbers as integers; an unknown value
+falls back to the default.
+
+| View | Parameter | Values |
+|---|---|---|
+| Tools | `(profile)` | A `[ToolProfile_<name>]`; otherwise `[Tools] Profile` |
+| Console | `(tool)` | A read-only tool the console offers; otherwise `exp_system_info` |
+| Console | `(siteaccess)` | An allowed siteaccess; otherwise the current one or the first allowed |
+| Log | `(level)`, `(audit)`, `(search)`, `(offset)` | See [Log](#log) |
+| Self-test | `(siteaccess)` | An allowed siteaccess, preselected in the form |
+
 ## Permissions
 
 The module defines two policy functions:
@@ -118,16 +139,19 @@ without that extension active the console runs nothing.
 The end of `var/log/expmcp.log` (the last `[AdminSettings] LogReadBytes`
 bytes), newest first, `LogPageSize` entries per page.
 
-Filters (also usable as URL parameters):
+The filter form posts to the view, which redirects to the address with the
+filters as view parameters:
 
-| Filter | Parameter | Values |
+| Filter | View parameter | Values |
 |---|---|---|
-| Lowest level | `level` | `debug` (default, everything), `info`, `notice`, `warning`, `error` |
-| AUDIT only | `audit=1` | Only completed writes |
-| Search | `q` | Case-insensitive text |
-| Page | `offset` | Entry offset |
+| Lowest level | `(level)` | `debug` (default, everything, left out of the URL), `info`, `notice`, `warning`, `error`, `critical`, `alert`, `emergency` |
+| AUDIT only | `(audit)/1` | Only completed writes |
+| Search | `(search)` | Case-insensitive text, at most 200 characters; control characters and backslashes become spaces. A slash is allowed; a part between slashes that looks like a view parameter name, `(name)`, is not |
+| Page | `(offset)` | Entry offset, a whole number |
 
-Example: `/mcp/log?level=warning&q=Read-only`.
+Example: `/mcp/log/(level)/warning/(search)/Read-only`. The old form
+`/mcp/log?level=warning&q=Read-only` (with `audit` and `offset`) is
+redirected to it.
 
 AUDIT lines are highlighted. A line without a timestamp belongs to the
 entry before it.
@@ -150,7 +174,9 @@ Runs `tests/probe_stdio.php` for one allowed siteaccess: handshake,
 the registered tools and every case of the tool contract
 `tests/acceptance-cases.json`, the siteaccess alternation and the closed
 write gate. Shows every check, the counts (passed, failed, skipped) and the
-time, and stores the result for the dashboard.
+time, and stores the result for the dashboard. A siteaccess can be
+preselected: `/mcp/selftest/(siteaccess)/<siteaccess>`; the test still runs
+only on the button (a POST with the form token).
 Time limit: `[AdminSettings] SelfTestTimeout`. The same test runs from the
 command line (`ext:expmcp:selftest`) and from the cronjob part `mcp`.
 

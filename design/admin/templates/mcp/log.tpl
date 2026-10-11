@@ -22,27 +22,27 @@
 <div class="exp-mcp-feedback is-info"><p>{'The log is large; only its end is read ([AdminSettings] LogReadBytes in expmcp.ini).'|i18n( 'extension/mcp/log' )}</p></div>
 {/if}
 
-<form method="get" action={'/mcp/log'|ezurl} class="exp-mcp-toolbar">
+<form method="post" action={'/mcp/log'|ezurl} class="exp-mcp-toolbar">
     <fieldset class="exp-mcp-field exp-mcp-field-wide">
         <legend>{'Lowest level'|i18n( 'extension/mcp/log' )}</legend>
         <div class="exp-mcp-chips">
             {foreach $levels as $name}
             {if array( 'critical', 'alert', 'emergency' )|contains( $name )|not}
-            <label class="exp-mcp-chip"><input type="radio" name="level" value="{$name|wash}"{if eq( $level, $name )} checked="checked"{/if} /><span>{$name|wash}</span></label>
+            <label class="exp-mcp-chip"><input type="radio" name="Level" value="{$name|wash}"{if eq( $level, $name )} checked="checked"{/if} /><span>{$name|wash}</span></label>
             {/if}
             {/foreach}
         </div>
     </fieldset>
     <div class="exp-mcp-field">
         <label for="mcp-log-q">{'Search'|i18n( 'extension/mcp/log' )}</label>
-        <input type="search" id="mcp-log-q" name="q" value="{$query|wash}" autocomplete="off" spellcheck="false" />
+        <input type="search" id="mcp-log-q" name="Search" value="{$query|wash}" autocomplete="off" spellcheck="false" />
     </div>
     <div class="exp-mcp-field">
         <span class="exp-mcp-label">{'AUDIT'|i18n( 'extension/mcp/log' )}</span>
-        <label class="exp-mcp-chip"><input type="checkbox" name="audit" value="1"{if $audit_only} checked="checked"{/if} /><span>{'Only AUDIT lines'|i18n( 'extension/mcp/log' )}</span></label>
+        <label class="exp-mcp-chip"><input type="checkbox" name="Audit" value="1"{if $audit_only} checked="checked"{/if} /><span>{'Only AUDIT lines'|i18n( 'extension/mcp/log' )}</span></label>
     </div>
     <div class="exp-mcp-field">
-        <button type="submit" class="exp-mcp-btn exp-mcp-btn-primary">{'Show'|i18n( 'extension/mcp/log' )}</button>
+        <button type="submit" class="exp-mcp-btn exp-mcp-btn-primary" name="FilterButton" value="1">{'Show'|i18n( 'extension/mcp/log' )}</button>
     </div>
 </form>
 

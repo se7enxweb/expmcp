@@ -5,12 +5,18 @@
  * kept for the dashboard.
  */
 
+expMcpAdmin::redirectQuery( 'selftest', array( 'siteaccess' => 'siteaccess' ) );
+
 $tpl     = eZTemplate::factory();
 $http    = eZHTTPTool::instance();
 $allowed = expMcpAdmin::allowedSiteAccesses();
 $current = expMcpAdmin::currentSiteAccess();
 
-$siteAccess = in_array( $current, $allowed, true ) ? $current : ( $allowed ? $allowed[0] : '' );
+// Preselection: mcp/selftest/(siteaccess)/<name>, from the allowlist only.
+$preselected = (string)expMcpAdmin::viewParameter( $Params, 'siteaccess' );
+$siteAccess  = in_array( $preselected, $allowed, true )
+    ? $preselected
+    : ( in_array( $current, $allowed, true ) ? $current : ( $allowed ? $allowed[0] : '' ) );
 $result     = null;
 $error      = '';
 

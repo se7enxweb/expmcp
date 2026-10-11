@@ -4,6 +4,9 @@
  * siteaccess, with the file each value comes from.
  */
 
+// The refresh is a POST with the form token; an old ?refresh address shows the view.
+expMcpAdmin::redirectQuery( 'settings', array( 'refresh' => null ) );
+
 $tpl  = eZTemplate::factory();
 $http = eZHTTPTool::instance();
 
