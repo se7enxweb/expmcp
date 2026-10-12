@@ -130,7 +130,9 @@ try
     $logger = new expMcpLogger(
         str_starts_with( $logFile, '/' ) ? $logFile : $rootDir . '/' . $logFile,
         $logLevel,
-        expMcpRedactor::fromIni( $ini )
+        expMcpRedactor::fromIni( $ini ),
+        $ini->hasVariable( 'LogSettings', 'RotateSize' ) ? (int)$ini->variable( 'LogSettings', 'RotateSize' ) : 10485760,
+        $ini->hasVariable( 'LogSettings', 'RotateKeep' ) ? (int)$ini->variable( 'LogSettings', 'RotateKeep' ) : 5
     );
 
     // Names from before the rename still work, but say once per start what

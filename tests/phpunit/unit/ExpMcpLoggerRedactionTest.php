@@ -43,6 +43,33 @@ final class ExpMcpLoggerRedactionTest extends TestCase
         @rmdir($this->dir);
     }
 
+    public function testTheLogRotatesItselfOnWrite(): void
+    {
+        $file   = $this->dir . '/expmcp.log';
+        $logger = new expMcpLogger($file, 'info', null, 200, 2);
+
+        for ($i = 0; $i < 12; $i++) {
+            $logger->info(str_repeat('x', 60) . " line {$i}");
+        }
+
+        self::assertFileExists($file . '.1');
+        self::assertFileExists($file . '.2');
+        self::assertFileDoesNotExist($file . '.3');
+        self::assertLessThan(200 + 120, filesize($file));
+        self::assertStringContainsString('line 11', (string) file_get_contents($file));
+    }
+
+    public function testRotateSizeZeroNeverRotates(): void
+    {
+        $file   = $this->dir . '/expmcp.log';
+        $logger = new expMcpLogger($file, 'info', null, 0, 2);
+        for ($i = 0; $i < 12; $i++) {
+            $logger->info(str_repeat('x', 60));
+        }
+
+        self::assertFileDoesNotExist($file . '.1');
+    }
+
     public function testMessageAndContextAreRedactedInTheFile(): void
     {
         $file   = $this->dir . '/ezmcp.log';

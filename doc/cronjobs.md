@@ -2,7 +2,10 @@
 
 expmcp ships one cronjob part, `mcp`, for housekeeping. It is a part of its
 own, so it runs only when you ask for it; nothing is added to the default
-cronjob part.
+cronjob part. **It is optional.** The server rotates its log itself on write,
+as `eZLog` does, and removes its temporary files where they arise; the part
+only adds a periodic self-test for the dashboard and a safety net for files a
+killed process left behind. Once a day is plenty.
 
 ```ini
 # extension/expmcp/settings/cronjob.ini.append.php
@@ -17,8 +20,8 @@ Scripts[]=mcp_selftest.php
 
 | Script | Does | Settings |
 |---|---|---|
-| `mcp_log_rotate.php` | Rotates `var/log/expmcp.log` once it reaches `RotateSize`, keeping `RotateKeep` copies; creates a new empty log writable for every user | `[LogSettings] RotateSize`, `RotateKeep` |
-| `mcp_prune.php` | Removes files a killed admin request left in `<var dir>/mcp/`, older than `PruneAge` | `[AdminSettings] PruneAge` |
+| `mcp_log_rotate.php` | Rotates `var/log/expmcp.log` once it reaches `RotateSize`, keeping `RotateKeep` copies. The logger does the same on every write; this catches a log that grew while nothing was written through the server | `[LogSettings] RotateSize`, `RotateKeep` |
+| `mcp_prune.php` | Removes files a killed process left in `<var dir>/mcp/`, older than `PruneAge` (the self-test and the state writes delete theirs themselves, also when the request dies) | `[AdminSettings] PruneAge` |
 | `mcp_selftest.php` | Runs the self-test (the protocol probe, read-only) and stores the result for the dashboard; a failure is printed as an error and written to the debug log | `[AdminSettings] CronSelfTestSiteAccess`, `SelfTestTimeout` |
 
 ## Running it

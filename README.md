@@ -44,8 +44,8 @@ what that user may read ([doc/bridge.md](doc/bridge.md)).
 
 Around the server: an administration module (Setup > MCP) with dashboard,
 tool list, console, log viewer, resolved settings and self-test; command line
-tools (`php bin/php/console ext:expmcp:*`); and a cronjob part `mcp` for log rotation,
-cleanup and a periodic self-test. See [Administration](#administration).
+tools (`php bin/php/console ext:expmcp:*`); and an optional cronjob part `mcp` for a
+periodic self-test and cleanup (the log rotates itself on write). See [Administration](#administration).
 
 Up to 0.2.0 the extension was called **ezmcp**, its tools `ez_*` and its
 settings file `ezmcp.ini`. `ezmcp.ini` files and the old entry point keep

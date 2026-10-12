@@ -684,7 +684,12 @@ class expMcpServiceCatalog
             return false;
         }
         @chmod( $tmp, 0600 );
+        if ( !@rename( $tmp, $file ) )
+        {
+            @unlink( $tmp );
+            return false;
+        }
 
-        return @rename( $tmp, $file );
+        return true;
     }
 }

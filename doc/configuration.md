@@ -83,8 +83,9 @@ See [security.md](security.md) for the reasoning.
 
 The log is written before `expmcp.ini` can be read during the kernel boot, so
 boot messages always go to `var/log/expmcp.log`; from then on `LogFile` and
-`LogLevel` apply. Rotation is done by the cronjob part `mcp` and by
-`ext:expmcp:log-rotate`, see [cronjobs.md](cronjobs.md).
+`LogLevel` apply. The logger rotates the file itself before a write once it
+has reached `RotateSize`, as `eZLog` does; the cronjob part `mcp` and
+`ext:expmcp:log-rotate` do the same on demand, see [cronjobs.md](cronjobs.md).
 
 ## [ToolSettings]
 

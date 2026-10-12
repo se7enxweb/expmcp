@@ -97,7 +97,8 @@ AllowRoleWrite=false
 LogFile=var/log/expmcp.log
 LogLevel=info
 
-# Rotation by the cronjob part "mcp" and ext:expmcp:log-rotate: expmcp.log
+# Rotation on write by the server itself (as eZLog does), and on demand by the
+# cronjob part "mcp" and ext:expmcp:log-rotate: expmcp.log
 # becomes expmcp.log.1 once it reaches RotateSize bytes (0 disables it), and
 # RotateKeep copies are kept.
 RotateSize=10485760

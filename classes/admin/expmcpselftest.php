@@ -61,6 +61,12 @@ class expMcpSelfTest
         $base    = expMcpAdmin::stateDir() . '/selftest-' . getmypid() . '-' . mt_rand( 1000, 9999 );
         $outFile = $base . '.out';
         $errFile = $base . '.err';
+        // Removed below after reading; this covers a request that dies on
+        // the way (max_execution_time, an error), which would leave them.
+        register_shutdown_function( static function () use ( $outFile, $errFile ) {
+            @unlink( $outFile );
+            @unlink( $errFile );
+        } );
 
         // The shell does the redirection: in a long-running server process
         // (Velocity) PHP's own 'file' descriptors made posix_spawn() fail with

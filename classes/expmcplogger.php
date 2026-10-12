@@ -39,17 +39,30 @@ class expMcpLogger extends AbstractLogger
     /** @var expMcpRedactor */
     private $redactor;
 
+    /** @var int Bytes at which the file is rotated before the next line; 0: never. */
+    private $rotateSize;
+
+    /** @var int Rotated copies kept (expmcp.log.1 ... .N). */
+    private $rotateKeep;
+
     /**
      * @param string $logFile   Absolute path to the log file.
      * @param string $minLevel  Lowest level that gets written.
      * @param expMcpRedactor|null $redactor With the list from expmcp.ini once
      *        INI is readable; before the boot, the built-in list. Never none.
+     * @param int $rotateSize [LogSettings] RotateSize; the file is rotated on
+     *        write once it is this large, as eZLog does, so no cron job is
+     *        needed for it. 0 switches rotation off.
+     * @param int $rotateKeep [LogSettings] RotateKeep.
      */
-    public function __construct( $logFile, $minLevel = LogLevel::INFO, ?expMcpRedactor $redactor = null )
+    public function __construct( $logFile, $minLevel = LogLevel::INFO, ?expMcpRedactor $redactor = null,
+                                 $rotateSize = 10485760, $rotateKeep = 5 )
     {
-        $this->logFile   = $logFile;
-        $this->threshold = self::LEVELS[$minLevel] ?? self::LEVELS[LogLevel::INFO];
-        $this->redactor  = $redactor ?? new expMcpRedactor();
+        $this->logFile    = $logFile;
+        $this->threshold  = self::LEVELS[$minLevel] ?? self::LEVELS[LogLevel::INFO];
+        $this->redactor   = $redactor ?? new expMcpRedactor();
+        $this->rotateSize = max( 0, (int)$rotateSize );
+        $this->rotateKeep = max( 1, (int)$rotateKeep );
 
         $dir = dirname( $this->logFile );
         if ( !is_dir( $dir ) )
@@ -98,6 +111,7 @@ class expMcpLogger extends AbstractLogger
         // bei umask 022 also 0644, samt Other-Bit. Also einmal, direkt nach der
         // Ersterzeugung, explizit chmod'en; dieselbe Lage wie oben, eZINI muss
         // noch nicht existieren, deshalb derselbe harte Fallback.
+        $this->rotateIfFull();
         $isNewFile = !file_exists( $this->logFile );
         $written = @file_put_contents( $this->logFile, $line, FILE_APPEND | LOCK_EX );
         if ( $written !== false && $isNewFile )
@@ -113,6 +127,36 @@ class expMcpLogger extends AbstractLogger
             }
             @chmod( $this->logFile, $perm );
         }
+    }
+
+    /**
+     * Rotation on write, the way eZLog::write() does it: once the file has
+     * reached RotateSize it becomes expmcp.log.1, older copies move up, the
+     * one past RotateKeep is dropped. Without eZ classes, since the first
+     * logger exists before the kernel boots. Two processes rotating at once
+     * cost at most one shifted copy; every line still lands in a file.
+     */
+    private function rotateIfFull()
+    {
+        if ( $this->rotateSize === 0 )
+        {
+            return;
+        }
+        clearstatcache( true, $this->logFile );
+        $size = @filesize( $this->logFile );
+        if ( $size === false || $size < $this->rotateSize )
+        {
+            return;
+        }
+        @unlink( $this->logFile . '.' . $this->rotateKeep );
+        for ( $n = $this->rotateKeep - 1; $n >= 1; $n-- )
+        {
+            if ( is_file( $this->logFile . '.' . $n ) )
+            {
+                @rename( $this->logFile . '.' . $n, $this->logFile . '.' . ( $n + 1 ) );
+            }
+        }
+        @rename( $this->logFile, $this->logFile . '.1' );
     }
 
     /**

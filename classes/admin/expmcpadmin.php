@@ -494,8 +494,13 @@ class expMcpAdmin
             return false;
         }
         @chmod( $tmp, self::filePermissions() );
+        if ( !@rename( $tmp, $file ) )
+        {
+            @unlink( $tmp );
+            return false;
+        }
 
-        return @rename( $tmp, $file );
+        return true;
     }
 
     /**
