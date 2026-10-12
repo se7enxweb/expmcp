@@ -271,13 +271,13 @@ class expMcpIniResolveTool extends expMcpToolBase
         $value     = $values->hasVariable( $block, $setting ) ? $values->variable( $block, $setting ) : null;
         $placement = $placements[$block][$setting];
 
-        // A setting whose name looks like a secret (ApiKey, MargeriteSecret,
+        // A setting whose name looks like a secret (ApiKey, AppSecret,
         // SearchServerUserPass, Password, ...) is reported as set/empty with
-        // its length, never with its value (#756). Done here rather than left
+        // its length, never with its value. Done here rather than left
         // to the central pass in guard(), because only this method knows which
         // fields are the value and which are provenance: the central pass
         // would mask the file path in defined_in along with the secret, and
-        // "which layer sets MargeriteSecret" is exactly what one asks here.
+        // "which layer sets AppSecret" is exactly what one asks here.
         // There is no parameter to turn this off; whoever needs the value
         // reads the INI on disk.
         $secret = $this->redactor()->isSecretName( $setting );

@@ -18,6 +18,28 @@
  *  - the policies role/assign, role/create and role/update of the write
  *    account, then the role caches are expired and the content view cache
  *    cleared, as the role views do.
+ *
+ * Fixed ids (a dataset import keeps the ids of the source): "create_role"
+ * with "role_id" and "add_policy" with "policy_id" use that id only when it
+ * is free. eZPersistentObject::storeObject() UPDATEs a row whose key exists,
+ * so a taken id would silently overwrite another role or policy: the id is
+ * looked up raw first and refused. After a fixed-id insert the sequence is
+ * corrected (expMcpDatasetIdAllocator::correctSequences()), outside any
+ * transaction.
+ *
+ * Limitations of "add_policy" are checked against the module's
+ * function_definition (the FunctionList of its module.php), as role/edit
+ * offers them: the identifier must be one the function knows (Class,
+ * ParentClass, Section, Subtree, Node, StateGroup_<identifier>, Owner,
+ * Group, Language, SiteAccess, ParentOwner, ParentGroup, ParentDepth,
+ * NewSection, NewState, UserSection, ...), and each value must be one the
+ * kernel would list for it. Subtree values are given as node ids and
+ * stored as the node's path string, as role/policyedit does after browsing;
+ * Node values stay node ids, as the kernel stores them.
+ *
+ * Everything that touches the kernel is in the protected methods at the end
+ * ("kernel access"), so the rules above run in the unit tests against a
+ * subclass without a database.
  */
 class expMcpRoleWriteTool extends expMcpToolBase
 {
@@ -29,9 +51,11 @@ class expMcpRoleWriteTool extends expMcpToolBase
              . 'unless [Security] AllowRoleWrite=true in expmcp.ini. Actions: "assign" / "unassign" a role '
              . '("role" name or "role_id") to or from a user or user group ("target_object_id", or "login"), '
              . 'optionally limited ("limit_identifier" Subtree or Section, "limit_value"); "add_policy" '
-             . '("module", "function", "limitations" as identifier => values) and "remove_policy" ("policy_id") '
-             . 'on a role; "create_role" ("role" as the new name). Never changes the roles of the write account '
-             . 'or its groups, nor a role it holds. Every action needs "confirm": true, and a group target '
+             . '("module", "function", "limitations" as identifier => values, checked against the identifiers and '
+             . 'values the function allows; Subtree and Node values are node ids; optional "policy_id", only '
+             . 'when that id is free) and "remove_policy" ("policy_id") on a role; "create_role" ("role" as the '
+             . 'new name, optional "role_id", only when that id is free). Never changes the roles of the write '
+             . 'account or its groups, nor a role it holds. Every action needs "confirm": true, and a group target '
              . '"confirm_users" equal to its number of accounts. The write account cannot grant more than it '
              . 'holds itself.';
     }
@@ -43,15 +67,16 @@ class expMcpRoleWriteTool extends expMcpToolBase
             'properties' => array(
                 'action'           => array( 'type' => 'string', 'enum' => self::ACTIONS, 'description' => 'Operation to perform.' ),
                 'role'             => array( 'type' => 'string', 'description' => 'The role by name (create_role: the new name).' ),
-                'role_id'          => array( 'type' => 'integer', 'description' => 'The role by id.' ),
+                'role_id'          => array( 'type' => 'integer', 'description' => 'The role by id. create_role: the id to use, only if free.' ),
                 'target_object_id' => array( 'type' => 'integer', 'description' => 'assign/unassign: content object id of the user or user group.' ),
                 'login'            => array( 'type' => 'string', 'description' => 'assign/unassign: the user by login instead of target_object_id.' ),
                 'limit_identifier' => array( 'type' => 'string', 'enum' => array( 'Subtree', 'Section' ), 'description' => 'assign: limit the assignment.' ),
                 'limit_value'      => array( 'type' => 'string', 'description' => 'assign: node id (Subtree) or section id (Section).' ),
                 'module'           => array( 'type' => 'string', 'description' => 'add_policy: module, or * for every module.' ),
                 'function'         => array( 'type' => 'string', 'description' => 'add_policy: function, or * for every function.' ),
-                'limitations'      => array( 'type' => 'object', 'description' => 'add_policy: limitation identifier => list of values, e.g. {"Section": [1]}.' ),
-                'policy_id'        => array( 'type' => 'integer', 'description' => 'remove_policy: the policy.' ),
+                'limitations'      => array( 'type' => 'object', 'description' => 'add_policy: limitation identifier => list of values, e.g. '
+                                                                                  . '{"Section": [1], "Subtree": [2], "Class": [1, 16]}. Subtree and Node take node ids.' ),
+                'policy_id'        => array( 'type' => 'integer', 'description' => 'remove_policy: the policy. add_policy: the id to use, only if free.' ),
                 'confirm'          => array( 'type' => 'boolean', 'description' => 'Must be true for every action.' ),
                 'confirm_users'    => array( 'type' => 'integer', 'description' => 'assign/unassign to a group: the number of accounts in it.' ),
             ),
@@ -90,11 +115,11 @@ class expMcpRoleWriteTool extends expMcpToolBase
                         return $this->assignment( $action === 'assign', $role, $role_id, $target_object_id, $login,
                                                   $limit_identifier, $limit_value, $confirm, $confirm_users );
                     case 'add_policy':
-                        return $this->addPolicy( $role, $role_id, $module, $function, $limitations, $confirm );
+                        return $this->addPolicy( $role, $role_id, $module, $function, $limitations, $policy_id, $confirm );
                     case 'remove_policy':
                         return $this->removePolicy( $role, $role_id, $policy_id, $confirm );
                     case 'create_role':
-                        return $this->createRole( $role, $confirm );
+                        return $this->createRole( $role, $role_id, $confirm );
                 }
             }
             catch ( RuntimeException $e )
@@ -114,17 +139,17 @@ class expMcpRoleWriteTool extends expMcpToolBase
         $this->writeGuard->assertPolicy( 'role', 'assign' );
         $role   = $this->role( $roleName, $roleId );
         $target = $this->target( $targetId, $login );
-        $targetObjectId = (int)$target->attribute( 'id' );
+        $targetObjectId = (int)$target['id'];
 
-        $own = $this->ownIdentity();
+        $own = $this->writeGuard->ownIdentity();
         if ( in_array( $targetObjectId, $own, true ) )
         {
             throw new RuntimeException( sprintf( "Object %d is the write account '%s' or one of its groups; expmcp never changes the roles of the account it acts as.",
                 $targetObjectId, $this->writeGuard->login() ) );
         }
 
-        $isGroup = !in_array( (int)$target->attribute( 'contentclass_id' ), array_map( 'intval', eZUser::contentClassIDs() ), true );
-        $users   = $isGroup ? $this->groupUserCount( $target ) : 1;
+        $isGroup = (bool)$target['is_group'];
+        $users   = $isGroup ? (int)$target['users'] : 1;
 
         $limitIdent = '';
         $limitValue = '';
@@ -139,14 +164,13 @@ class expMcpRoleWriteTool extends expMcpToolBase
             }
             if ( $limitIdent === 'Subtree' )
             {
-                $node = eZContentObjectTreeNode::fetch( (int)$limitValue );
-                if ( !$node )
+                $limitPath = ctype_digit( $limitValue ) ? $this->nodePath( (int)$limitValue ) : null;
+                if ( $limitPath === null )
                 {
                     throw new RuntimeException( "Node {$limitValue} does not exist." );
                 }
-                $limitPath = (string)$node->attribute( 'path_string' );
             }
-            elseif ( !eZSection::fetch( (int)$limitValue ) )
+            elseif ( !ctype_digit( $limitValue ) || !$this->sectionExists( (int)$limitValue ) )
             {
                 throw new RuntimeException( "Section {$limitValue} does not exist." );
             }
@@ -175,18 +199,14 @@ class expMcpRoleWriteTool extends expMcpToolBase
             }
         }
 
-        $db = eZDB::instance();
-        $db->begin();
         if ( $assign )
         {
-            $role->assignToUser( $targetObjectId, strtolower( $limitIdent ), $limitValue );
+            $this->assignToUser( $role, $targetObjectId, strtolower( $limitIdent ), $limitValue );
         }
         else
         {
-            $role->removeUserAssignment( $targetObjectId );
+            $this->removeUserAssignment( $role, $targetObjectId );
         }
-        eZRole::expireCache();
-        $db->commit();
         $this->expire( array( $targetObjectId ) );
 
         $this->writeGuard->audit( 'role.' . $action, array( 'role_id' => (int)$role->attribute( 'id' ), 'role' => (string)$role->attribute( 'name' ),
@@ -198,7 +218,7 @@ class expMcpRoleWriteTool extends expMcpToolBase
                       'limit_identifier' => $limitIdent ?: null, 'limit_value' => $limitValue ?: null );
     }
 
-    private function addPolicy( $roleName, $roleId, $module, $function, $limitations, $confirm )
+    private function addPolicy( $roleName, $roleId, $module, $function, $limitations, $policyId, $confirm )
     {
         $this->writeGuard->assertPolicy( 'role', 'update' );
         $role = $this->role( $roleName, $roleId );
@@ -209,25 +229,56 @@ class expMcpRoleWriteTool extends expMcpToolBase
         {
             throw new RuntimeException( 'add_policy requires "module" and "function" (* for all).' );
         }
-        if ( $module !== '*' && eZModule::exists( $module ) === null )
+        $functions = $module === '*' ? null : $this->moduleFunctions( $module );
+        if ( $module !== '*' && $functions === null )
         {
             throw new RuntimeException( "There is no module '{$module}'." );
         }
-        $limits = array();
-        foreach ( (array)$limitations as $identifier => $values )
+        if ( $functions !== null && $function !== '*' && !array_key_exists( $function, $functions ) )
         {
-            $limits[(string)$identifier] = array_values( array_map( 'strval', (array)$values ) );
+            throw new RuntimeException( sprintf( "Module '%s' has no function '%s'. Its functions: %s.",
+                $module, $function, $functions ? implode( ', ', array_keys( $functions ) ) : '(none)' ) );
         }
-        if ( $limits && ( $module === '*' || $function === '*' ) )
+        if ( $limitations !== null && !is_array( $limitations ) )
+        {
+            throw new RuntimeException( '"limitations" is an object of limitation identifier => list of values.' );
+        }
+        $limitations = (array)$limitations;
+        if ( $limitations && ( $module === '*' || $function === '*' ) )
         {
             throw new RuntimeException( 'Limitations need one module and one function.' );
         }
 
-        $refusal = $this->confirmation( 'add_policy', $confirm, null, null,
-            array( 'role' => (string)$role->attribute( 'name' ), 'module' => $module, 'function' => $function, 'limitations' => $limits ) );
+        $presetId = null;
+        if ( $policyId !== null )
+        {
+            $presetId = (int)$policyId;
+            if ( $presetId < 1 )
+            {
+                throw new RuntimeException( '"policy_id" must be a positive integer.' );
+            }
+            $taken = $this->policyRow( $presetId );
+            if ( $taken !== null )
+            {
+                throw new RuntimeException( sprintf(
+                    'Policy id %d is taken (role %d, %s/%s); refusing to overwrite it. Leave out "policy_id" to get a new id.',
+                    $presetId, (int)( $taken['role_id'] ?? 0 ), (string)( $taken['module_name'] ?? '' ), (string)( $taken['function_name'] ?? '' )
+                ) );
+            }
+        }
+
+        $warnings = array();
+        $limits   = $limitations ? $this->validLimitations( $module, $function, (array)$functions[$function], $limitations, $warnings ) : array();
+
+        $details = array( 'role' => (string)$role->attribute( 'name' ), 'module' => $module, 'function' => $function, 'limitations' => $limits );
+        if ( $presetId !== null )
+        {
+            $details['policy_id'] = $presetId;
+        }
+        $refusal = $this->confirmation( 'add_policy', $confirm, null, null, $details );
         if ( $refusal !== null )
         {
-            return $refusal;
+            return $warnings ? $refusal + array( 'warnings' => $warnings ) : $refusal;
         }
 
         $check = $this->grantCheck();
@@ -244,14 +295,32 @@ class expMcpRoleWriteTool extends expMcpToolBase
             }
         }
 
-        $policy = $role->appendPolicy( $module === '*' ? '*' : $module, $function === '*' ? '*' : $function, $limits );
-        eZRole::expireCache();
+        $newId = $this->appendPolicy( $role, $module, $function, $limits, $presetId );
+        if ( $presetId !== null && $newId !== $presetId )
+        {
+            throw new RuntimeException( "The policy was stored as {$newId} instead of {$presetId}." );
+        }
+        // Only after the insert is committed: on MySQL the correction is an
+        // ALTER TABLE, which commits implicitly.
+        $sequences = $presetId !== null ? $this->correctSequences( array( 'ezpolicy' ) ) : null;
+
         $this->expire( array() );
-        $this->writeGuard->audit( 'role.add_policy', array( 'role_id' => (int)$role->attribute( 'id' ), 'policy_id' => (int)$policy->attribute( 'id' ),
+        $this->writeGuard->audit( 'role.add_policy', array( 'role_id' => (int)$role->attribute( 'id' ), 'policy_id' => $newId,
+                                                            'preset_id' => $presetId !== null,
                                                             'module' => $module, 'function' => $function, 'limitations' => $limits ) );
 
-        return array( 'action' => 'add_policy', 'performed' => true, 'role_id' => (int)$role->attribute( 'id' ),
-                      'policy_id' => (int)$policy->attribute( 'id' ), 'module' => $module, 'function' => $function, 'limitations' => $limits );
+        $answer = array( 'action' => 'add_policy', 'performed' => true, 'role_id' => (int)$role->attribute( 'id' ),
+                         'policy_id' => $newId, 'module' => $module, 'function' => $function, 'limitations' => $limits );
+        if ( $sequences !== null )
+        {
+            $answer['sequences'] = $sequences;
+        }
+        if ( $warnings )
+        {
+            $answer['warnings'] = $warnings;
+        }
+
+        return $answer;
     }
 
     private function removePolicy( $roleName, $roleId, $policyId, $confirm )
@@ -271,18 +340,17 @@ class expMcpRoleWriteTool extends expMcpToolBase
         {
             return $refusal;
         }
-        $db = eZDB::instance();
-        $db->begin();
-        $policy->removeThis();
-        $db->commit();
-        eZRole::expireCache();
+        self::inTransaction( static function () use ( $policy )
+        {
+            $policy->removeThis();
+        } );
         $this->expire( array() );
         $this->writeGuard->audit( 'role.remove_policy', array( 'role_id' => (int)$role->attribute( 'id' ), 'policy_id' => (int)$policyId ) );
 
         return array( 'action' => 'remove_policy', 'performed' => true, 'role_id' => (int)$role->attribute( 'id' ), 'policy_id' => (int)$policyId );
     }
 
-    private function createRole( $name, $confirm )
+    private function createRole( $name, $roleId, $confirm )
     {
         $this->writeGuard->assertPolicy( 'role', 'create' );
         $name = trim( (string)$name );
@@ -290,41 +358,221 @@ class expMcpRoleWriteTool extends expMcpToolBase
         {
             throw new RuntimeException( 'create_role requires "role", the new name (at most 255 characters).' );
         }
-        if ( eZRole::fetchByName( $name ) )
+        if ( $this->roleByName( $name ) )
         {
             throw new RuntimeException( "A role '{$name}' exists already." );
         }
-        $refusal = $this->confirmation( 'create_role', $confirm, null, null, array( 'role' => $name ) );
+        $presetId = null;
+        if ( $roleId !== null )
+        {
+            $presetId = (int)$roleId;
+            if ( $presetId < 1 )
+            {
+                throw new RuntimeException( '"role_id" must be a positive integer.' );
+            }
+            $taken = $this->roleRow( $presetId );
+            if ( $taken !== null )
+            {
+                throw new RuntimeException( sprintf(
+                    "Role id %d is taken by role '%s'; refusing to overwrite it. Leave out \"role_id\" to get a new id.",
+                    $presetId, (string)( $taken['name'] ?? '' )
+                ) );
+            }
+        }
+        $details = array( 'role' => $name );
+        if ( $presetId !== null )
+        {
+            $details['role_id'] = $presetId;
+        }
+        $refusal = $this->confirmation( 'create_role', $confirm, null, null, $details );
         if ( $refusal !== null )
         {
             return $refusal;
         }
-        $role = eZRole::create( $name );
-        $role->store();
-        $this->writeGuard->audit( 'role.create_role', array( 'role_id' => (int)$role->attribute( 'id' ), 'role' => $name ) );
+        $newRole = $this->newRole( $name, $presetId );
+        $newRole->store();
+        $newId = (int)$newRole->attribute( 'id' );
+        if ( $presetId !== null && $newId !== $presetId )
+        {
+            throw new RuntimeException( "The role was stored as {$newId} instead of {$presetId}." );
+        }
+        $sequences = $presetId !== null ? $this->correctSequences( array( 'ezrole' ) ) : null;
 
-        return array( 'action' => 'create_role', 'performed' => true, 'role_id' => (int)$role->attribute( 'id' ), 'role' => $name,
-                      'note' => 'The role has no policies and no assignments yet.' );
+        $this->writeGuard->audit( 'role.create_role', array( 'role_id' => $newId, 'role' => $name, 'preset_id' => $presetId !== null ) );
+
+        $answer = array( 'action' => 'create_role', 'performed' => true, 'role_id' => $newId, 'role' => $name,
+                         'note' => 'The role has no policies and no assignments yet.' );
+        if ( $sequences !== null )
+        {
+            $answer['sequences'] = $sequences;
+        }
+
+        return $answer;
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    /**
+     * Checks limitations against what the function defines and converts
+     * Subtree values (node ids) into path strings.
+     *
+     * @param array    $defined     the function's limitations, identifier => definition (module.php)
+     * @param array    $limitations identifier => value or list of values
+     * @param string[] $warnings    receives values that could not be checked
+     * @return array identifier => list of values as they are stored
+     * @throws RuntimeException naming the first identifier or value the function does not allow
+     */
+    private function validLimitations( $module, $function, array $defined, array $limitations, array &$warnings )
+    {
+        $limits = array();
+        foreach ( $limitations as $identifier => $values )
+        {
+            $identifier = (string)$identifier;
+            if ( !array_key_exists( $identifier, $defined ) )
+            {
+                throw new RuntimeException( sprintf( "%s/%s has no limitation '%s'. It allows: %s.",
+                    $module, $function, $identifier, $defined ? implode( ', ', array_keys( $defined ) ) : '(none)' ) );
+            }
+            $list = array();
+            foreach ( is_array( $values ) ? $values : array( $values ) as $value )
+            {
+                if ( !is_scalar( $value ) || trim( (string)$value ) === '' )
+                {
+                    throw new RuntimeException( "Limitation '{$identifier}': every value must be a number or a string." );
+                }
+                $list[] = trim( (string)$value );
+            }
+            $list = array_values( array_unique( $list ) );
+            if ( !$list )
+            {
+                throw new RuntimeException( "Limitation '{$identifier}' needs at least one value." );
+            }
+
+            $definition = is_array( $defined[$identifier] ) ? $defined[$identifier] : array();
+            if ( $identifier === 'Subtree' )
+            {
+                $list = $this->subtreePaths( $list );
+            }
+            elseif ( $identifier === 'Node' )
+            {
+                foreach ( $list as $value )
+                {
+                    if ( !ctype_digit( $value ) || $this->nodePath( (int)$value ) === null )
+                    {
+                        throw new RuntimeException( "Limitation 'Node': node {$value} does not exist." );
+                    }
+                }
+            }
+            else
+            {
+                $allowed = $this->allowedValues( $definition );
+                if ( $allowed === null && ( isset( $definition['class'] ) || isset( $definition['function'] ) ) )
+                {
+                    $warnings[] = "The values of limitation '{$identifier}' could not be listed; they were not checked.";
+                }
+                elseif ( $allowed !== null )
+                {
+                    $unknown = array_values( array_diff( $list, $allowed ) );
+                    if ( $unknown )
+                    {
+                        throw new RuntimeException( sprintf( "Limitation '%s' does not allow %s. Allowed: %s.",
+                            $identifier, implode( ', ', $unknown ), implode( ', ', array_slice( $allowed, 0, 50 ) )
+                            . ( count( $allowed ) > 50 ? ', ...' : '' ) ) );
+                    }
+                }
+            }
+            $limits[$identifier] = $list;
+        }
+
+        return $limits;
+    }
+
+    /**
+     * Subtree values as path strings. A node id is converted (as
+     * role/policyedit does); a path string is accepted when it is the path
+     * of an existing node.
+     *
+     * @param string[] $values
+     * @return string[]
+     */
+    private function subtreePaths( array $values )
+    {
+        $paths = array();
+        foreach ( $values as $value )
+        {
+            if ( ctype_digit( $value ) )
+            {
+                $path = $this->nodePath( (int)$value );
+                if ( $path === null )
+                {
+                    throw new RuntimeException( "Limitation 'Subtree': node {$value} does not exist." );
+                }
+            }
+            elseif ( preg_match( '#^/(\d+/)+$#', $value ) )
+            {
+                $nodeId = (int)basename( rtrim( $value, '/' ) );
+                $path   = $this->nodePath( $nodeId );
+                if ( $path !== $value )
+                {
+                    throw new RuntimeException( "Limitation 'Subtree': no node has the path {$value}." );
+                }
+            }
+            else
+            {
+                throw new RuntimeException( "Limitation 'Subtree': {$value} is neither a node id nor a path string." );
+            }
+            $paths[] = $path;
+        }
+
+        return array_values( array_unique( $paths ) );
+    }
+
+    /**
+     * The values a limitation allows, as role/edit lists them: the fixed
+     * "values" of its definition, or what its class/function returns.
+     *
+     * @return string[]|null null when the definition names no values (Node,
+     *                       Subtree, or a free-form limitation) or listing them failed
+     */
+    private function allowedValues( array $definition )
+    {
+        if ( !empty( $definition['values'] ) && is_array( $definition['values'] ) )
+        {
+            $values = array();
+            foreach ( $definition['values'] as $pair )
+            {
+                if ( is_array( $pair ) && isset( $pair['value'] ) )
+                {
+                    $values[] = (string)$pair['value'];
+                }
+            }
+
+            return $values;
+        }
+        if ( isset( $definition['class'], $definition['function'] ) )
+        {
+            return $this->limitationValueIds( $definition );
+        }
+
+        return null;
+    }
 
     private function role( $name, $id )
     {
         $role = null;
         if ( $id !== null )
         {
-            $role = eZRole::fetch( (int)$id );
+            $role = $this->roleById( (int)$id );
         }
         elseif ( $name !== null && $name !== '' )
         {
-            $role = eZRole::fetchByName( (string)$name );
+            $role = $this->roleByName( (string)$name );
         }
         else
         {
             throw new RuntimeException( 'Name the role with "role" or "role_id".' );
         }
-        if ( !$role instanceof eZRole )
+        if ( !$role )
         {
             throw new RuntimeException( 'No such role: ' . ( $id !== null ? $id : $name ) . '.' );
         }
@@ -332,7 +580,158 @@ class expMcpRoleWriteTool extends expMcpToolBase
         return $role;
     }
 
-    private function target( $objectId, $login )
+    private function assertNotOwnRole( $role )
+    {
+        $held = array_map( 'intval', $this->heldRoleIds( $this->writeGuard->ownIdentity() ) );
+        if ( in_array( (int)$role->attribute( 'id' ), $held, true ) )
+        {
+            throw new RuntimeException( sprintf( "The write account '%s' holds the role '%s' itself; expmcp never changes the policies of a role the account it acts as holds.",
+                $this->writeGuard->login(), (string)$role->attribute( 'name' ) ) );
+        }
+    }
+
+    private function confirmation( $action, $confirm, $users, $confirmUsers, array $details )
+    {
+        if ( $confirm !== true )
+        {
+            return array( 'action' => $action, 'performed' => false ) + $details + array(
+                'confirmation_required' => true,
+                'message' => "Role changes need \"confirm\": true. Check the details above, then repeat the call with it." );
+        }
+        if ( $users !== null && ( $confirmUsers === null || (int)$confirmUsers !== (int)$users ) )
+        {
+            return array( 'action' => $action, 'performed' => false ) + $details + array(
+                'confirmation_required' => true,
+                'message' => sprintf( 'The target is a group with %d account(s). Repeat the call with "confirm_users": %d.', $users, $users ) );
+        }
+
+        return null;
+    }
+
+    // ── kernel access ────────────────────────────────────────────────────────
+
+    /** @return eZRole|null */
+    protected function roleById( $id )
+    {
+        $role = eZRole::fetch( (int)$id );
+
+        return $role instanceof eZRole ? $role : null;
+    }
+
+    /** @return eZRole|null */
+    protected function roleByName( $name )
+    {
+        $role = eZRole::fetchByName( (string)$name );
+
+        return $role instanceof eZRole ? $role : null;
+    }
+
+    /**
+     * The raw ezrole row with this id, any version, or null. Raw on purpose:
+     * eZRole::fetch() only sees version 0, but a preset key would UPDATE a
+     * row of any version.
+     */
+    protected function roleRow( $id )
+    {
+        $row = eZPersistentObject::fetchObject( eZRole::definition(), null, array( 'id' => (int)$id ), false );
+
+        return is_array( $row ) ? $row : null;
+    }
+
+    /** The raw ezpolicy row with this id, or null. */
+    protected function policyRow( $id )
+    {
+        $row = eZPersistentObject::fetchObject( eZPolicy::definition(), null, array( 'id' => (int)$id ), false );
+
+        return is_array( $row ) ? $row : null;
+    }
+
+    /** @return int[] the roles held by these content objects (users and groups) */
+    protected function heldRoleIds( array $objectIds )
+    {
+        return (array)eZRole::fetchIDListByUser( $objectIds );
+    }
+
+    /**
+     * The functions of a module and their limitations (FunctionList of its
+     * module.php, as role/edit reads it), or null when there is no such module.
+     *
+     * @return array|null function => array( limitation identifier => definition )
+     */
+    protected function moduleFunctions( $module )
+    {
+        $mod = eZModule::exists( (string)$module );
+        if ( !$mod instanceof eZModule )
+        {
+            return null;
+        }
+        $functions = $mod->attribute( 'available_functions' );
+
+        return is_array( $functions ) ? $functions : array();
+    }
+
+    /**
+     * The ids role/edit offers for a limitation with a class/function
+     * definition (Class, Section, Language, SiteAccess, StateGroup_*, ...).
+     *
+     * @return string[]|null null when the list cannot be built
+     */
+    protected function limitationValueIds( array $definition )
+    {
+        $class = (string)$definition['class'];
+        if ( !class_exists( $class ) )
+        {
+            return null;
+        }
+        try
+        {
+            $object = new $class( array() );
+            $list   = call_user_func_array( array( $object, (string)$definition['function'] ),
+                                            isset( $definition['parameter'] ) ? (array)$definition['parameter'] : array() );
+        }
+        catch ( Throwable $e )
+        {
+            return null;
+        }
+        if ( !is_array( $list ) )
+        {
+            return null;
+        }
+        $ids = array();
+        foreach ( $list as $entry )
+        {
+            if ( is_array( $entry ) && isset( $entry['id'] ) )
+            {
+                $ids[] = (string)$entry['id'];
+            }
+            elseif ( is_object( $entry ) && method_exists( $entry, 'attribute' ) )
+            {
+                $ids[] = (string)$entry->attribute( 'id' );
+            }
+        }
+
+        return $ids;
+    }
+
+    /** The path string of a node, or null when it does not exist. */
+    protected function nodePath( $nodeId )
+    {
+        $row = eZContentObjectTreeNode::fetch( (int)$nodeId, false, false );
+
+        return is_array( $row ) && isset( $row['path_string'] ) ? (string)$row['path_string'] : null;
+    }
+
+    protected function sectionExists( $sectionId )
+    {
+        return eZSection::fetch( (int)$sectionId ) instanceof eZSection;
+    }
+
+    /**
+     * The user or user group an assignment is about.
+     *
+     * @return array 'id', 'is_group', 'users' (accounts below a group)
+     */
+    protected function target( $objectId, $login )
     {
         if ( $login !== null && $login !== '' )
         {
@@ -358,7 +757,8 @@ class expMcpRoleWriteTool extends expMcpToolBase
             throw new RuntimeException( "Object {$objectId} is neither a user nor a user group." );
         }
 
-        return $object;
+        return array( 'id' => (int)$object->attribute( 'id' ), 'is_group' => !$isUser,
+                      'users' => $isUser ? 1 : $this->groupUserCount( $object ) );
     }
 
     /**
@@ -392,50 +792,105 @@ class expMcpRoleWriteTool extends expMcpToolBase
     }
 
     /**
-     * @return int[] The write account and every group it belongs to.
+     * Assigns the role to the object, as role/assign does.
+     *
+     * @param string $limitIdent '' or subtree/section
+     * @param string $limitValue node id (subtree; eZRole::assignToUser() resolves the path) or section id
      */
-    private function ownIdentity()
+    protected function assignToUser( $role, $targetObjectId, $limitIdent, $limitValue )
     {
-        $user = $this->writeGuard->user();
-        $ids  = array_map( 'intval', (array)$user->groups() );
-        $ids[] = (int)$user->attribute( 'contentobject_id' );
-
-        return array_values( array_unique( $ids ) );
+        self::inTransaction( static function () use ( $role, $targetObjectId, $limitIdent, $limitValue )
+        {
+            $role->assignToUser( $targetObjectId, $limitIdent, $limitValue );
+            eZRole::expireCache();
+        } );
     }
 
-    private function assertNotOwnRole( eZRole $role )
+    /** Removes every assignment of the role to the object. */
+    protected function removeUserAssignment( $role, $targetObjectId )
     {
-        $held = array_map( 'intval', (array)eZRole::fetchIDListByUser( $this->ownIdentity() ) );
-        if ( in_array( (int)$role->attribute( 'id' ), $held, true ) )
+        self::inTransaction( static function () use ( $role, $targetObjectId )
         {
-            throw new RuntimeException( sprintf( "The write account '%s' holds the role '%s' itself; expmcp never changes the policies of a role the account it acts as holds.",
-                $this->writeGuard->login(), (string)$role->attribute( 'name' ) ) );
-        }
+            $role->removeUserAssignment( $targetObjectId );
+            eZRole::expireCache();
+        } );
     }
 
-    private function confirmation( $action, $confirm, $users, $confirmUsers, array $details )
+    /**
+     * Runs $fn in one transaction with database errors as exceptions: a
+     * failing statement rolls back and answers an error instead of stopping
+     * the process.
+     */
+    private static function inTransaction( callable $fn )
     {
-        if ( $confirm !== true )
+        expMcpDatasetImportGuard::withDbExceptions( null, static function () use ( $fn )
         {
-            return array( 'action' => $action, 'performed' => false ) + $details + array(
-                'confirmation_required' => true,
-                'message' => "Role changes need \"confirm\": true. Check the details above, then repeat the call with it." );
-        }
-        if ( $users !== null && ( $confirmUsers === null || (int)$confirmUsers !== (int)$users ) )
+            expMcpDatasetImportGuard::transaction( eZDB::instance(), $fn );
+        } );
+    }
+
+    /**
+     * A new, unstored role, with $presetId as its id when given (checked to
+     * be free by the caller).
+     *
+     * @return eZRole
+     */
+    protected function newRole( $name, $presetId )
+    {
+        $role = eZRole::create( (string)$name );
+        if ( $presetId !== null )
         {
-            return array( 'action' => $action, 'performed' => false ) + $details + array(
-                'confirmation_required' => true,
-                'message' => sprintf( 'The target is a group with %d account(s). Repeat the call with "confirm_users": %d.', $users, $users ) );
+            $role->setAttribute( 'id', (int)$presetId );
         }
 
-        return null;
+        return $role;
+    }
+
+    /**
+     * Stores a policy with its limitations, as eZRole::appendPolicy() does,
+     * with $presetId as its id when given (checked to be free by the caller).
+     *
+     * @return int the id of the new policy
+     */
+    protected function appendPolicy( $role, $module, $function, array $limits, $presetId )
+    {
+        if ( $presetId === null )
+        {
+            return (int)$role->appendPolicy( $module, $function, $limits )->attribute( 'id' );
+        }
+        $policy = eZPolicy::create( (int)$role->attribute( 'id' ), $module, $function );
+        $policy->setAttribute( 'original_id', 0 );
+        $policy->setAttribute( 'id', (int)$presetId );
+        self::inTransaction( static function () use ( $policy, $limits )
+        {
+            $policy->store();
+            foreach ( $limits as $identifier => $values )
+            {
+                $policy->appendLimitation( $identifier, $values );
+            }
+        } );
+
+        return (int)$policy->attribute( 'id' );
+    }
+
+    /**
+     * Moves the sequences of $tables past their highest id. Runs outside
+     * any transaction (ALTER TABLE commits implicitly on MySQL).
+     *
+     * @return array per table what was done
+     */
+    protected function correctSequences( array $tables )
+    {
+        $allocator = new expMcpDatasetIdAllocator( expMcpDatasetIdAllocator::MODE_PRESERVE, eZDB::instance() );
+
+        return $allocator->correctSequences( $tables );
     }
 
     /**
      * What the role views do after a change: role caches, the accounts'
      * policy caches, the content view cache.
      */
-    private function expire( array $objectIds )
+    protected function expire( array $objectIds )
     {
         eZRole::expireCache();
         foreach ( $objectIds as $id )
@@ -459,7 +914,7 @@ class expMcpRoleWriteTool extends expMcpToolBase
      *         a limited write account could otherwise add full access to a role and
      *         assign it -- so it is refused instead of skipped.
      */
-    private function grantCheck()
+    protected function grantCheck()
     {
         if ( class_exists( 'expRoleGrantCheck' ) )
         {

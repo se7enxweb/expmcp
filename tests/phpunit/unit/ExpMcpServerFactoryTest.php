@@ -109,7 +109,9 @@ final class ExpMcpServerFactoryTest extends TestCase
             ExpMcpTestSupport::call(2, 'exp_ini_resolve', ['file' => 'site.ini', 'siteaccess' => 'elsewhere']),
         ]);
         self::assertTrue($answers[2]['result']['isError']);
-        self::assertStringStartsWith('Tool execution failed: ', $answers[2]['result']['content'][0]['text']);
+        $payload = json_decode($answers[2]['result']['content'][0]['text'], true);
+        self::assertIsArray($payload, 'a failure is JSON like any other answer');
+        self::assertSame(['error'], array_keys($payload));
         self::assertFalse(class_exists('expMcpDispatcher'), 'the reflection-installed dispatcher of 0.3.x is gone');
     }
 
@@ -170,7 +172,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     {
         $failure = expMcpPresenter::failure(new RuntimeException('Siteaccess x is not permitted.'));
         self::assertTrue($failure->isError);
-        self::assertSame('Tool execution failed: Siteaccess x is not permitted.', $failure->content[0]->text);
+        self::assertSame('{"error":"Siteaccess x is not permitted."}', $failure->content[0]->text);
     }
 
     public function testServiceToolHandlerPassesValuesInParameterOrder(): void

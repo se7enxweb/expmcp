@@ -67,15 +67,16 @@ $descriptors = array(
 
 // PHP_BINARY, not "php" from PATH: the server must run on the interpreter the
 // probe was started with, or a green probe says nothing about that version.
+$serverCommand = sprintf(
+    '%s %s --siteaccess=%s%s%s',
+    escapeshellarg( PHP_BINARY ),
+    escapeshellarg( $rootDir . '/extension/expmcp/bin/php/server.php' ),
+    escapeshellarg( $siteAccess ),
+    $allowWrite ? ' --allow-write' : '',
+    $profile !== '' ? ' --profile=' . escapeshellarg( $profile ) : ''
+);
 $process = proc_open(
-    sprintf(
-        '%s %s --siteaccess=%s%s%s',
-        escapeshellarg( PHP_BINARY ),
-        escapeshellarg( $rootDir . '/extension/expmcp/bin/php/server.php' ),
-        escapeshellarg( $siteAccess ),
-        $allowWrite ? ' --allow-write' : '',
-        $profile !== '' ? ' --profile=' . escapeshellarg( $profile ) : ''
-    ),
+    $serverCommand,
     $descriptors,
     $pipes,
     $rootDir
@@ -97,8 +98,11 @@ $stderrOutput = '';
 /**
  * Sends one JSON-RPC message and, when $id is given, waits for the matching
  * response. Waiting is bounded so a hung server fails the probe.
+ *
+ * $acceptIdless also takes an error response without an id as the answer:
+ * the SDK sends some protocol errors that way (see the conformance section).
  */
-function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30.0 )
+function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30.0, bool $acceptIdless = false )
 {
     fwrite( $pipes[0], json_encode( $message ) . "\n" );
     fflush( $pipes[0] );
@@ -151,6 +155,10 @@ function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30
 
         $decoded = json_decode( trim( $line ), true );
         if ( is_array( $decoded ) && ( $decoded['id'] ?? null ) === $id )
+        {
+            return $decoded;
+        }
+        if ( $acceptIdless && is_array( $decoded ) && ( $decoded['id'] ?? null ) === null && isset( $decoded['error'] ) )
         {
             return $decoded;
         }
@@ -240,6 +248,29 @@ function check( string $label, bool $ok, string $detail = '' )
 
     $failures++;
     fwrite( STDOUT, "  FAIL  {$label}" . ( $detail !== '' ? " — {$detail}" : '' ) . "\n" );
+}
+
+/**
+ * A JSON-RPC conformance point the SDK is known to get wrong. The expected
+ * behaviour passes as "ok"; the behaviour recorded as the known deviation
+ * passes as well, but prints a note, so a change of the SDK in either
+ * direction is noticed. Anything else fails: then the SDK changed into a
+ * third behaviour nobody has looked at.
+ */
+function conformance( string $label, bool $expected, bool $knownDeviation, string $note, string $actual )
+{
+    if ( $expected )
+    {
+        fwrite( STDOUT, "  ok    {$label} (the SDK conforms now; the known deviation can go)\n" );
+        return;
+    }
+    if ( $knownDeviation )
+    {
+        fwrite( STDOUT, "  note  {$label} -- known deviation: {$note}\n" );
+        return;
+    }
+
+    check( $label, false, 'neither the expected behaviour nor the known deviation: ' . $actual );
 }
 
 /**
@@ -827,8 +858,14 @@ fwrite( STDOUT, "\n-- chained --\n" );
 $account = callTool( $pipes, 'exp_user_get', array( 'login' => 'admin' ) );
 if ( !empty( $account['user_id'] ) )
 {
+    // Looked up by id, the login is masked while [Privacy] RedactPersonalData
+    // is on (the caller did not name it); the id is what has to match.
     $byId = callTool( $pipes, 'exp_user_get', array( 'user_id' => (int)$account['user_id'] ) );
-    check( 'exp_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
+    check(
+        'exp_user_get resolves a user id',
+        ( $byId['user_id'] ?? null ) === (int)$account['user_id'] && in_array( $byId['login'] ?? null, array( 'admin', '[redacted]' ), true ),
+        json_encode( array( 'user_id' => $byId['user_id'] ?? null, 'login' => $byId['login'] ?? null ) )
+    );
 }
 else
 {
@@ -958,6 +995,67 @@ if ( $mode === 'read_only' )
         'the call was not refused'
     );
 }
+
+// ── JSON-RPC conformance ─────────────────────────────────────────────────────
+//
+// Points where mcp/sdk deviates from JSON-RPC 2.0 or the MCP lifecycle. They
+// are not expmcp's to fix, so the deviation is recorded and passes with a
+// note; the probe fails only when the behaviour turns into something else.
+// The second initialize runs last: it may leave the session in any state.
+fwrite( STDOUT, "\n-- JSON-RPC conformance --\n" );
+
+$unknown = rpc( $pipes, array( 'jsonrpc' => '2.0', 'id' => ++$nextId, 'method' => 'expmcp/no-such-method' ), $nextId, 10.0, true );
+$code    = $unknown['error']['code'] ?? null;
+conformance(
+    'an unknown method is answered with -32601 (method not found)',
+    $code === -32601,
+    $code === -32600,
+    'answered -32600 (invalid request)',
+    (string)json_encode( $unknown )
+);
+
+$fresh = proc_open( $serverCommand, $descriptors, $freshPipes, $rootDir );
+if ( is_resource( $fresh ) )
+{
+    stream_set_blocking( $freshPipes[1], false );
+    stream_set_blocking( $freshPipes[2], false );
+    $ping = rpc( $freshPipes, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping' ), 1, 15.0, true );
+    fclose( $freshPipes[0] );
+    $stderrOutput .= (string)stream_get_contents( $freshPipes[2] );
+    fclose( $freshPipes[1] );
+    fclose( $freshPipes[2] );
+    proc_close( $fresh );
+
+    conformance(
+        'ping before initialize is answered',
+        is_array( $ping ) && isset( $ping['result'] ) && ( $ping['id'] ?? null ) === 1,
+        is_array( $ping ) && ( $ping['error']['code'] ?? null ) === -32600 && !isset( $ping['id'] ),
+        'refused with -32600 and no id ("a valid session id is required")',
+        (string)json_encode( $ping )
+    );
+}
+else
+{
+    check( 'ping before initialize is answered', false, 'could not start a second server' );
+}
+
+$again = rpc( $pipes, array(
+    'jsonrpc' => '2.0',
+    'id'      => ++$nextId,
+    'method'  => 'initialize',
+    'params'  => array(
+        'protocolVersion' => PROBE_PROTOCOL_VERSION,
+        'capabilities'    => new stdClass(),
+        'clientInfo'      => array( 'name' => 'expmcp-probe', 'version' => '1.0' ),
+    ),
+), $nextId, 10.0, true );
+conformance(
+    'a second initialize is refused with an error that carries its id',
+    is_array( $again ) && isset( $again['error'] ) && ( $again['id'] ?? null ) === $nextId,
+    is_array( $again ) && ( $again['error']['code'] ?? null ) === -32600 && !isset( $again['id'] ),
+    'refused with -32600 but without the request id',
+    (string)json_encode( $again )
+);
 
 // ── teardown ─────────────────────────────────────────────────────────────────
 fclose( $pipes[0] );

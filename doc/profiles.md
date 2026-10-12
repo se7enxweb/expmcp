@@ -39,17 +39,17 @@ Disabled[]=exp_render
 | `core` (default) | The tools of 0.2.0 and the read-only tools of tier 1 | 29 (23 read, 6 write) | 28 (22 read, 6 write) | none |
 | `content` | Content, locations, URLs, metadata, with their write tools | 21 (15 read, 6 write) | 18 (13 read, 5 write) | node, object, version, urlalias, location, relation, translation |
 | `users` | Accounts, groups, roles, policies, access, audit | 8 (6 read, 2 write) | 6 (4 read, 2 write) | user, usergroup, role, policy, sessionadmin |
-| `system` | Configuration, templates, modules, caches, cronjobs, schema, checks | 19 (17 read, 2 write) | 18 (16 read, 2 write) | system, cache, cronjob, ini, extension, package, workflow |
+| `system` | Configuration, templates, modules, caches, cronjobs, schema, checks, sections and states, dataset export and import | 24 (19 read, 5 write) | 22 (17 read, 5 write) | system, cache, cronjob, ini, extension, package, workflow |
 | `shop` | Orders, products, currencies, VAT, information collections | 6 (6 read) | 6 (6 read) | order, product, basket, currency, vat, discount, payment, shipping, wishlist |
 | `services` | The expservices bridge | 3 (2 read, 1 write) | 1 (1 read) | every `exp_svc_*` |
-| `all` | Everything this server can register | all 49 (37 read, 12 write) | 42 (32 read, 10 write) | all |
+| `all` | Everything this server can register | all 54 (39 read, 15 write) | 46 (33 read, 13 write) | all |
 
 "Listed" is what the profile names in expmcp.ini. "Registered on a plain installation" is what
 `ext:expmcp:tools --profiles` reports on an Exponential 6 installation without the optional parts
-some tools need, with the shipped `[Tools] Disabled[]=exp_render`, and with the write tools counted
+some tools need, with the shipped `[Tools] Disabled[]` (`exp_render`, `exp_dataset_export`), and with the write tools counted
 as if the write gate were open. The counts leave out:
 
-- **tools switched off by `[Tools] Disabled[]`** (`exp_render` by default);
+- **tools switched off by `[Tools] Disabled[]`** (`exp_render` and `exp_dataset_export` by default);
 - **tools whose optional part is missing.** They are not registered at all, whatever the profile:
   `exp_access_check` needs the kernel class `expContentAccessReport`, `exp_audit` the audit trail
   (`expAudit`), `exp_content_job` and `exp_content_job_write` content jobs (`expContentJob`),

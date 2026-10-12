@@ -39,13 +39,22 @@ class expMcpServiceCatalog
 {
     const PREFIX          = 'exp_svc_';
     const MAX_NAME_LENGTH = 64;
-    const CACHE_VERSION   = 4;
+    const CACHE_VERSION   = 5;
 
-    /** Method name prefixes that always make a service a write. */
-    const WRITE_VERBS = 'set|add|remove|delete|del|update|create|insert|move|copy|swap|hide|unhide|reveal|publish|unpublish|purge|empty|clear|kill|revoke|cancel|assign|unassign|grant|lock|unlock|restore|trash|install|uninstall|import|send|reset|rename|sort|approve|reject|store|save|write|upload|edit|change|enable|disable|activate|deactivate|register|unregister|subscribe|unsubscribe|run|execute|regenerate|rebuild|reindex|flush|expire|drop|truncate|merge|split|attach|detach|link|unlink|vote|rate';
+    /**
+     * Verbs that make a service a write: as the first word of the method
+     * name always, as any other word of the name of an undeclared service.
+     */
+    const WRITE_VERBS = 'set|add|remove|delete|del|update|create|insert|move|copy|swap|hide|unhide|reveal|publish|unpublish|purge|empty|clear|kill|revoke|cancel|assign|unassign|grant|lock|unlock|restore|trash|install|uninstall|import|send|reset|rename|sort|approve|reject|store|save|write|upload|edit|change|enable|disable|activate|deactivate|register|unregister|subscribe|unsubscribe|run|execute|regenerate|rebuild|reindex|flush|expire|drop|truncate|merge|split|attach|detach|link|unlink|vote|rate|mark|toggle|increment|decrement|sync|apply|modify|replace|append|push|clone|duplicate|invalidate|touch|notify|login|logout|generate|put|patch';
 
-    /** Method name prefixes that make an undeclared service a read. */
+    /** Verbs that, as the whole first word of its name, make an undeclared service a read. */
     const READ_VERBS = 'get|list|fetch|find|search|count|describe|read|show|has|is|exists|resolve|check|info';
+
+    /**
+     * Particles that turn a reading verb into a writing one when they follow
+     * it as the second word: checkIn, checkOut, logOut, signOff.
+     */
+    const PHRASAL_PARTICLES = array( 'in', 'out', 'up', 'off', 'on', 'over', 'back', 'down', 'away' );
 
     /** @var array|null */
     private static $definitions = null;
@@ -175,16 +184,25 @@ class expMcpServiceCatalog
     /**
      * Whether a service counts as writing. Reading has to be shown, writing
      * is the default: a service is a read only when its declaration says so
-     * (write => false, or read => true) or its name starts with a reading
-     * verb (get, list, fetch, ...). A declaration saying write, or a name
-     * starting with a writing verb (set, add, remove, ...), always makes it
+     * (write => false, or read => true), or, undeclared, when its name reads
+     * unambiguously as a read. A declaration saying write, or a name whose
+     * first word is a writing verb (set, add, remove, ...), always makes it
      * a write, whatever else is declared. A missing or wrong declaration
      * then costs a read, never an unguarded write.
+     *
+     * The name is read word by word (camelCase and snake_case), never by
+     * prefix: "getOrCreate", "fetchAndStore" and "readMarkAll" begin with a
+     * reading verb and still write, and "getaway" does not begin with "get".
+     * An undeclared service is a read only when the whole first word is a
+     * reading verb (READ_VERBS), no other word is a writing verb
+     * (WRITE_VERBS), and the second word is no particle that makes a
+     * phrasal verb of the first (checkIn, checkOut).
      */
     public static function isWrite( $method, array $decl )
     {
-        $method = (string)$method;
-        if ( !empty( $decl['write'] ) || preg_match( '/^(' . self::WRITE_VERBS . ')(?![a-z])/', $method ) )
+        $words = self::methodWords( (string)$method );
+        $first = $words[0] ?? '';
+        if ( !empty( $decl['write'] ) || self::isVerb( $first, self::WRITE_VERBS ) )
         {
             return true;
         }
@@ -194,7 +212,43 @@ class expMcpServiceCatalog
             return false;
         }
 
-        return !preg_match( '/^(' . self::READ_VERBS . ')(?![a-z])/', $method );
+        if ( !self::isVerb( $first, self::READ_VERBS ) )
+        {
+            return true;
+        }
+        if ( isset( $words[1] ) && in_array( $words[1], self::PHRASAL_PARTICLES, true ) )
+        {
+            return true;
+        }
+        foreach ( array_slice( $words, 1 ) as $word )
+        {
+            if ( self::isVerb( $word, self::WRITE_VERBS ) )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The words of a method name, lower case: camelCase, PascalCase,
+     * snake_case and digits split apart ("getHTMLByID2" -> get, html, by,
+     * id, 2).
+     *
+     * @return string[]
+     */
+    public static function methodWords( $method )
+    {
+        $words = preg_split( '/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])/', (string)$method, -1, PREG_SPLIT_NO_EMPTY );
+
+        return array_map( 'strtolower', $words ?: array() );
+    }
+
+    /** Whether $word is exactly one of the verbs in the "|"-separated $verbs. */
+    private static function isVerb( $word, $verbs )
+    {
+        return $word !== '' && in_array( $word, explode( '|', $verbs ), true );
     }
 
     /**

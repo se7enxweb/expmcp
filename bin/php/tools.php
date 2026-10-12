@@ -108,7 +108,22 @@ if ( $options['json'] )
 
 foreach ( $tools as $tool )
 {
-    $cli->output( $tool['name'] . ( $tool['write'] ? '  [write, gated]' : '  [read-only]' )
+    // A tool outside the write gate is not read-only by that alone: one with
+    // side effects (exp_render compiles templates and fills caches) carries
+    // readOnlyHint false and is labelled as such.
+    if ( $tool['write'] )
+    {
+        $label = '  [write, gated]';
+    }
+    else if ( isset( $tool['annotations']['readOnlyHint'] ) && $tool['annotations']['readOnlyHint'] === false )
+    {
+        $label = '  [side effects]';
+    }
+    else
+    {
+        $label = '  [read-only]';
+    }
+    $cli->output( $tool['name'] . $label
                   . ( $tool['generated'] ? '  [generated]' : '' )
                   . ( $tool['active'] ? '  registered: ' : '  not registered: ' ) . $tool['reason'] );
     $description = $tool['description'];

@@ -16,7 +16,8 @@ your administration siteaccess.
 - Optional: `ezfind` with a running Solr for `exp_solr_query`;
   `ezformtoken`, active with its event listener, for the admin console, the
   self-test and the settings view's refresh (every form action there is
-  refused without it).
+  refused without it); `zip` (and `gd` for placeholder images) for the
+  dataset export and import ([doc/dataset.md](doc/dataset.md)).
 
 ## 2. Put the extension in place
 
@@ -140,17 +141,21 @@ it caches settings.
 
 ## 7. Give the module to the right roles
 
-The admin module `mcp` has two policy functions:
+The admin module `mcp` has three policy functions:
 
 | Function | Allows |
 |---|---|
 | `mcp/dashboard` | Dashboard, tools, log and settings views (read only); shows the Setup > MCP menu entry |
 | `mcp/console` | Console and self-test, which start the server as a process |
+| `mcp/dataset_export` | The dataset export view and the download of its packages (also asked of the account behind `exp_dataset_export`) |
 
-The Administrator role (`*/*`) has both. For other roles, add a policy in
+The Administrator role (`*/*`) has all three. For other roles, add a policy in
 Setup > Roles and policies > the role > Edit > New policy, module `mcp`,
 function `dashboard` (or `console`). Give `mcp/console` only to people who
-may start processes on the server.
+may start processes on the server, and `mcp/dataset_export` only to people
+who may take (anonymized) data out of the installation. The dataset export
+and import stay off until `[Dataset] AllowExport` / `AllowImport` are set
+([doc/dataset.md](doc/dataset.md)).
 
 ## 8. Verify
 
@@ -291,11 +296,11 @@ deliberately.
 
 ## 11. Schedule the housekeeping
 
-The cronjob part `mcp` rotates the log, removes stale state files and runs
-the self-test. Hourly, as the installation's owner:
+The cronjob part `mcp` rotates the log, removes stale state files and expired
+dataset export runs, and runs the self-test. Optional, and once a day is enough. As the installation's owner:
 
 ```cron
-17 * * * *  cd /path/to/exponential && nice -n 15 php runcronjobs.php -q -s <siteaccess> mcp
+23 4 * * *  cd /path/to/exponential && nice -n 15 php runcronjobs.php -q -s <siteaccess> mcp
 ```
 
 Use a siteaccess where expmcp is active. Details in

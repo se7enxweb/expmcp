@@ -1,12 +1,12 @@
 <?php
 /**
- * Attrappen der Kernel-Klassen, die ezmcp-Werkzeuge in den hier getesteten
- * Pfaden berühren (#756). Nachgestellt ist nur, was aus der Installation käme:
- * aufgelöste INI-Werte und ihre Herkunft. Das Werkzeug selbst läuft echt.
+ * Stubs of the kernel classes that expmcp tools touch on the paths tested
+ * here. Only what would come from the installation is faked: resolved INI
+ * values and their origin. The tool itself runs for real.
  *
- * Eine "Datei" ist ein Eintrag in eZINI::$fixtures:
+ * A "file" is an entry in eZINI::$fixtures:
  *   'site.ini' => array(
- *       'values'     => array( 'Block' => array( 'Name' => 'Wert' ) ),
+ *       'values'     => array( 'Block' => array( 'Name' => 'Value' ) ),
  *       'placements' => array( 'Block' => array( 'Name' => 'settings/site.ini' ) ),
  *   )
  */
@@ -60,8 +60,8 @@ if (!class_exists('eZINI', false)) {
         }
 
         /**
-         * Wie im Kernel: gibt die Herkunft zurück. (Dass der echte Aufruf die
-         * Werte der Instanz dabei zerstört, fängt das Werkzeug selbst ab.)
+         * As in the kernel: returns the origin. (That the real call destroys
+         * the instance's values in the process is handled by the tool itself.)
          */
         public function groupPlacements()
         {

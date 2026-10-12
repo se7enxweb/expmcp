@@ -1,56 +1,56 @@
 <?php
 /**
- * Schwärzt Geheimnisse in allem, was ein ezmcp-Werkzeug zurückgibt (#756).
+ * Redacts secrets in everything an expmcp tool returns.
  *
- * **Warum es das gibt.** Was ein Werkzeug liefert, landet wörtlich im Kontext
- * des Sprachmodells, das es aufruft — und von dort in Sitzungsprotokollen,
- * Zusammenfassungen und Tickets. `ez_ini_resolve` gab bis #756 den
- * produktiven `ApiKey`, `SearchServerUserPass`, `MargeriteSecret` und das
- * Datenbankpasswort im Klartext aus; `ez_content_get` auf einem Benutzerobjekt
- * den Passwort-Hash (`eZUserType::toString()` ist
- * `login|email|hash|hash_type|enabled`); `ez_log_tail` jede Zeile, die ein
- * Auth-Header oder ein `password=` im Log hinterlassen hat.
+ * **Why it exists.** Whatever a tool returns ends up verbatim in the context
+ * of the language model that called it — and from there in session logs,
+ * summaries and tickets. Before this class existed, `exp_ini_resolve` printed
+ * the production `ApiKey`, `SearchServerUserPass`, application secrets and
+ * the database password in clear text; `exp_content_get` on a user object
+ * printed the password hash (`eZUserType::toString()` is
+ * `login|email|hash|hash_type|enabled`); `exp_log_tail` printed every line an
+ * auth header or a `password=` had left in the log.
  *
- * **Wo es sitzt.** `expMcpToolBase::guard()` schickt jedes Ergebnis und jede
- * Fehlermeldung hier durch. Jede öffentliche `run*`-Methode eines Werkzeugs
- * läuft über `guard()`, und jeder registrierte Handler ruft eine solche
- * Methode — `ExpMcpRedactionCoverageTest` wird rot, wenn ein Werkzeug an diesem
- * Weg vorbei ausgibt. Werkzeuge, die die Struktur ihrer Antwort besser kennen
- * (`ez_ini_resolve`, `ez_content_get`, `ez_log_tail`), schwärzen zusätzlich
- * selbst; die zentrale Stelle ist das Netz darunter, nicht der Ersatz.
+ * **Where it sits.** `expMcpToolBase::guard()` sends every result and every
+ * error message through here. Every public `run*` method of a tool goes
+ * through `guard()`, and every registered handler calls such a method —
+ * `ExpMcpRedactionCoverageTest` fails when a tool returns output past this
+ * path. Tools that know the structure of their answer better
+ * (`exp_ini_resolve`, `exp_content_get`, `exp_log_tail`) redact on their own
+ * as well; the central place is the safety net underneath, not a substitute.
  *
- * **Was geschwärzt wird.**
- *   1. Werte unter einem Schlüssel, dessen Name nach Geheimnis aussieht
- *      (`isSecretName()`, Liste in SECRET_NAME_SUFFIXES). Bei Arrays jedes
- *      Blatt einzeln; Schlüssel und Form bleiben stehen.
- *   2. Das `value` eines Eintrags, dessen `setting`/`element`/`identifier`/
- *      `name`/`field` einen solchen Namen trägt — so geben `ez_ini_resolve`
- *      und `ez_content_get` Name und Wert aus.
- *   3. In jeder Zeichenkette: Zugang in URLs (`scheme://user:pass@host`),
- *      `Authorization:`-Kopfzeilen, `Bearer …`, `Cookie:`, JWTs, bcrypt-/
- *      argon2-Hashes, PEM-Schlüssel und `name=wert` / `name: wert` /
- *      `"name": "wert"` / `[name] => wert` mit geheimem Namen.
+ * **What is redacted.**
+ *   1. Values under a key whose name looks like a secret (`isSecretName()`,
+ *      list in SECRET_NAME_SUFFIXES). For arrays every leaf on its own; keys
+ *      and shape stay.
+ *   2. The `value` of an entry whose `setting`/`element`/`identifier`/
+ *      `name`/`field` carries such a name — that is how `exp_ini_resolve`
+ *      and `exp_content_get` return name and value.
+ *   3. In every string: credentials in URLs (`scheme://user:pass@host`),
+ *      `Authorization:` headers, `Bearer …`, `Cookie:`, JWTs, bcrypt/argon2
+ *      hashes, PEM keys and `name=value` / `name: value` /
+ *      `"name": "value"` / `[name] => value` with a secret name.
  *
- * Ein geschwärzter Wert wird zu `[redacted: set, n chars]` oder
- * `[redacted: empty]` — die Länge sagt, ob der Wert plausibel ist, und gibt
- * nichts von ihm preis. Kein Präfix, keine Endung, kein Hash des Werts.
+ * A redacted value becomes `[redacted: set, n chars]` or
+ * `[redacted: empty]` — the length tells whether the value is plausible and
+ * gives nothing of it away. No prefix, no suffix, no hash of the value.
  *
- * **Es gibt keinen Schalter, der das abstellt.** Kein Werkzeug-Parameter,
- * keine INI-Einstellung. Die INI kann die Liste nur *verlängern*
- * (`[RedactionSettings] AdditionalSecretNames[]`); ausgenommen wird nur, was
- * hier im Code steht und im Review gesehen wurde. Wer einen Wert wirklich
- * braucht, liest die INI auf der Platte.
+ * **There is no switch to turn this off.** No tool parameter, no INI
+ * setting. The INI can only *extend* the list
+ * (`[RedactionSettings] AdditionalSecretNames[]`); the only exceptions are
+ * the ones written here in the code and seen in review. Whoever really needs
+ * a value reads the INI on disk.
  */
 class expMcpRedactor
 {
     /**
-     * Ein Name gilt als geheim, wenn er — kleingeschrieben und ohne alles
-     * außer Buchstaben und Ziffern — auf eines dieser Stücke endet. `key`
-     * deckt `ApiKey`, `APIKey`, `PrivateKey`, `X-Api-Key`, `api_key` ab,
-     * `pass` auch `SearchServerUserPass`, `salt` auch `PasswordSalt`,
-     * `passphrase` auch `JWT_PASSPHRASE`.
+     * A name counts as secret when — lower-cased and stripped of everything
+     * but letters and digits — it ends in one of these pieces. `key` covers
+     * `ApiKey`, `APIKey`, `PrivateKey`, `X-Api-Key`, `api_key`; `pass` also
+     * `SearchServerUserPass`, `salt` also `PasswordSalt`, `passphrase` also
+     * `JWT_PASSPHRASE`.
      *
-     * Erweitern: hier ergänzen (gilt überall) oder in der Installation per
+     * To extend: add here (applies everywhere) or per installation with
      * `[RedactionSettings] AdditionalSecretNames[]` in expmcp.ini.
      */
     const SECRET_NAME_SUFFIXES = array(
@@ -73,60 +73,60 @@ class expMcpRedactor
     );
 
     /**
-     * Namen, die auf ein geheimes Stück enden und trotzdem keins tragen —
-     * jeder Eintrag in dieser Installation nachgesehen (#756). Hier und nur
-     * hier; die INI kann nichts ausnehmen.
+     * Names that end in a secret piece and still carry no secret — each
+     * entry checked against a real installation. Here and only here; the INI
+     * cannot exempt anything.
      */
     const NON_SECRET_NAMES = array(
-        'charspertoken',            // ezfindrag.ini: Zeichen je Token, eine Zahl
-        'iedisablewithpassword',    // site.ini: Liste von Klassen-IDs
-        'policylistchangepassword', // role.ini: Richtlinienliste user/password
-        'ezformtoken',              // Name der Extension in Ladelisten
-        'prompttokens',             // Verbrauch aus der Antwort des Modells (#818)
+        'charspertoken',            // ezfindrag.ini: characters per token, a number
+        'iedisablewithpassword',    // site.ini: list of class IDs
+        'policylistchangepassword', // role.ini: policy list user/password
+        'ezformtoken',              // name of the extension in load lists
+        'prompttokens',             // usage figures from a language model's answer
         'completiontokens',
         'totaltokens',
     );
 
     /**
-     * Endungen, die ein geheimes Stück enthalten, ohne eins zu sein. Ein
-     * öffentlicher Schlüssel ist öffentlich; `bypass` endet auf `pass`.
+     * Endings that contain a secret piece without being one. A public key
+     * is public; `bypass` ends in `pass`.
      */
     const NON_SECRET_SUFFIXES = array(
         'publickey',
         'bypass',
-        'maxtokens',   // MaxTokens, PlanMaxTokens: Deckel in ezfindrag.ini/ezai.ini (#818)
+        'maxtokens',   // MaxTokens, PlanMaxTokens: limits in ezfindrag.ini/ezai.ini
     );
 
     /**
-     * Schlüssel, unter denen ein Eintrag den *Namen* des Werts neben sich
-     * trägt (Regel 2).
+     * Keys under which an entry carries the *name* of the value next to it
+     * (rule 2).
      */
     const NAME_CARRIERS = array( 'setting', 'element', 'identifier', 'name', 'field', 'attribute_identifier' );
 
     /**
-     * Muster für Freitext, in dieser Reihenfolge. Ersetzt wird immer der
-     * ganze Wert, nie ein Teil: nichts bleibt stehen, woran sich der Wert
-     * wiedererkennen oder ergänzen ließe.
+     * Patterns for free text, in this order. The whole value is always
+     * replaced, never a part: nothing is left by which the value could be
+     * recognised or completed.
      */
     const TEXT_PATTERNS = array(
-        // PEM-Blöcke zuerst, bevor die Zeilenmuster sie zerlegen.
+        // PEM blocks first, before the line patterns take them apart.
         '#-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END \1PRIVATE KEY(?: BLOCK)?-----|$)#s' => '[redacted private key]',
-        // Zugang in URLs steht nicht hier, sondern in redactUrlUserinfo():
-        // bis zum letzten "@" braucht eine Entscheidung, kein Muster (#818).
-        // Auth- und Cookie-Kopfzeilen: der ganze Rest der Zeile.
+        // Credentials in URLs are not handled here but in redactUrlUserinfo():
+        // "up to the last @" needs a decision, not a pattern.
+        // Auth and cookie headers: the whole rest of the line.
         '#\b((?:proxy-)?authorization|set-cookie|cookie)(\s*[:=]\s*)[^\r\n"\'}]+#i' => '$1$2[redacted]',
-        // Bearer-Token ohne Kopfzeile davor.
+        // Bearer token without a header in front.
         '#\bBearer\s+[A-Za-z0-9\-._~+/]+=*#i' => 'Bearer [redacted]',
-        // JWT (Kopf und Nutzlast beginnen beide mit "{" → eyJ).
+        // JWT (header and payload both start with "{" → eyJ).
         '#\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*#' => '[redacted jwt]',
-        // Passwort-Hashes mit Kennung ($2y$…, $argon2id$…). Die md5-Hashes
-        // der alten eZ-Hash-Typen sehen aus wie jede remote_id und lassen
-        // sich hier nicht erkennen; die schwärzt ez_content_get an der Quelle.
+        // Password hashes with an identifier ($2y$…, $argon2id$…). The md5
+        // hashes of the old eZ hash types look like any remote_id and cannot
+        // be recognised here; exp_content_get redacts those at the source.
         '#\$(?:2[abxy]|argon2(?:id|i|d)?)\$[^\s|"\',;]+#' => '[redacted hash]',
     );
 
     /**
-     * Ein privater Schlüssel über mehrere Zeilen (redactLines(), #818).
+     * A private key spanning several lines (redactLines()).
      */
     const PEM_REDACTED = '[redacted private key]';
     const PEM_BEGIN    = '#-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----#';
@@ -146,6 +146,15 @@ class expMcpRedactor
      * redactEmails(), see EMAIL_FILE_SUFFIXES.
      */
     const EMAIL_PATTERN = '#(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)*\.([A-Za-z]{2,})(?![A-Za-z0-9\-])#';
+
+    /**
+     * The same for Unicode text: letters of any script in the local part
+     * and the domain (an IDN such as "anna@müller.de", "jürgen.x@schule.de"),
+     * a punycode top-level part ("xn--p1ai"), and the "@" also URL-encoded
+     * as "%40". Used when the text is valid UTF-8; EMAIL_PATTERN (plus
+     * "%40") otherwise.
+     */
+    const EMAIL_PATTERN_UNICODE = '#(?<![\p{L}\p{M}\p{N}._%+\-])[\p{L}\p{M}\p{N}._%+\-]+?(?:@|%40)[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}\-]*[\p{L}\p{M}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}\-]*[\p{L}\p{M}\p{N}])?)*\.(\p{L}{2,}|xn--[A-Za-z0-9\-]+)(?![\p{L}\p{M}\p{N}\-])#iu';
 
     /** Retina image names ("icon@2x.png") look like addresses and are none. */
     const EMAIL_FILE_SUFFIXES = array( 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'pdf' );
@@ -173,8 +182,8 @@ class expMcpRedactor
     private $suffixes;
 
     /**
-     * @param string[] $additionalSuffixes Aus `[RedactionSettings]
-     *        AdditionalSecretNames[]`; verlängert die Liste, verkürzt sie nie.
+     * @param string[] $additionalSuffixes From `[RedactionSettings]
+     *        AdditionalSecretNames[]`; extends the list, never shortens it.
      */
     public function __construct( array $additionalSuffixes = array() )
     {
@@ -192,8 +201,8 @@ class expMcpRedactor
     }
 
     /**
-     * Baut den Redactor aus expmcp.ini. Ohne Block nur mit der eingebauten
-     * Liste — fehlende Konfiguration heißt nie „weniger schwärzen".
+     * Builds the redactor from expmcp.ini. Without the block, only with the
+     * built-in list — missing configuration never means "redact less".
      */
     public static function fromIni( eZINI $ini )
     {
@@ -230,7 +239,7 @@ class expMcpRedactor
             }
         }
 
-        // Plural zählt mit: Keys, Tokens, Passwords.
+        // Plurals count too: Keys, Tokens, Passwords.
         $singular = str_ends_with( $normalised, 's' ) ? substr( $normalised, 0, -1 ) : $normalised;
 
         foreach ( $this->suffixes as $suffix )
@@ -245,9 +254,9 @@ class expMcpRedactor
     }
 
     /**
-     * Ersetzt einen Wert durch seine Beschreibung. Arrays behalten Schlüssel
-     * und Form, jedes Blatt wird einzeln ersetzt. Wahrheitswerte bleiben: sie
-     * sagen nichts, was die Beschreibung nicht auch sagte.
+     * Replaces a value by its description. Arrays keep keys and shape, every
+     * leaf is replaced on its own. Booleans stay: they say nothing the
+     * description would not say as well.
      */
     public function mask( $value )
     {
@@ -281,9 +290,9 @@ class expMcpRedactor
     }
 
     /**
-     * Die zentrale Schwärzung: läuft über eine ganze Werkzeug-Antwort.
+     * The central redaction: runs over a whole tool answer.
      *
-     * @return mixed Dieselbe Form, mit geschwärzten Werten.
+     * @return mixed The same shape, with redacted values.
      */
     public function redact( $data )
     {
@@ -302,11 +311,11 @@ class expMcpRedactor
             return $data;
         }
 
-        // Ein Werkzeug, das selbst geschwärzt hat, markiert das mit
-        // `redacted => true` (strikt bool: aus einer INI oder einem Log kommt
-        // nur eine Zeichenkette, also lässt sich die Marke nicht einschleusen).
-        // Dann bleibt die Herkunft (defined_in, origins) lesbar, statt dass
-        // der Pfad der Datei als Geheimnis maskiert wird.
+        // A tool that has redacted on its own marks that with
+        // `redacted => true` (strictly bool: an INI or a log only yields a
+        // string, so the marker cannot be smuggled in). The origin
+        // (defined_in, origins) then stays readable instead of the file path
+        // being masked as a secret.
         $selfRedacted = ( $data['redacted'] ?? null ) === true;
 
         $namedSecret = false;
@@ -345,8 +354,8 @@ class expMcpRedactor
     }
 
     /**
-     * Schwärzt Geheimnisse in Freitext: Logzeilen, Fehlermeldungen, URLs,
-     * rohe Solr-Antworten.
+     * Redacts secrets in free text: log lines, error messages, URLs, raw
+     * Solr responses.
      */
     public function redactText( $text )
     {
@@ -367,12 +376,11 @@ class expMcpRedactor
     }
 
     /**
-     * Schwärzt eine Folge von Zeilen, die zusammengehören (ein Logfenster).
-     * Anders als redactText() Zeile für Zeile führt das einen Zustand über
-     * die Zeilen: ein privater Schlüssel steht über viele Zeilen, und nur die
-     * erste trägt das BEGIN (#818). Schneidet das Fenster mitten in einen
-     * Block — das BEGIN liegt davor, das END darin —, gehört alles vor dem
-     * END zum Block.
+     * Redacts a sequence of lines that belong together (a log window).
+     * Unlike redactText() line by line, this carries state across the lines:
+     * a private key spans many lines, and only the first carries the BEGIN.
+     * If the window cuts into a block — the BEGIN lies before it, the END
+     * inside —, everything before the END belongs to the block.
      *
      * @param iterable<string> $lines
      * @return string[]
@@ -389,7 +397,7 @@ class expMcpRedactor
 
             if ( !$wasInPem && self::endsPemBlock( (string)$line ) && !self::beginsPemBlock( (string)$line ) )
             {
-                // END ohne BEGIN im Fenster: alles davor war Körper.
+                // END without BEGIN in the window: everything before was key body.
                 foreach ( $result as $k => $unused )
                 {
                     $result[$k] = self::PEM_REDACTED;
@@ -404,11 +412,11 @@ class expMcpRedactor
     }
 
     /**
-     * Eine Zeile aus einem Strom, mit dem PEM-Zustand des Aufrufers. Für
-     * Leser, die eine Datei von vorn Zeile für Zeile durchgehen und nicht
-     * alles im Speicher halten (ez_log_tail mit Filter).
+     * One line from a stream, with the caller's PEM state. For readers that
+     * walk a file from the start line by line and do not keep everything in
+     * memory (exp_log_tail with a filter).
      *
-     * @param bool $inPem Zustand vor der Zeile; wird auf den danach gesetzt.
+     * @param bool $inPem State before the line; set to the state after it.
      */
     public function redactLine( $line, &$inPem )
     {
@@ -428,9 +436,9 @@ class expMcpRedactor
 
         if ( self::beginsPemBlock( $line ) )
         {
-            // Beginnt hier ein Block, der in dieser Zeile nicht endet, läuft
-            // der Zustand weiter. Das TEXT_PATTERN schwärzt die Zeile ab dem
-            // BEGIN ohnehin bis zum Ende.
+            // If a block starts here that does not end on this line, the
+            // state carries on. The TEXT_PATTERN redacts the line from the
+            // BEGIN to its end anyway.
             $inPem = preg_match( '#-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY(?: BLOCK)?-----.*?-----END \1PRIVATE KEY(?: BLOCK)?-----#s', $line ) !== 1;
         }
 
@@ -445,13 +453,20 @@ class expMcpRedactor
     public function redactEmails( $text )
     {
         $text = (string)$text;
-        if ( !str_contains( $text, '@' ) )
+        if ( !str_contains( $text, '@' ) && stripos( $text, '%40' ) === false )
         {
             return $text;
         }
 
+        // Unicode-aware where the text allows it (/u fails on invalid
+        // UTF-8, which would black out the whole text); otherwise the ASCII
+        // pattern, with a URL-encoded "@" read as one.
+        $pattern = preg_match( '//u', $text ) === 1
+            ? self::EMAIL_PATTERN_UNICODE
+            : str_replace( '+@[', '+?(?:@|%40)[', self::EMAIL_PATTERN ) . 'i';
+
         return self::failClosed( preg_replace_callback(
-            self::EMAIL_PATTERN,
+            $pattern,
             static function ( array $m ) {
                 return in_array( strtolower( $m[1] ), self::EMAIL_FILE_SUFFIXES, true ) ? $m[0] : self::EMAIL_REDACTED;
             },
@@ -489,6 +504,18 @@ class expMcpRedactor
     public function redactPersonalText( $text )
     {
         return $this->redactIpAddresses( $this->redactEmails( $text ) );
+    }
+
+    /**
+     * A message that leaves the server outside a tool answer (an error
+     * message, stderr): secrets always, e-mail and IP addresses as well
+     * when $personal ([Privacy] RedactPersonalData) is on.
+     */
+    public function redactMessage( $text, $personal )
+    {
+        $text = $this->redactText( (string)$text );
+
+        return $personal ? $this->redactPersonalText( $text ) : $text;
     }
 
     /**
@@ -589,23 +616,23 @@ class expMcpRedactor
     }
 
     /**
-     * Zugang in URLs: `scheme://user:pass@host`, `scheme://token@host`, auch
-     * JSON-escapt (`https:\/\/…`, so steht es in ezfindrag-Logs).
+     * Credentials in URLs: `scheme://user:pass@host`, `scheme://token@host`,
+     * also JSON-escaped (`https:\/\/…`, as it appears in ezfindrag logs).
      *
-     * Bis #818 endete der Zugang am ersten `/`, `@` oder `?` — ein Passwort
-     * mit `/` oder `@` blieb ganz oder zum Rest stehen. Ein Passwort *darf*
-     * diese Zeichen nach RFC 3986 nicht roh enthalten, tut es in einer
-     * DSN aber trotzdem. Deshalb gilt jetzt: bis zum **letzten** `@` des
-     * Tokens, sobald vor dem ersten `/` ein `:` steht, das keine Portnummer
-     * einleitet (`host:8983/…`), oder das Token gar keinen Pfad hat. Sonst
-     * (`https://host/wiki/@-Zeichen`, `…?q=a@b.de`) ist das `@` Teil von Pfad
-     * oder Abfrage, und geschwärzt wird nur, was vor dem ersten `/` bis zu
-     * einem `@` steht.
+     * An earlier version ended the credentials at the first `/`, `@` or `?`
+     * — a password containing `/` or `@` stayed wholly or partly visible. By
+     * RFC 3986 a password *must not* contain these characters raw, but in a
+     * DSN it does anyway. So the rule is now: up to the **last** `@` of the
+     * token, as soon as there is a `:` before the first `/` that does not
+     * start a port number (`host:8983/…`), or the token has no path at all.
+     * Otherwise (`https://host/wiki/@-sign`, `…?q=a@b.de`) the `@` is part of
+     * path or query, and only what stands before the first `/` up to an `@`
+     * is redacted.
      *
-     * Bekannte Lücke: ein Passwort, das nur aus Ziffern besteht und dann ein
-     * `/` enthält (`user:12/34@db`), sieht aus wie ein Port und bleibt
-     * stehen. Umgekehrt schwärzt `u:p@host:8080/x@y` bis zum zweiten `@` —
-     * zu viel, nicht zu wenig.
+     * Known gap: a password made only of digits that then contains a `/`
+     * (`user:12/34@db`) looks like a port and stays visible. Conversely,
+     * `u:p@host:8080/x@y` is redacted up to the second `@` — too much, not
+     * too little.
      */
     private function redactUrlUserinfo( $text )
     {
@@ -644,17 +671,17 @@ class expMcpRedactor
     }
 
     /**
-     * name=wert, name: wert, "name": "wert", 'name' => 'wert',
-     * [name] => wert, \"name\":\"wert\" — geschwärzt nur, wenn der Name nach
-     * Geheimnis aussieht. Die Entscheidung trifft isSecretName(), damit Liste
-     * und Ausnahmen für Text und Struktur dieselben sind.
+     * name=value, name: value, "name": "value", 'name' => 'value',
+     * [name] => value, \"name\":\"value\" — redacted only when the name
+     * looks like a secret. isSecretName() decides, so that list and
+     * exceptions are the same for text and structure.
      *
-     * Bis #818 war das ein einziges preg_replace_callback, dessen Muster den
-     * Wert mitverschluckte — auch bei einem harmlosen Namen. In
-     * `{"msg":"password=\"x\""}` fraß `"msg":` den String bis zum ersten `"`
-     * und `password=` bekam nie einen eigenen Treffer. Jetzt findet das
-     * Muster nur Name und Trenner; das Ende des Werts bestimmt
-     * valueEnd(), und nur bei einem geheimen Namen wird er übersprungen.
+     * An earlier version was a single preg_replace_callback whose pattern
+     * swallowed the value as well — even for a harmless name. In
+     * `{"msg":"password=\"x\""}`, `"msg":` consumed the string up to the
+     * first `"` and `password=` never got a match of its own. Now the pattern
+     * finds only name and separator; valueAt() determines where the value
+     * ends, and it is skipped only for a secret name.
      */
     private function redactNamedValues( $text )
     {
@@ -681,8 +708,8 @@ class expMcpRedactor
 
             if ( !$this->isSecretName( $name ) || $valueStart >= $length )
             {
-                // Nur den Namen überspringen: im Trenner und im Wert können
-                // weitere Paare stehen ("msg":"password=…").
+                // Skip only the name: separator and value may contain
+                // further pairs ("msg":"password=…").
                 $out    .= substr( $text, $offset, $nameStart + strlen( $name ) - $offset );
                 $offset  = $nameStart + strlen( $name );
                 continue;
@@ -693,7 +720,7 @@ class expMcpRedactor
 
             if ( $value === null )
             {
-                // Kein Wert (Zeilenende, Trennzeichen): nichts zu schwärzen.
+                // No value (end of line, delimiter): nothing to redact.
                 $offset = $valueStart;
                 continue;
             }
@@ -706,7 +733,7 @@ class expMcpRedactor
     }
 
     /**
-     * Wo der Wert ab $pos endet und wodurch er ersetzt wird.
+     * Where the value starting at $pos ends and what replaces it.
      *
      * @return array{end:int, replacement:string}|null
      */
@@ -715,14 +742,14 @@ class expMcpRedactor
         $length = strlen( $text );
         $rest   = substr( $text, $pos );
 
-        // Schon geschwärzt, auch in Anführungszeichen: bleibt, wie es ist.
+        // Already redacted, also in quotes: stays as it is.
         if ( preg_match( '#^(?:\\\\*["\'])?\[redacted#', $rest ) )
         {
             return null;
         }
 
-        // var_dump (eZDebug::dumpVariable()): string(N) "…" ist nicht
-        // escapt, die Länge in Bytes ist die einzige verlässliche Grenze.
+        // var_dump (eZDebug::dumpVariable()): string(N) "…" is not
+        // escaped, the length in bytes is the only reliable boundary.
         if ( preg_match( '#^string\((\d+)\)\s*"#', $rest, $head ) )
         {
             $end = $pos + strlen( $head[0] ) + (int)$head[1] + 1;
@@ -732,18 +759,18 @@ class expMcpRedactor
         {
             return array( 'end' => $pos + strlen( $head[0] ), 'replacement' => '[redacted]' );
         }
-        // var_dump array(N) { … } und object(Klasse)#n (m) { … }.
+        // var_dump array(N) { … } and object(Class)#n (m) { … }.
         if ( preg_match( '#^(?:array\(\d+\)|object\([^)]*\)\#\d+\s*\(\d+\))\s*\{#', $rest, $head ) )
         {
             return array( 'end' => self::closingBracket( $text, $pos + strlen( $head[0] ) - 1 ), 'replacement' => '[redacted]' );
         }
 
-        // "wert", \"wert\", \\\"wert\\\" … — eine Anführung hinter beliebig
-        // vielen Backslashes (jede JSON-Ebene verdoppelt sie und legt einen
-        // dazu: 0, 1, 3, 7). Geschlossen wird von derselben Ebene: ein Quote,
-        // vor dem c Backslashes stehen mit c mod (2n+2) = n. Tiefer escapte
-        // Quotes im Wert (\\\" auf Ebene 1) und escapte Backslashes schließen
-        // damit nicht zu früh.
+        // "value", \"value\", \\\"value\\\" … — a quote behind any number
+        // of backslashes (each JSON level doubles them and adds one: 0, 1,
+        // 3, 7). It is closed by the same level: a quote preceded by c
+        // backslashes with c mod (2n+2) = n. Quotes escaped deeper inside the
+        // value (\\\" on level 1) and escaped backslashes therefore do not
+        // close too early.
         if ( preg_match( '#^(\\\\*)(["\'])#', $rest, $q ) )
         {
             $n      = strlen( $q[1] );
@@ -771,13 +798,13 @@ class expMcpRedactor
 
         // print_r "Array ( … )", "stdClass Object ( … )"; var_export
         // "array ( … )", "(object) array( … )", "\Foo::__set_state(array( … ))"
-        // — bis zur Gegenklammer.
+        // — up to the matching bracket.
         if ( preg_match( '#^(?:Array|(?:\(object\)\s*)?array|[A-Za-z_\\\\][A-Za-z0-9_\\\\]* Object|\\\\?[A-Za-z_][A-Za-z0-9_\\\\]*::__set_state)\s*\(#', $rest, $head ) )
         {
             return array( 'end' => self::closingBracket( $text, $pos + strlen( $head[0] ) - 1 ), 'replacement' => '[redacted]' );
         }
 
-        // JSON-Array, -Objekt oder Klammer: bis zur Gegenklammer.
+        // JSON array, object or parenthesis: up to the matching bracket.
         if ( $rest[0] === '[' || $rest[0] === '{' || $rest[0] === '(' )
         {
             return array( 'end' => self::closingBracket( $text, $pos ), 'replacement' => '[redacted]' );
@@ -792,10 +819,10 @@ class expMcpRedactor
     }
 
     /**
-     * Position hinter der Klammer, die die bei $open schließt. Zeichenketten
-     * in doppelten Anführungszeichen zählen nicht mit (`["a]b"]`); einfache
-     * schon, weil ein Apostroph in print_r-Ausgabe kein String ist. Ohne
-     * Gegenklammer: bis zum Ende des Texts — lieber zu viel als ein Rest.
+     * Position after the bracket that closes the one at $open. Strings in
+     * double quotes do not count (`["a]b"]`); single ones do, because an
+     * apostrophe in print_r output is no string. Without a matching bracket:
+     * up to the end of the text — better too much than a leftover.
      */
     private static function closingBracket( $text, $open )
     {
@@ -813,7 +840,7 @@ class expMcpRedactor
                 $i++;
                 continue;
             }
-            // var_dump-Strings sind nicht escapt: über die Länge springen.
+            // var_dump strings are not escaped: jump over their length.
             if ( $c === 's' && preg_match( '#\Gstring\((\d+)\)\s*"#', $text, $m, 0, $i ) )
             {
                 $i += strlen( $m[0] ) + (int)$m[1];
@@ -844,9 +871,9 @@ class expMcpRedactor
     }
 
     /**
-     * Ein Muster, das scheitert (Backtrack-Limit bei riesigem Text, kaputtes
-     * Muster nach einer Änderung), liefert null. Dann geht nicht der
-     * ungeprüfte Text hinaus, sondern gar keiner.
+     * A pattern that fails (backtrack limit on huge text, a broken pattern
+     * after a change) returns null. Then not the unchecked text goes out,
+     * but none at all.
      */
     private static function failClosed( $result )
     {

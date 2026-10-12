@@ -15,6 +15,7 @@ Every view has tabs to the others.
 | Log | `mcp/log` | `mcp/dashboard` | The end of the server log, filtered and paged |
 | Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved per allowed siteaccess, with the file of every value |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs the protocol probe and keeps the result |
+| Dataset export | `mcp/dataset` | `mcp/dataset_export` | Runs an anonymized dataset export from a configured rule file, shows its report, offers the package for download |
 
 ### View parameters
 
@@ -36,17 +37,23 @@ falls back to the default.
 | Console | `(siteaccess)` | An allowed siteaccess; otherwise the current one or the first allowed |
 | Log | `(level)`, `(audit)`, `(search)`, `(offset)` | See [Log](#log) |
 | Self-test | `(siteaccess)` | An allowed siteaccess, preselected in the form |
+| Dataset export | `(run)` | A run id (16 hex digits); otherwise the newest run |
+| Dataset export | `(download)` | A run id whose package is to be downloaded |
 
 ## Permissions
 
-The module defines two policy functions:
+The module defines three policy functions:
 
 - **`mcp/dashboard`** — every view that only reads: dashboard, tools, log,
   settings. The Setup menu entry is shown with this policy.
 - **`mcp/console`** — the console and the self-test, which start the server
   as a process on the host.
+- **`mcp/dataset_export`** — the dataset export view and the download of its
+  packages. The tab is shown only with this policy. It is also what
+  `exp_dataset_export` asks of its account. Give it only to people who may
+  take data out of the installation.
 
-A role with all modules (`*/*`, as the default Administrator role) has both.
+A role with all modules (`*/*`, as the default Administrator role) has all three.
 To give an editor group read access only, add a policy *Module: mcp,
 Function: dashboard* to its role (Roles and policies > the role > New
 policy). Give `mcp/console` only to people who may start processes on the
@@ -112,8 +119,10 @@ too. That is intended: the console is a diagnostic for holders of
 `mcp/console`, and the server is still read-only and limited to the
 allowlisted siteaccess. It offers only what such a server registers: a tool
 in `[Tools] Disabled[]` or one whose optional part is missing is not in the
-list. A tool that must stay out of the console belongs in `Disabled[]`, not
-merely outside the profile.
+list. A read tool with side effects is left out as well: `exp_render` fills
+caches and carries no read-only hint, so the console does not offer it even
+where the profile has it. A tool that must stay out of the console belongs in
+`Disabled[]`, not merely outside the profile.
 
 1. Pick the tool and the siteaccess. The form starts with example
    arguments, so a first run shows something.
@@ -197,6 +206,37 @@ only on the button (a POST with the form token).
 Time limit: `[AdminSettings] SelfTestTimeout`. The same test runs from the
 command line (`ext:expmcp:selftest`) and from the cronjob part `mcp`.
 
+## Dataset export
+
+`mcp/dataset` runs the anonymized dataset export ([dataset.md](dataset.md)) for installations
+without a shell and without an MCP client. It needs the policy `mcp/dataset_export` (checked by the
+view itself as well as by the kernel) and `[Dataset] AllowExport=true` for every request; with the
+export off it says so and shows no runs.
+
+- **Rule file**: a select of `[Dataset] RuleFiles[]`. There is no upload and no free path.
+- **Dry run** selects and counts only; **Start** builds the package. Both are POSTs with the form
+  token, and nothing runs without `ezformtoken` active. There is no way to override the leak scan
+  here: a package with findings is not built. Dismiss a false positive in the rule file
+  (`[Anonymize] LeakAllow[]`, `LeakAllowLocation[]`, `LeakAllowEmailDomain[]`); the global override
+  is `dataset_export.php --allow-findings` on the shell.
+- A run advances by `[Dataset] WebSliceSeconds` per request; the page then shows the phase and the
+  progress and a **Continue** button. Nothing re-posts by itself. A reload shows the run without
+  advancing it (post/redirect/get to `mcp/dataset/(run)/<run_id>`).
+- **Report** of the run: counts, the attributes exported in clear text (with the number of objects
+  and the reason), the leak findings (masked), the cut relations, the rejected values and the
+  warnings. No content value is shown; the report holds none.
+- **Recent runs**: the last ten, with result, size estimate and package.
+- **Download**: `mcp/dataset/(download)/<run_id>` streams the package of a finished run; each
+  download is an `AUDIT dataset.export.download` line.
+- **Expiry**: runs and packages older than `[Dataset] KeepPackagesHours` are removed on every visit,
+  by the next export and by the cronjob part `mcp` (which covers every siteaccess's var directory).
+- **Errors**: a failed run shows the exception class and a fixed text; the detail is only in the
+  run's `error.log`, never on the page.
+
+Runs live in `<VarDir>/expmcp/dataset/<run_id>/` of the siteaccess the admin runs on, packages in
+`[Dataset] PackageDir`. The view uses the export engine directly; it needs no MCP SDK and starts no
+process.
+
 ## Look and translations
 
 Templates are in `design/admin/templates/mcp/`, which every administration
@@ -223,10 +263,11 @@ keep the classes they loaded at start.
 
 ## State
 
-The module keeps small JSON files in `<var dir>/mcp/`:
+The module keeps small JSON files in `var/mcp/` (fixed, under the installation root):
 `selftest-last.json`, `settings-<siteaccess>.json`, `tools-<siteaccess>.json`.
 The cronjob part `mcp` and `ext:expmcp:prune` remove stale temporary files
-there; the stored results are kept.
+there; the stored results are kept. Dataset export runs are kept separately,
+in `<VarDir>/expmcp/dataset/`, see [Dataset export](#dataset-export).
 
 ## What is written where
 

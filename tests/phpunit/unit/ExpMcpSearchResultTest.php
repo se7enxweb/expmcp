@@ -97,14 +97,14 @@ final class ExpMcpSearchResultTest extends TestCase
 
     public function testSnippetDropsTagsAndEntities(): void
     {
-        $snippet = expMcpSearchTool::snippet("Die <b>Br&uuml;che</b> &amp; <em>Prozent</em>\n\n  rechnen");
+        $snippet = expMcpSearchTool::snippet("Count <b>caf&eacute;s</b> &amp; <em>percent</em>\n\n  values");
 
-        self::assertSame('Die Brüche & Prozent rechnen', $snippet);
+        self::assertSame('Count cafés & percent values', $snippet);
     }
 
     public function testSnippetIsCut(): void
     {
-        $snippet = expMcpSearchTool::snippet(str_repeat('wort ', 100));
+        $snippet = expMcpSearchTool::snippet(str_repeat('word ', 100));
 
         self::assertNotNull($snippet);
         self::assertLessThanOrEqual(201, mb_strlen($snippet));

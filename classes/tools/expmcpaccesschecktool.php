@@ -64,7 +64,11 @@ class expMcpAccessCheckTool extends expMcpToolBase
             if ( $node_id !== null )
             {
                 $subject = eZContentObjectTreeNode::fetch( (int)$node_id );
-                if ( !$subject instanceof eZContentObjectTreeNode )
+                // In the bridge a node the current user may not read is
+                // answered exactly like a missing one: no object id, no
+                // other message, so the check cannot probe what exists.
+                if ( !$subject instanceof eZContentObjectTreeNode
+                     || ( $this->runAsCurrentUser && !$this->userMayReadNode( $subject ) ) )
                 {
                     return array( 'error' => "Node {$node_id} does not exist." );
                 }
@@ -72,7 +76,8 @@ class expMcpAccessCheckTool extends expMcpToolBase
             elseif ( $object_id !== null )
             {
                 $subject = eZContentObject::fetch( (int)$object_id );
-                if ( !$subject instanceof eZContentObject )
+                if ( !$subject instanceof eZContentObject
+                     || ( $this->runAsCurrentUser && !$this->userMayReadObject( $subject ) ) )
                 {
                     return array( 'error' => "Object {$object_id} does not exist." );
                 }

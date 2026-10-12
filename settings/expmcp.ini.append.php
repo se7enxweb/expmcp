@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=3.0.0
+Version=4.0.0
 
 # How long an idle session of the stdio transport lives, in seconds.
 # Default 30 days.
@@ -135,8 +135,11 @@ Enabled[]
 # exp_render is off until it is chosen: rendering a node fills the view
 # cache and runs template code with side effects (view counters, cache
 # blocks), see doc/tools.md.
+# exp_dataset_export is off until it is chosen as well: it reads the whole
+# selection of a rule file and writes a package file, see doc/dataset.md.
 Disabled[]
 Disabled[]=exp_render
+Disabled[]=exp_dataset_export
 
 [ToolProfile_core]
 Description=The tools of 0.2.0 and the read-only tools of tier 1: content, configuration, templates, classes, users, URLs, access, modules, extensions, caches and search. Fits clients that accept about 40 tools.
@@ -224,7 +227,7 @@ Patterns[]=exp_svc_policy_*
 Patterns[]=exp_svc_sessionadmin_*
 
 [ToolProfile_system]
-Description=Running the installation: configuration, templates, modules, extensions, caches, cronjobs, workflows, schema and system checks, and the generated services of the domains system, cache, cronjob, ini, extension, package and workflow.
+Description=Running the installation: configuration, templates, modules, extensions, caches, cronjobs, workflows, schema and system checks, sections and object states, dataset export and import, and the generated services of the domains system, cache, cronjob, ini, extension, package and workflow.
 Tools[]
 Tools[]=exp_system_info
 Tools[]=exp_ini_resolve
@@ -245,6 +248,11 @@ Tools[]=exp_db_schema
 Tools[]=exp_system_check
 Tools[]=exp_workflow
 Tools[]=exp_inventory
+Tools[]=exp_dataset_export
+Tools[]=exp_dataset_inspect
+Tools[]=exp_dataset_import
+Tools[]=exp_section_write
+Tools[]=exp_state_write
 Patterns[]
 Patterns[]=exp_svc_system_*
 Patterns[]=exp_svc_cache_*
@@ -319,6 +327,50 @@ AllowedWriteServices[]
 # write gate; empty allows none.
 AllowedNativeFunctions[]
 
+[Dataset]
+# Export, anonymization and import of a dataset (exp_dataset_export,
+# exp_dataset_inspect, exp_dataset_import, the admin view mcp/dataset and
+# bin/php/dataset_*.php). See doc/dataset.md.
+#
+# The export reads everything a rule file selects and writes an anonymized
+# package. Off until this is true; the admin view and the tool also need the
+# policy mcp/dataset_export, the tool additionally has to be removed from
+# [Tools] Disabled[]. A package with leak findings is never built by the
+# admin view or the tool; the rule file can dismiss single false positives
+# ([Anonymize] LeakAllow[]), and the only global override is
+# bin/php/dataset_export.php --allow-findings on the shell.
+AllowExport=false
+
+# The import creates languages, sections, states, classes, content, roles
+# and accounts. Off until this is true; the tool also needs the write gate,
+# a write account with full access (every module, every function) and, for
+# step 5 (roles and policies), [Security] AllowRoleWrite=true.
+AllowImport=false
+
+# Rule files the admin view and exp_dataset_export may use, as paths relative
+# to the installation root (or absolute). Nothing else can be chosen, so no
+# caller can make the export read an arbitrary file. The CLI takes any path.
+RuleFiles[]
+
+# Where packages are written and where exp_dataset_inspect/import read them.
+# Empty: <VarDir>/expmcp/dataset/packages. Relative paths start at the
+# installation root. The export writes a deny file (.htaccess, index.html)
+# into it and into the run directory, in case it lies below the document
+# root.
+PackageDir=
+
+# Finished packages are deleted after this many hours. The cronjob part
+# "mcp" and dataset_export.php prune the var directory of every siteaccess.
+KeepPackagesHours=24
+
+# How long one request of the admin view and one call of a dataset tool may
+# work before it answers with a run_id to continue with.
+WebSliceSeconds=20
+ToolSliceSeconds=25
+
+# Above this many objects exp_dataset_import recommends the CLI instead.
+ToolMaxObjects=500
+
 [Privacy]
 # Personal data (e-mail addresses, IP addresses, user agents, names and
 # addresses of customers, ...) in the answers of exp_audit, exp_commerce,
@@ -372,23 +424,22 @@ LegacyToolNames=disabled
 LegacySettings=enabled
 
 [RedactionSettings]
-# Jede Werkzeug-Antwort laeuft durch expMcpRedactor (#756): Werte unter Namen,
-# die nach Geheimnis aussehen, erscheinen nur als "[redacted: set, n chars]"
-# bzw. "[redacted: empty]"; Zugang in URLs, Authorization-Kopfzeilen, Bearer-
-# Token, password=/api_key=/token= in Freitext werden zu "[redacted]".
+# Every tool answer goes through expMcpRedactor: values under names that look
+# like a secret appear only as "[redacted: set, n chars]" or
+# "[redacted: empty]"; credentials in URLs, Authorization headers, bearer
+# tokens, password=/api_key=/token= in free text become "[redacted]".
 #
-# Eingebaut sind die Endungen key, secret, password, passwd, pwd, pass, token,
+# Built in are the endings key, secret, password, passwd, pwd, pass, token,
 # credential(s), authorization, passwordhash, salt, passphrase, cookie,
-# sessid, dsn — verglichen
-# kleingeschrieben und ohne Nicht-Alphanumerisches, also trifft "key" auch
-# ApiKey, APIKey, api_key, X-Api-Key. Liste und Ausnahmen:
-# expMcpRedactor::SECRET_NAME_SUFFIXES / NON_SECRET_NAMES.
+# sessid, dsn — compared lower-cased and without non-alphanumeric
+# characters, so "key" also matches ApiKey, APIKey, api_key, X-Api-Key. List
+# and exceptions: expMcpRedactor::SECRET_NAME_SUFFIXES / NON_SECRET_NAMES.
 #
-# Hier laesst sich die Liste nur VERLAENGERN, etwa fuer einen Namen, der ein
-# Geheimnis traegt und auf nichts davon endet:
+# Here the list can only be EXTENDED, e.g. for a name that carries a secret
+# and ends in none of these:
 #   AdditionalSecretNames[]=Pepper
-# Ausnehmen oder abschalten laesst sich nichts, weder hier noch per
-# Werkzeug-Parameter. Wer einen Wert braucht, liest die INI auf der Platte.
+# Nothing can be exempted or switched off, neither here nor by a tool
+# parameter. Whoever needs a value reads the INI on disk.
 AdditionalSecretNames[]
 
 */ ?>

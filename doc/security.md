@@ -18,6 +18,13 @@ Summary:
   never offers write tools. Use stdio on a workstation; put a reverse proxy
   in front of HTTP on a server.
 - **Every completed write is an AUDIT log line.**
+- **Dataset export and import are off by default** and gated separately
+  (`[Dataset] AllowExport`, `AllowImport`, the policy `mcp/dataset_export`,
+  `*/*` for the import); the export is default-deny anonymization with a
+  leak scan, and no original file ever leaves the server.
+- **Returned content is data, not instructions.** The server's
+  `initialize` instructions say so to the client, and error messages and
+  stderr are redacted like answers.
 
 ## The siteaccess allowlist
 
@@ -110,7 +117,7 @@ own policy checks decide:
 | create content | `content/create` for that class under the parent node, in the language created in (the default language when none is given) |
 | update content | `content/edit` on the object, in its initial language (the one that is edited) |
 | delete content | `content/remove` on the object, then the kernel's removal information for the whole subtree (see below) |
-| purge one trashed object | `content/remove` on the object |
+| purge one trashed object | `content/remove` on the object; `content/cleantrash` when only the trash row is left and the object cannot be loaded. Checked before the confirmation preview |
 | empty the trash (`purge_all`) | `content/cleantrash` |
 | restore from trash | `content/restore` on the object and `content/create` of its class below the target node (as content/restore) |
 | change a class | `class/update` |
@@ -260,10 +267,15 @@ location /mcp {
 
 ## Read-only tools that deserve a thought
 
-- **`exp_log_tail`** reads any file below `var/log`, given relative to it
-  (subdirectories included, e.g. `expmcp/…`; the listing without `file`
-  shows only the files directly in `var/log`). Path traversal is blocked by
-  real-path containment. Secrets are always redacted and, while
+- **`exp_log_tail`** reads any file below `var/log` of the installation and
+  below the `log` directory of the started siteaccess's own `VarDir` (for
+  example `var/shop/log/error.log`), given relative to the first or with
+  the second's path in front (subdirectories included, e.g. `expmcp/…`; the
+  listing without `file` shows only the files directly in each directory).
+  The log directories of other siteaccesses are not read, and a VarDir that
+  is absolute or contains `..` is ignored. Every answer names the directory
+  (`log_dir`), the `scope` (`installation` or `siteaccess`) and the
+  `siteaccess`. Path traversal is blocked by real-path containment. Secrets are always redacted and, while
   `[Privacy] RedactPersonalData` is on, e-mail and IP addresses as well, but
   the logs may still contain internal details or other personal data. Do not allow a siteaccess for agents
   that must not see them.
@@ -271,7 +283,13 @@ location /mcp {
   **`exp_content_get`** returns any object by id. Treat everything stored in
   the content tree of an allowed siteaccess as readable by the agent.
 - **`exp_fetch`** executes only fetches whose declared operation types are all
-  `read`.
+  `read` (an array or a plain string), and never a raw fetch
+  (`ezfind/rawSolrRequest`, anything named `raw*`): those pass a free request
+  to a backend and would go around the restrictions of `exp_solr_query`.
+- **`exp_template_resolve`** refuses a template path that is not a `.tpl`
+  path below `templates/`: `..`, backslashes, NUL bytes, absolute file system
+  paths (`//…`, a drive letter, `~`) and URL schemes are answered with an
+  error, the same rule as `exp_template_inspect check` and `exp_render`.
 - **`exp_system_info`** reports the absolute installation root and the
   database name (not credentials).
 - **`exp_ini_resolve`** can read any INI setting of the siteaccess, which
@@ -306,7 +324,8 @@ location /mcp {
   searches as `[Services] ServiceUserLogin` (the anonymous user when empty)
   and finds what that account may read. Choosing a powerful account there
   widens what the search reveals; leaving it empty keeps it to what a
-  visitor sees.
+  visitor sees. Its `language` argument only widens the language filter of
+  eZ Find for the call, not the account's rights.
 - **`exp_audit`** runs as `[Services] ServiceUserLogin` and answers only what that account's
   `audit/read` policy (with its `Channel` limitation) allows. Logins, the actor, IP addresses and user
   agents are redacted by default, and event objects keep their name only when they are not people.
@@ -395,12 +414,18 @@ customers, phone numbers, password hashes, session ids and tokens. It applies to
   attribute is masked always, whatever the setting. In bridge mode the whole account value is
   withheld.
 - `exp_solr_query`: documents of user classes are filtered out of the query itself
-  (`-meta_class_identifier_ms:(...)` as an extra `fq`). Redacting only the answer was not enough:
+  (`-meta_class_identifier_ms:(...)` as an extra `fq`; for a KNN filter the
+  exclusion is also its `preFilter`, see below). Redacting only the answer was not enough:
   `q`, `fq` and `sort` on their account or text fields, read back through `num_found` and the order
   of the ids, gave the values away one letter at a time. For the same reason local params are allowed only as one exact KNN filter
   (`{!knn f=<field> topK=<n>}[<numbers>]` in `fq`): `join`, `graph`, `parent`, `child`, `mlt` and
   the like run an inner query over every document, and recognising them by pattern lost to every
-  new spelling (escapes, Unicode whitespace) Solr still reads. Relevance is computed from term statistics over the whole index, user documents
+  new spelling (escapes, Unicode whitespace) Solr still reads. A KNN filter collects its `topK`
+  nearest over the whole index first, so a plain exclusion `fq` would only remove the user documents
+  among them afterwards (`topK=500` gave 499 hits, and `num_found` would count how many user
+  documents lie near a vector). While redacting, the tool therefore rebuilds the one allowed KNN form
+  to take the exclusion as its `preFilter`; a client cannot name a `preFilter` itself. The hits of
+  such a filter come back in index order, without score. Relevance is computed from term statistics over the whole index, user documents
   included, so the answer carries none: no `score` or `[explain]` in `fl`, `sort` only by stored
   fields (index order when none is given), and no functions (`docfreq`, `ttf`, `idf`, `query()`
   and the function parsers `frange`, `func`, `boost`). Escapes that cannot be resolved are refused,
@@ -412,8 +437,19 @@ customers, phone numbers, password hashes, session ids and tokens. It applies to
   `zkHost`, `solrUrl`, `crossCollection`, `xcjf`) after resolving Lucene escapes, since Solr
   unescapes a quoted `_query_` value before reading its local params (`fromInde\x=` is `fromIndex=`).
 - `exp_log_tail`: e-mail and IP addresses in the lines, before the `contains` filter is applied.
-- `exp_user_get`: the e-mail of the account.
- Information collection
+- `exp_user_get`: the e-mail of the account, and its login and name (the name is the person's full name; the login often a name or an
+  address itself) unless the account was looked up by exactly that login, so a
+  `user_id` cannot be used to read logins.
+- Error messages and stderr: the message of a tool failure, a boot error on
+  stderr of the server, and the stderr shown by the console, the self-test
+  and `console ext:expmcp:call` are redacted like a tool answer (secrets
+  always; e-mail and IP addresses while redaction is on, and also when
+  `expmcp.ini` cannot be read).
+- E-mail masking reads Unicode: addresses with letters of any script, an
+  internationalised domain (`anna@müller.de`), a punycode top-level part and
+  a URL-encoded `%40` are masked like plain ASCII addresses.
+
+Information collection
 values are not returned at all unless asked for and redaction is off; session lists are counts only.
 Switching redaction off hands the data to the AI client and its provider: decide that as you would
 for any data processor.
@@ -427,11 +463,15 @@ denies all; an unlisted generated write tool is not even registered), as `WriteU
 expservices' POST/token check satisfied through `$trustRequest` for exactly that call.
 
 **A service counts as a read only when it shows it**: its declaration says `write => false` (or
-`read => true`), or its method name starts with a reading verb (`get`, `list`, `fetch`, `find`,
-`search`, `count`, `describe`, `read`, `show`, `has`, `is`, `exists`, `resolve`, `check`, `info`).
-Everything else is a write. A declared write, or a name starting with a writing verb (`set`, `add`,
-`remove`, `delete`, ...), is a write whatever else is declared. A missing or wrong declaration thus
-costs a read, never an unguarded write.
+`read => true`), or its method name reads unambiguously as a read. The name is read word by word
+(camelCase and snake_case), never by prefix: an undeclared service is a read only when the whole
+first word is a reading verb (`get`, `list`, `fetch`, `find`, `search`, `count`, `describe`, `read`,
+`show`, `has`, `is`, `exists`, `resolve`, `check`, `info`), no other word of the name is a writing
+verb, and the second word is no particle that makes a phrasal verb of the first (`checkIn`,
+`checkOut`). `getOrCreate`, `fetchAndStore` and `readMarkAll` therefore count as writes, and `getaway`
+is no `get`. Everything else is a write. A declared write, or a name whose first word is a writing
+verb (`set`, `add`, `remove`, `delete`, `mark`, `toggle`, `login`, ...), is a write whatever else is
+declared. A missing or wrong declaration thus costs a read, never an unguarded write.
 
 Native ezjscore functions run only when `AllowedNativeFunctions[]` names them and only behind the
 write gate, because nothing declares whether they write. They run as `WriteUserLogin` (which needs
@@ -466,6 +506,73 @@ an account allowed to edit content that other code turns into rights (a workflow
 reads permissions from content) is outside what expmcp can see. Give the write account only the
 rights the agent should have; that remains the actual limit.
 
+## Dataset export and import
+
+The dataset feature ([dataset.md](dataset.md)) takes data out of an installation and writes a whole
+installation's worth into another, so it has gates of its own on top of the ones above.
+
+**Export** reads everything a rule file selects.
+
+- Off until `[Dataset] AllowExport=true`, for every entry point.
+- The admin view `mcp/dataset` and the tool need the policy **`mcp/dataset_export`** (the tool
+  checks it for the account the call runs as: the write account when the write gate is open, else
+  `[Services] ServiceUserLogin`, else anonymous). Only the Administrator role has it in a new
+  installation; grant it only to whoever may take data out. The CLI is gated by the shell account,
+  and `--user` records the run for an account that must hold the policy.
+- `exp_dataset_export` is in the shipped `[Tools] Disabled[]`; it is registered only once an
+  operator removes it from there, and never through the in-process bridge.
+- The admin view and the tool take a rule file only from `[Dataset] RuleFiles[]`: no upload, no free
+  path, so no caller can make the export read an arbitrary file. Packages are inspected and imported
+  only from inside `[Dataset] PackageDir` (`..` and outside paths refused).
+- What leaves: **default-deny** anonymization (every value replaced unless `Keep[]` names it), never
+  user accounts, never an original file (generated placeholders of the same type and size), then a
+  **leak scan** (e-mail, IBAN, phone, IP, deny-listed names) that stops the package. Single false
+  positives are dismissed in the rule file (`LeakAllow[]`, `LeakAllowLocation[]`,
+  `LeakAllowEmailDomain[]`); the only global override is `dataset_export.php --allow-findings` on
+  the shell - neither the admin view nor the MCP tool can set it. The report lists every attribute
+  exported in clear text and masked findings only.
+- Pseudonyms are keyed with a per-run secret that never leaves the run directory (the public rule
+  file checksum is never a key); remote ids the kernel did not generate are pseudonymized; URL
+  aliases and wildcards are off by default and replaced segment by segment when on; dates move by a
+  random per-run offset; comments and processing instructions never pass.
+- Packages and run directories are written `0640`/`0750`, protected by deny files (`.htaccess`,
+  `index.html`) and removed after `[Dataset] KeepPackagesHours` (in the var directory of every
+  siteaccess). When a run ends, the files that hold source values or keys (staging copy,
+  selection, secret) are removed at once; an error's detail stays in the run's `error.log`.
+
+**Import** creates languages, sections, states, classes, content, roles, policies and test
+accounts. It treats the package as untrusted input, whoever made it.
+
+- Off until `[Dataset] AllowImport=true`. The tool needs the write gate; tool and CLI need an
+  importing account with **`*/*`**: the import creates roles and policies, so a limited account
+  could widen its own rights through it. Step 5 (roles and policies) additionally needs `[Security]
+  AllowRoleWrite=true`, for the tool and the CLI, like `exp_role_write`; the CLI also needs the
+  siteaccess on `[Security] AllowedSiteAccesses[]`, as does `dataset_target_prepare.php`.
+- Dry run by default; a real run needs `confirm_objects` equal to the package's object count and
+  `confirm_package` equal to the package sha256 of the dry run, so a confirmation never covers
+  another file.
+- Denied datatypes (`ezuser`, `ezinisetting`, `ezpackage`, `ezsubtreesubscription`: accounts,
+  settings, packages, subscriptions) are never created or written; accounts are never imported, not
+  even the administrator with matching ids; test accounts only from the rule file, with strong
+  passwords. Serialized class fields must be lists of texts (no PHP objects), package files must
+  carry the id of their name, duplicate ZIP entries refuse the package, file names a web server
+  executes are refused and only a fixed list of file extensions is imported. Kernel tables are never
+  written as extra tables; wildcards leading outside the installation are refused. Details:
+  [dataset.md](dataset.md#what-an-import-refuses).
+- `*/*` policies of the package and role assignments outside the package are left out unless the
+  rule file says `[Import] AllowFullAccessRoles=true`; a role the importing account or its groups
+  hold is never changed.
+- Database errors are exceptions during the whole import: a failing step is rolled back and never
+  leaves a half-written transaction or a stopped process.
+- The preflight refuses every id or remote id collision instead of letting the kernel overwrite a
+  foreign record (on SQLite even a unique-index clash deletes the other row). **Never import into a
+  populated installation**; the safe target is a fresh one with its own database and var directory.
+- A matched role keeps a `*/*` policy the target has, and the import never removes an assignment,
+  so the importing account cannot lock itself out.
+
+Every export, download and import step is an `AUDIT dataset.*` line without any value
+([Audit trail](#audit-trail)).
+
 ## Tool profiles narrow, never widen
 
 `[Tools] Profile`, `Enabled[]`, `Disabled[]` and `--profile` only choose among the tools the other
@@ -474,9 +581,11 @@ allowlist. `Disabled[]` is the kill switch for a single tool and wins over every
 
 ## The admin module
 
-- Two policy functions: `mcp/dashboard` (every view that only reads) and
+- Three policy functions: `mcp/dashboard` (every view that only reads),
   `mcp/console` (the console and the self-test, which start the server
-  process). Grant `mcp/console` only to people who may run the server.
+  process) and `mcp/dataset_export` (the dataset export view and the download
+  of its packages). Grant `mcp/console` only to people who may run the
+  server, `mcp/dataset_export` only to people who may take data out.
 - Running anything needs a POST with a valid form token. The views act on a
   POST only when ezformtoken really checks it: the extension is in
   `ActiveExtensions[]`, its `request/input` listener is registered and it is
@@ -491,6 +600,9 @@ allowlist. `Disabled[]` is the kill switch for a single tool and wins over every
   siteaccess, and `[Tools] Disabled[]` still removes a tool there. A tool an
   operator wants out of reach of the console belongs in `Disabled[]`, not
   merely outside the profile.
+- The console offers only tools registered as read-only **without side
+  effects**: `exp_render`, which fills caches and carries no read-only hint,
+  is not offered even where the profile has it.
 - The processes it starts get none of the web server's environment
   variables, only `PATH`, `HOME` and `LANG`, and run at `nice` priority with a timeout.
 - See [admin-module.md](admin-module.md).
@@ -507,7 +619,11 @@ WARNING   AUDIT content.delete {"node_id":455,"object_id":585,"affected_nodes":2
 Actions: `content.create`, `content.update`, `content.delete`,
 `trash.restore`, `trash.purge`, `trash.purge_all`, `class.set_field`, `class.add_attribute`,
 `class.remove_attribute`, `class.set_attribute_field`, `cache.clear`, `autoload.regen`,
-`user.*`, `location.*`, `meta.*`, `url.*`, `role.*`, `job.cancel`, `service.call`, `service.native`.
+`class.create`, `user.*`, `location.*`, `meta.*`, `url.*`, `role.*`, `section.*`, `state.*`, `job.cancel`,
+`service.call`, `service.native`; and the dataset runs `dataset.export`, `dataset.export.download`,
+`dataset.import`, `dataset.import.start` and `dataset.import.step<N>` (rule file and package
+checksums, counts, mode, entry point, account, result, also `failed` and `interrupted`; never a
+value).
 
 Where the kernel has an audit trail (expAudit), every one of them is also
 recorded as the event `system.mcp.<action>` (the taxonomy branch

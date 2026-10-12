@@ -86,6 +86,10 @@
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Dataset export</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -373,14 +377,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Server-Sent Events</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>stateless</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>with sessions</source>
         <translation type="unfinished"></translation>
     </message>
@@ -654,6 +650,237 @@
     </message>
 </context>
 <context>
+    <name>extension/mcp/dataset</name>
+    <message>
+        <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New export</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dry run</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Run %run</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Package built</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Aborted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>leak findings allowed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Started from</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%done of %total objects written, %percent% in all.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Estimated size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attributes in clear text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leak findings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cut relations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rejected values</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download %file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The package %file is no longer in the package directory.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Counts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attributes exported in clear text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Class</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attribute</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Showing %shown of %total.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>None: every attribute value was replaced.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Masked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No leak findings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From object</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>To object</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recent runs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Package</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No export has been run yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A run id is 16 hexadecimal digits.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a rule file from [Dataset] RuleFiles[].</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The export did not start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no export run %run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>extension/mcp/log</name>
     <message>
         <source>What the MCP server wrote to its log, newest first. Every completed write is an AUDIT line; they are highlighted.</source>
@@ -874,14 +1101,6 @@
     </message>
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Read-only, always registered</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Write, behind the write gate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -1,7 +1,8 @@
 # Tool reference
 
-expmcp 3.0.0 has **49 native tools**: 37 read-only and 12 write tools that exist only when the
-write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
+expmcp 4.0.0 has **54 native tools**: 39 read tools (two of them, `exp_render` and
+`exp_dataset_export`, with side effects and off by default) and 15 write tools that exist only
+when the write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
 service** (`exp_svc_<domain>_<method>`; 838 read and 305 write services on a full
 Exponential 6 installation), see [Generated service tools](#generated-service-tools)
@@ -67,6 +68,20 @@ or carries `job_id` (a content job record keeps the error it failed with).
 `found` plays no part. An `error` nested deeper (one failed row in a list) is
 data.
 
+**A tool that throws** (an exception from the kernel, or the SDK's own argument
+casting) is answered the same way: `isError: true` and the JSON
+`{"error": "<message>"}`, the shape of an ordinary refusal, so a client reads
+every failure alike. The message is redacted (secrets always; e-mail and IP
+addresses while `[Privacy] RedactPersonalData` is on). A call of a tool that is
+not registered is not a tool answer at all but a JSON-RPC error `-32602`
+(`Tool not found: "<name>".`).
+
+**Parts of the installation a tool needs.** Some actions work only where the
+kernel has the matching class: `exp_db_schema` `diff` and `exp_system_check`
+`schema` need `expSchemaConsistencyReport`, `exp_system_check` `files` needs
+`expFileConsistencyReport`. Where it is missing, the action answers with an
+`error` that names it; the other actions of the tool still work.
+
 **Confirmations are not errors.** A write tool that wants a confirmation
 before it acts (`confirm: true`, `confirm_nodes`, `confirm_objects`,
 `confirm_users`) answers with `"performed": false`,
@@ -75,7 +90,8 @@ repeat the call with -- no `error` key, so `isError` is `false`. Until 0.3.1
 such an answer carried the request under `error`. `ext:expmcp:call` prints `FAIL` for an error
 answer. A schema violation (a missing required argument, a wrong type, a value
 outside an `enum` or outside `minimum`/`maximum`) is refused by the SDK before
-the tool runs, as an error naming the property.
+the tool runs, as a JSON-RPC error `-32602` (invalid params) naming the property;
+the tool is never called. The server logs it as a warning.
 
 **Limits.** Every `limit` argument carries `minimum: 1`, `maximum: [ToolSettings]
 MaxLimit` (default 200) and `default: [ToolSettings] DefaultLimit` (default 25) in
@@ -173,7 +189,7 @@ call them with `{}`.
 | [`exp_content_get`](#exp_content_get) | Get a content object | The full data map of one object |
 | [`exp_fetch`](#exp_fetch) | Template fetch functions | What template fetch functions exist and what they return |
 | [`exp_solr_query`](#exp_solr_query) | Query the Solr index | What is in the Solr index |
-| [`exp_log_tail`](#exp_log_tail) | Tail a log file | What the system logged under `var/log` |
+| [`exp_log_tail`](#exp_log_tail) | Tail a log file | What the system logged, under `var/log` or the siteaccess log directory |
 | [`exp_role_describe`](#exp_role_describe) | Describe roles and policies | Roles, policies and the effective access of an account |
 | [`exp_trash`](#exp_trash) | List the trash | What is in the trash (restoring and purging is [`exp_trash_write`](#exp_trash_write)) |
 | [`exp_user_get`](#exp_user_get) | Get a user account | One account: email, enabled state, groups, roles, hash type (never the hash) |
@@ -201,6 +217,8 @@ call them with `{}`.
 | [`exp_service`](#exp_service) | Remote services (read) | The expservices domains, their services, and calls of read services (needs expservices) |
 | [`exp_inventory`](#exp_inventory) | Sessions, baskets and other inventories | Packages, RSS exports and imports, notification handlers, session counts |
 | [`exp_content_job`](#exp_content_job) | Content jobs | Content jobs: list and status (needs `expContentJob`; cancelling is [`exp_content_job_write`](#exp_content_job_write)) |
+| [`exp_dataset_export`](#exp_dataset_export) | Export an anonymized dataset | Builds an anonymized dataset package from a rule file (off by default: `[Tools] Disabled[]`, `[Dataset] AllowExport`; writes a package file, never CMS data) |
+| [`exp_dataset_inspect`](#exp_dataset_inspect) | Inspect a dataset package | Lists packages, verifies one, re-runs the leak scan, checks this installation as import target |
 
 ### exp_system_info
 
@@ -296,7 +314,7 @@ concrete case.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `template` | string | yes | Template path, e.g. `node/view/full.tpl`. Leading slash optional |
+| `template` | string | yes | Template path, e.g. `node/view/full.tpl`. One leading slash optional. Must end in `.tpl` and must not contain `..`, a backslash or a NUL byte; absolute file system paths (`//…`, `~`, a drive letter) and URL schemes are refused with an `error` |
 | `conditions` | object of strings | no | Override conditions, e.g. `{"class_identifier":"folder"}`. Omit to list the overrides |
 | `limit` | integer | no | Maximum overrides and tried paths to list |
 
@@ -435,9 +453,19 @@ Output:
   is `type` and `value`. Nodes and objects are summarised to their ids,
   name and class; other objects to their class and attribute names.
 
-**Only fetches whose `operation_types` are all `read` are executed.** A
-fetch with no declared operation types counts as not read-only (for example
-`section/list`). Missing required parameters (`Missing required parameters:
+**Only fetches whose `operation_types` are all `read` are executed.** The
+declaration may be an array (`array( 'read' )`) or a plain string (`'read'`,
+as `ezfind` writes it); both count. A fetch with no declared operation types
+counts as not read-only (for example `section/list`). **Raw fetches are
+refused whatever they declare:** `ezfind/rawSolrRequest` and any fetch whose
+name starts with `raw` hand a caller-chosen request to a backend and would
+bypass the restrictions of `exp_solr_query`; the error says so and points at
+that tool. **The fetches of the search modules are refused as well** (`ezfind`,
+`ezfindrag`, `ezfindpdfdeepsearch`, `ezfindai`, `cjw_search`): they take free query, filter and
+parameter arguments that reach Solr unchecked, so a filter could join another core or match the
+documents of user accounts, which `exp_solr_query` refuses and `exp_search` filters out. Use
+`exp_search` (the site search, with its filters) or `exp_solr_query` (the index, with its
+restrictions); describing these fetches still works. Missing required parameters (`Missing required parameters:
 ...`) and exceptions from the fetch come back as `error` alongside the
 description. `parameters` is needed only where the fetch has required
 parameters; a fetch whose parameters are all optional (such as `content/node`)
@@ -524,8 +552,12 @@ Personal data, while `[Privacy] RedactPersonalData` is on (the default):
   and without `sort` the order is the index order (`_docid_ asc`). Relevance
   comes from term statistics over the whole index, user documents included;
 - no functions in `q`, `fq` or `sort` (`Refused while personal data is
-  redacted: ...`). KNN keeps working: its `topK` hits come back, only without
-  their score.
+  redacted: ...`). KNN keeps working: its `topK` nearest are chosen among the
+  documents that are not of a user class (the exclusion becomes the filter's
+  `preFilter`; a plain exclusion would remove user documents from a top-K
+  taken over the whole index, so `topK=500` would give 499 hits and
+  `num_found` would count the user documents near a vector), and its hits
+  come back in index order, without score.
 
 Then e-mail addresses in every string become `[redacted email]`, and a
 document that still slips through as one of a user account (with an
@@ -536,33 +568,48 @@ always fetches `meta_class_identifier_ms`, also when `fl` leaves it out (it
 then appears in the `fl` of `query` and is dropped from the documents).
 
 Errors: ezfind not active for the siteaccess (`eZSolrBase` is unavailable);
-Solr unreachable (`error`, `server_uri`, `hint`, `query`); a query Solr
+Solr unreachable or not answering with JSON (`error`, `server_uri`, `http_status`,
+`hint`, `query`; no `http_status` means no HTTP answer, `404` or `405` that the
+**core does not exist**, `401`/`403` that the credentials were refused); a query Solr
 rejects (`Solr rejected the query: <Solr's message>`, e.g. a sort on an
 unknown field, with `server_uri` and `query`); the refusals above.
 
 ### exp_log_tail
 
-The end of a log file under `var/log`.
+The end of a log file of the installation or of the started siteaccess.
+
+Two directories can be read:
+
+- `var/log` of the installation (`expmcp.log`, cron output, `error.log` of
+  a siteaccess without a VarDir of its own);
+- the `log` directory of the siteaccess's own VarDir (`[FileSettings]
+  VarDir`, for example `var/shop/log`), where the kernel writes the
+  `error.log` and `debug.log` of that siteaccess. This is the one the server
+  was started for; the log directories of the other siteaccesses are not
+  looked at. A VarDir that is absolute or climbs out with `..` is not used.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `file` | string | no | Path relative to `var/log`, e.g. `error.log`; a file in a subdirectory by its relative path, e.g. `solr/solr.log`. Omit to list files |
-| `lines` | integer | no | Trailing lines. Default 50, at most 1000 |
+| `file` | string | no | A plain name relative to `var/log`, e.g. `error.log`, or a subdirectory by its relative path, e.g. `solr/solr.log`. A name that starts with the siteaccess log directory is read from there: `var/shop/log/error.log`. Omit to list files |
+| `lines` | integer | no | Trailing lines. Default 50 (also for 0 or a negative number), at most 1000 (a larger number is cut to 1000) |
 | `contains` | string | no | Only lines containing this text (case-insensitive) |
 
 Output:
 
-- no `file`: `log_dir`, `files` (each `name`, `size`, `modified`), newest
-  first. The list holds the files directly in `var/log`; files in
-  subdirectories are not listed but can be read by their relative path.
-- with `file`: `file` (the path below `var/log`, subdirectory included),
-  `size`, `modified`, `filter`, `returned`, `lines` (each cut at 1000
-  characters).
+- no `file`: `siteaccess`, `log_dir` (`var/log`), `files` (each `name`,
+  `size`, `modified`, newest first; the files directly in the directory,
+  subdirectories are not listed but can be read by their relative path) and,
+  when the siteaccess has a log directory, `siteaccess_log_dir`,
+  `siteaccess_files` and a `hint` on how to name a file there.
+- with `file`: `file` (the path below the installation root), `log_dir` (the
+  directory that was read), `scope` (`installation` or `siteaccess`),
+  `siteaccess`, `size`, `modified`, `filter`, `returned`, `lines` (each cut at
+  1000 characters).
 
-The path is resolved and must still lie inside `var/log`, so a name like
-`../../settings/override/site.ini.append.php` is refused with
-`'...' is not a readable file inside var/log.` and the list of available
-files.
+The path is resolved and must still lie inside the chosen directory, so a
+name like `../../settings/override/site.ini.append.php` is refused with
+`'...' is not a readable file inside var/log or <siteaccess log dir>
+(siteaccess <name>).` and the list of available files.
 
 Redaction: secrets in the lines (Authorization headers, Bearer tokens,
 `password=` / `api_key=` / `token=` values, credentials in URLs, private keys
@@ -631,8 +678,11 @@ Output: `user_id`, `login`, `email`, `enabled`, `hash_type` (the name of
 the password hash type), `name`, `class_identifier`, `groups` (each
 `node_id` and `object_id` of the group, `name`, `user_node_id`, `is_main`),
 `roles` (each `id`, `name`). **The password hash is never returned.** The
-e-mail address is `[redacted email]` while `[Privacy] RedactPersonalData` is on; the
-login, which the caller asked by, is kept.
+e-mail address is `[redacted email]` while `[Privacy] RedactPersonalData` is on, and
+so are the login and the `name` (the person's full name), both `[redacted]`, **unless the account was looked up by exactly that
+login** (byte for byte): the caller knows it already. Looked up by `user_id`, or by a
+login that matched only case-insensitively, the login stays masked, so an id cannot be
+used to read out logins.
 
 Group membership is read from the tree, not from the user policy cache,
 which can lag a write in the long-lived server process.
@@ -827,7 +877,9 @@ have at all), `error` (null, or the kernel's reason it could not check).
 
 `function` is an `enum` in the schema; any other value is refused before the
 tool runs. Where the kernel has no `expContentAccessReport`, the tool is not
-registered (`exp_system_info` names it under `tools.not_registered`).
+registered (`exp_system_info` names it under `tools.not_registered`). In bridge mode a node or
+object the current user may not read is answered exactly like a missing one
+(`Node N does not exist.`), so the check cannot be used to probe what exists.
 
 ### exp_module
 
@@ -922,45 +974,87 @@ class, attribute filter) and `exp_solr_query` for raw index diagnostics.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `text` | string | yes | The search text |
+| `text` | string | yes | The search text (see below: plain words are normalised and capped at 10) |
 | `subtree` | int[] | no | Only below these node ids |
 | `class_identifier` | string[] | no | Only these classes |
 | `section_id` | int | no | Only this section |
 | `sort` | string | no | `relevance` (default), `published`, `modified`, `name` — where the engine supports it |
 | `collapse` | bool | no | Fold child documents (PDF pages, text chunks) into their object. Default `true`; Solr only |
+| `language` | string | no | Solr only. A locale such as `ger-DE`, or `all`: lifts eZ Find's main-language filter for this call (see below) |
 | `limit`, `offset` | int | no | Paging |
 
-**Text syntax with Solr:** plain words; `"a phrase"` in quotes; fuzzy
-`word~`; wildcard `wor*`; `AND`, `OR` and `-word`. Quotes, `~`, `*`, AND/OR
-and a leading `-` switch the query parser, so use them deliberately.
+**Text.** Without operators the text is normalised the way the site search
+does it: lowercased, everything but letters, digits and blanks replaced by a
+blank, duplicate words removed. A trailing `?` is therefore **not** a
+wildcard any more (it used to turn `Bruch?` into a wildcard query that found
+nothing). When the normalised text still has more than **10 words**, it is
+shortened: letters-only words of up to three characters go first, then the
+shortest words, and the remaining ten keep their order. The reason is Solr's
+`maxClauseCount` (1024): with Solr every word is searched in every query
+field, and a text of 14 to 19 words was refused. The answer then carries
+`searched_text` (what was actually searched, whenever it differs from `text`)
+and, when words were dropped, `shortened` (how many words there were, how many
+remain, and which were dropped). A text that is empty after normalisation
+is answered with an error.
+
+**Operators keep the text as given.** If the text contains `"a phrase"` in
+quotes, fuzzy `word~`, wildcard `wor*` or `wo?d`, `AND`/`OR`/`NOT` in capitals
+or a word with a leading `+` or `-`, it is passed on unchanged — no
+normalisation and no word cap — so a long text with operators can still hit
+the clause limit (the error hint says so). There is no switch for the query
+parser: eZ Find's `DefaultSearchHandler` (`ezfind.ini [SearchHandler]`,
+`ezpublish` by default) handles every text.
+
+**Language.** With Solr, eZ Find's own language filter applies
+(`ezfind.ini [LanguageSearch]`, `site.ini [RegionalSettings]`): by default a
+siteaccess finds the content of its main language. Every Solr answer names the
+filter in `language_filter` (`languages`: a list of locales or `all`, and
+`source`: which setting produced it). `language` replaces that filter for the
+one call: a locale (`ger-DE`) searches only that language, `all` searches
+every language. The setting is changed in memory for the call and put back
+afterwards; nothing is written. An unknown locale is answered with an error,
+and so is `language` with an engine other than eZ Find.
 
 **Collapse.** Child documents (`pdf_page`, `ezcontentobject_chunk`) are
 separate Solr documents of the same object; without folding, an article with
 six matching chunks is six hits. With `collapse` (the default) the tool sets
 ezfind's `ezfindcollapse` filter, as ezfind/search does behind
 `[SearchFilters] CollapseChildDocs`, so every object appears once and `total`
-counts objects. Where the engine is not eZ Find or the filter is not
-registered, nothing is folded; `collapsed` in the answer says what applied.
+counts objects. With `collapse: false` each matching page or chunk is a hit of
+its own; the text of the pages and chunks is searched in both modes. Where
+the engine is not eZ Find or the filter is not registered, nothing is folded;
+`collapsed` in the answer says what applied.
 
-Output: `engine` (class name), `text`, `as_user`, `sort`, `collapsed`, and a
-page (`total`, `offset`, `limit`, `returned`, `has_more`, `items`). Each item:
-`node_id`, `object_id`, `name`, `class_identifier`, `url` (URL alias),
-`language`, `modified` (ISO 8601), and with eZ Find `score_percent` and
-`snippet` (the engine's highlight as plain text, at most 200 characters;
+**Elevation is off.** The tool switches query elevation (`elevate.xml`) off:
+a diagnosis asks what matches, not what was pinned, and a stale entry for a
+document that is no longer in the core made Solr answer every matching query
+with a server error.
+
+Output: `engine` (class name), `text`, `as_user`, `sort`, `collapsed`,
+`language_filter` (Solr), `searched_text` and `shortened` (when they apply),
+and a page (`total`, `offset`, `limit`, `returned`, `has_more`, `items`).
+Each item: `node_id`, `object_id`, `name`, `class_identifier`, `url` (URL
+alias), `language`, `modified` (ISO 8601), and with eZ Find `score_percent`
+and `snippet` (the engine's highlight as plain text, at most 200 characters;
 e-mail addresses masked while `[Privacy] RedactPersonalData` is on; `null`
-when the engine has none). Further: `stop_words` when the engine reports
-some, `withheld` in bridge mode, and a `hint` when there are no hits (try
-`word~` or `wor*`, leave out the filters, check the index with
-`exp_solr_query`). `total` is the engine's count; hits withheld in bridge mode
-are not subtracted from it, because a hit withheld on one page says nothing
-about the others.
+when the engine has none). A hit that was found through a child document also
+has `page` (the PDF page number) or `chunk` (the index of the text chunk,
+counted from 0), and its snippet is the text of that page or chunk. Further:
+`stop_words` when the engine reports some, `withheld` in bridge mode, and a
+`hint` when there are no hits (try `word~` or `wor*`, leave out the filters,
+check the index with `exp_solr_query`; with a language filter the hint names
+it and suggests `language: "all"`). `total` is the engine's count; hits
+withheld in bridge mode are not subtracted from it, because a hit withheld on
+one page says nothing about the others.
 
 Errors: an empty text; an unknown `subtree` node id (`Unknown subtree node
-id(s): ...`), an unknown class identifier, an unknown `section_id`, each with a
-`hint`; a failed search (`The search failed: <the engine's message>`, with
-`engine`, `text` and a `hint`: with Solr check that it runs and try the query
-with `exp_solr_query`, which reports Solr's own message; unbalanced quotes or
-brackets can make the parser fail).
+id(s): ...`), an unknown class identifier, an unknown `section_id`, an invalid
+or unknown `language`, each with a `hint`; a failed search (`The search
+failed: <the engine's message>`, with `engine`, `text`, `language_filter` and
+a `hint`). The message is **Solr's own** (for example the `maxClauseCount`
+limit or a syntax error); only an answer that is missing altogether is reported
+as a server that does not run, and only then does the hint point at the
+server. Try the query with `exp_solr_query` for the raw reply.
 
 Runs as `expmcp.ini [Services] ServiceUserLogin` (the anonymous user when
 empty) and puts the previous user back afterwards: the hits are what that
@@ -1111,8 +1205,10 @@ Output:
   missing/extra/changed, `source`, `destructive`, first 20 `items`), `schema_files`, `sql` (the upgrade
   SQL as text, cut), `seconds`.
 
-Connection settings are never part of an answer. Errors: an engine without a schema handler, an
-unknown table.
+`diff` needs the kernel class `expSchemaConsistencyReport` (an Exponential 6 kernel); where it is
+missing the action answers with an `error` saying that the schema comparison is not available on this
+installation, and `tables` and `table` still work. Connection settings are never part of an answer.
+Errors: an engine without a schema handler, an unknown table.
 
 ### exp_system_check
 
@@ -1137,6 +1233,10 @@ Output:
 - `schema`: the summary of the schema comparison (`exp_db_schema` `diff` has the tables and SQL).
 - `translations`: the `translation.ts` files of the site locales in `share/translations` and the
   translation extensions, with `contexts`, `messages`, `unfinished` and `valid` (whether the XML parses).
+
+`files` needs the kernel class `expFileConsistencyReport` and `schema` the class
+`expSchemaConsistencyReport`; on a kernel without them the action answers with an `error` that names
+the missing part, and the other actions are unaffected.
 
 ### exp_audit
 
@@ -1278,6 +1378,59 @@ write and reads the request itself, so it is treated like a write: it runs only 
 is missing or disabled), and leaves an `AUDIT service.native` line. On a read-only server the call is
 refused with the reasons the gate is closed.
 
+### exp_dataset_export
+
+Exports an anonymized dataset of this installation as a package (ZIP) below the var directory. The
+whole feature, the rule file and the package format are described in [dataset.md](dataset.md).
+**Off by default**: the shipped `[Tools] Disabled[]` lists it; it also needs `[Dataset]
+AllowExport=true` and the policy `mcp/dataset_export` of the account the call runs as (the write
+account when the write gate is open, otherwise `[Services] ServiceUserLogin`, else the anonymous
+user). Not available through the in-process bridge. It reads the source only and writes the run
+directory and the package; it is annotated without `readOnlyHint`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `rules` | string | for a new run | A rule file listed in `[Dataset] RuleFiles[]` (the configured entry or its file name). No other file can be named |
+| `dry_run` | boolean | no | Default `true`: select and count only, write no package |
+| `run_id` | string | no | 16 hex digits: continue this run; the other arguments are then taken from the run |
+
+The export works in slices of `[Dataset] ToolSliceSeconds` (default 25). Output: `run_id`, `phase`
+(`resolve`, `select`, `meta`, `objects`, `tables`, `scan`, `zip`), `progress`, `done`, `performed`,
+`result` (`ok`, `dry-run`, `aborted`, `failed` once done), `dry_run`, `rule_file`, `counts`
+(selected per kind), `bytes_estimate`, `package` (`file`, `path` relative to the installation root,
+`bytes`, `sha256`, `available`), `summary` (sizes of the report lists: warnings, clear text
+attributes, cut relations, rejected values, leak findings), `hint`; `aborted` or `error` when the run
+stopped. Until `done` is true, call again with only `run_id`. A refused call (export off, policy
+missing, rule file not listed or invalid, with `errors` per line) is an `error` answer. Every run
+leaves an `AUDIT dataset.export` line.
+
+A package with leak findings is never built through this tool: there is no `allow_findings`
+argument. The rule file dismisses single false positives (`[Anonymize] LeakAllow[]`,
+`LeakAllowLocation[]`, `LeakAllowEmailDomain[]`); the global override is
+`bin/php/dataset_export.php --allow-findings` on the shell. A failed run answers the exception
+class and a fixed text; the detail is in the run's `error.log`.
+
+### exp_dataset_inspect
+
+Inspects a dataset package without importing it. Read-only. In the profiles `system` and `all`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `file` | string | no | A package file name inside `[Dataset] PackageDir` (default `<VarDir>/expmcp/dataset/packages`). `..` and paths outside it are refused. Omit to list the packages |
+| `preflight` | boolean | no | Default `true`: also check this installation as import target |
+| `mode` | `preserve` \| `remap` | no | The import mode the preflight checks for. Default `preserve` |
+
+Without `file`: `package_dir`, `total` and `packages` (`file`, `bytes`, `modified`). With `file`: the package is
+verified (manifest, sha256 and size of every entry, path and size caps) and the answer carries the
+manifest, counts per kind (objects, nodes, classes, sections, languages, states, roles), the
+datatypes it needs, the summary of its export report and a fresh leak scan (masked findings only; the deny list of the rule file the package was made with is applied when that file is listed in `[Dataset] RuleFiles[]`, found by its checksum, and the answer's `leak_scan.deny_list` says whether it was; otherwise the re-scan runs without one).
+With the preflight: errors and warnings for id and remote id collisions, language id/locale
+mismatches, missing datatypes, content beyond the kernel defaults, active workflow triggers and free
+disk space, denied datatypes and objects, serialized class fields, file names and types, and roles
+(full-access policies, assignments outside the package), each naming the ids concerned. A package
+file of the wrong shape answers `valid: false` with the reason. The extracted copy is removed
+afterwards. The table of checks is in [dataset.md](dataset.md#inspecting-a-package).
+
 ## Write tools
 
 Registered only when all three gate conditions hold (`[Security] AllowWrite=true`,
@@ -1305,7 +1458,7 @@ from itself or its groups (`exp_role_write`).
 | Tool | Title | Destructive | Idempotent | Does |
 |---|---|---|---|---|
 | [`exp_content_write`](#exp_content_write) | Create, update or delete content | yes | no | `create` / `update` / `delete` content |
-| [`exp_class_write`](#exp_class_write) | Change content classes | yes | no | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class |
+| [`exp_class_write`](#exp_class_write) | Change content classes | yes | no | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class; `create` a class from a definition, `export` one |
 | [`exp_user_write`](#exp_user_write) | Create or change user accounts | yes | no | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` / `kill_sessions` / `unlock` on accounts |
 | [`exp_cache_clear`](#exp_cache_clear) | Clear caches | no | yes | Lists caches and tags, or clears some or all |
 | [`exp_autoload_regen`](#exp_autoload_regen) | Regenerate autoloads | no | yes | Runs `bin/php/ezpgenerateautoloads.php -e` |
@@ -1315,6 +1468,9 @@ from itself or its groups (`exp_role_write`).
 | [`exp_content_meta_write`](#exp_content_meta_write) | Change sections, states, translations and relations | yes | no | Sections, states, translations, always-available, initial language, relations, drafts, restoring a version, reindexing |
 | [`exp_url_write`](#exp_url_write) | Change URL aliases and wildcards | yes | no | URL aliases and wildcards: add and remove |
 | [`exp_role_write`](#exp_role_write) | Change roles and policies | yes | no | Role assignments and policies; off unless `[Security] AllowRoleWrite=true` |
+| [`exp_section_write`](#exp_section_write) | Create, change or delete sections | yes | no | `create` / `update` / `delete` sections |
+| [`exp_state_write`](#exp_state_write) | Create, change or delete object states | yes | no | `create_group` / `create_state` / `update` / `delete` object state groups and states |
+| [`exp_dataset_import`](#exp_dataset_import) | Import a dataset package | yes | yes | Imports a dataset package in eight steps; off unless `[Dataset] AllowImport=true` |
 | [`exp_service_write`](#exp_service_write) | Remote services (write) | yes | no | One allowlisted write service of expservices (not registered without expservices) |
 
 "Destructive" and "Idempotent" are the MCP annotations `destructiveHint` and
@@ -1327,17 +1483,30 @@ from itself or its groups (`exp_role_write`).
 | `action` | `create` \| `update` \| `delete` | all, required | Operation |
 | `parent_node_id` | integer | create | Node to create below |
 | `class_identifier` | string | create | Class of the new object |
-| `node_id` | integer | update, delete | Target node |
-| `object_id` | integer | update | Target object |
+| `node_id` | integer | update, delete, create | update/delete: target node. create: the id of the new main node, only if free |
+| `object_id` | integer | update, create | update: target object. create: the id of the new object, only if free |
 | `remote_id` | string | update, create | update: target by remote id; create: remote id to assign |
 | `attributes` | object | create, update | Values keyed by attribute identifier |
 | `language` | string | create | e.g. `ger-DE`. Default: the siteaccess language |
 | `move_to_trash` | boolean | delete | Default `true` |
 | `confirm_nodes` | integer | delete | The node count a previous unconfirmed call reported |
+| `format` | `string` \| `serialized` | create | How `attributes` values are read. `string` (default): the `fromString()` text of the datatype. `serialized`: the `<ezobject:attribute>` XML element of a package export (`serializeContentObjectAttribute()`), as a string |
 
 Results:
 
-- `create`: `action`, `object_id`, `node_id`, `name`, `remote_id`.
+- `create`: `action`, `performed`, `object_id`, `node_id`, `name`, `remote_id`, `format`.
+  With `object_id` and/or `node_id` the object and its main node get exactly those ids (each only
+  when free; a taken id is refused, never overwritten) and the object is published the way a
+  dataset import publishes: **without workflow triggers and notifications**, queued for the search
+  index (the answer says so in `note`). Without them it goes through the kernel's
+  `content/publish` operation as before. On the fixed-id path the next free id is the higher of
+  `MAX(id)+1` and the table's own counter (AUTO_INCREMENT, sequence), an object of a class with a
+  denied datatype (`ezuser`, `ezinisetting`, `ezpackage`, `ezsubtreesubscription`) cannot be
+  created, and database errors are exceptions that roll the create back.
+  **A value the datatype rejects** is reported in `errors` (`[{attribute, reason}]`, with
+  `performed: false` and an `error` naming the attributes) and **nothing is created**: values are
+  checked before anything is written, and a value the datatype drops while storing rolls the create
+  back. Up to 3.0.0 such a create answered with a generic failure.
   Permission is checked as `content/create` of that class under the parent,
   for the language of the new object (`language`, default the installation's
   default language).
@@ -1371,15 +1540,15 @@ Safety rules:
   ones in `available`. The kernel would otherwise ignore them silently and
   report success.
 - `create` and `update` need at least one entry in `attributes`.
-- A failed publish points at `var/log/error.log` (a required attribute is
+- A failed update points at `var/log/error.log` (a required attribute is
   missing or a datatype rejected a value).
 
 ### exp_class_write
 
 | Argument | Type | Used by | Meaning |
 |---|---|---|---|
-| `action` | `set_field` \| `add_attribute` \| `remove_attribute` \| `set_attribute_field` | all, required | Operation |
-| `class_identifier` | string | all, required | Class to change |
+| `action` | `set_field` \| `add_attribute` \| `remove_attribute` \| `set_attribute_field` \| `create` \| `export` | all, required | Operation |
+| `class_identifier` | string | all, required | Class to change; `create`: the identifier of the new class, equal to the definition's |
 | `field` | enum | set_field | One of `contentobject_name`, `url_alias_name`, `is_container`, `always_available`, `sort_field`, `sort_order` |
 | `value` | string | set_field, set_attribute_field | New value; for `is_searchable` one of `1`/`0`/`true`/`false`/`yes`/`no` |
 | `attribute_identifier` | string | add/remove_attribute, set_attribute_field | Attribute identifier |
@@ -1388,6 +1557,10 @@ Safety rules:
 | `name` | string | add_attribute | Display name. Default: the identifier |
 | `is_required` | boolean | add_attribute | Default `false` |
 | `confirm_objects` | integer | remove_attribute | The object count a previous unconfirmed call reported |
+| `fields` | object | add_attribute | Raw attribute fields: `data_int1`-`4`, `data_float1`-`4`, `data_text1`-`5`, `data_text_i18n` (text, or locale => text), `serialized_data_text`, `category`, `is_searchable`, `is_information_collector`, `can_translate`, `placement` |
+| `serialized` | string | add_attribute | The `<attribute>` element of the class package format; its datatype parameters are applied by the datatype (`unserializeContentClassAttribute()`). Explicit `fields` win |
+| `definition` | object | create | The class definition as `export` returns it (the `classes/<id>.json` format of a dataset package): class fields, names, groups, attributes with their raw fields and/or `serialized` |
+| `class_id` | integer | create | The id of the new class, only if free. Default: a new id |
 
 Permission: the write account needs `class/update`; otherwise the error
 suggests `exp_role_describe` with that login.
@@ -1398,7 +1571,12 @@ Results:
 - `add_attribute`: `action`, `class`, `attribute_identifier`,
   `attribute_id`, `datatype`, `objects_initialised` (the attribute is added
   to every existing object), `performed`. Unknown datatypes are refused with
-  the registered ones in `available`; an existing identifier is refused.
+  the registered ones in `available`; an existing identifier is refused. The
+  denied datatypes `ezuser`, `ezinisetting`, `ezpackage` and
+  `ezsubtreesubscription` are refused here and in `create` (use the class
+  editor); `serialized_data_text` and the `serialized_*` fields of a
+  definition must be serialized arrays of texts (objects are refused) and are
+  serialized again before they are stored.
 - `remove_attribute`: first call returns `performed: false`,
   `affected_objects`, `datatype`, `confirmation_required: true` and a
   `message` asking for
@@ -1411,6 +1589,22 @@ Results:
   metadata only (`is_searchable` decides whether ezfind indexes the
   attribute); no stored object value is read or written. An unknown
   attribute is refused with `available`.
+- `add_attribute` with `fields` / `serialized`: the same answer; a
+  `serialized` element of another datatype, or one exported from an
+  installation that could not serialize the datatype, is refused (give
+  `fields` then).
+- `create`: `action`, `performed`, `class`, `class_id`, `attribute_ids`,
+  `warnings` (for example an attribute id that was taken and replaced by a
+  new one) and, after a fixed-id insert, `sequences` (the database sequences
+  moved past the new ids). A taken `class_id`, identifier or remote id is
+  refused, never overwritten; leave out `remote_id` in the definition to get
+  a new one. An unusable definition is refused with `problems`.
+- `export`: `action`, `performed: false`, `read_only: true`, `class`,
+  `class_id`, `definition`, `note`. The definition carries every attribute twice:
+  the raw row (exact within one kernel) and `serialized` (portable: it names
+  related classes by identifier). It leaves out the site URL and the
+  creator's and modifier's login. For reading a class, `exp_class_describe` is
+  the read tool; `export` exists so that `create` can be fed elsewhere.
 
 ### exp_user_write
 
@@ -1536,7 +1730,10 @@ Results:
 - `purge` without `confirm: true`: `performed: false`,
   `confirmation_required: true` and a `message` that repeats the object name
   and asks for `"confirm": true`. With it:
-  `performed: true`. Needs `content/remove`.
+  `performed: true`. Needs `content/remove` on the object; when only the trash
+  row is left and the object cannot be loaded, it needs `content/cleantrash`
+  instead. The permission is checked first, the confirmation preview included
+  (before, a trash row without its object was purged with no check at all).
 - `purge_all`: empties the whole trash in batches of 50, each a transaction
   (the kernel's trash service, as `bin/php/trashpurge.php`). Needs the
   `content/cleantrash` policy and `confirm_objects` equal to the current
@@ -1598,7 +1795,7 @@ has no content jobs.
 | `hide` / `unhide` | `node_id`, `confirm_nodes`, `mode` | operation `content/hide`; job types `hide` / `reveal` | `canHide` |
 | `swap` | `node_id`, `other_node_id` | operation `content/swap` | `canSwap` on both; never with an ancestor or descendant |
 | `set_priority` | `node_id`, `priority` | operation `content/updatepriority` | edit on the **parent** node (priorities belong to the parent's list of children, as content/action UpdatePriorityButton) |
-| `set_sort` | `node_id`, `sort_field`, `sort_order` | operation `content/sort` | edit on the node |
+| `set_sort` | `node_id`, `sort_field`, `sort_order` | operation `content/sort` | edit on the node. `sort_field`: `path`, `published`, `modified`, `section`, `depth`, `class_identifier`, `class_name`, `priority`, `name`, `modified_subnode`, `node_id`, `contentobject_id`; `sort_order`: `asc` (default) or `desc` |
 
 Every answer carries `action`, `mode` and the changed node(s) as
 `{node_id, parent_node_id, object_id, name, is_main, hidden, invisible, priority, sort_field, sort_order, path_string, url_alias}`.
@@ -1647,14 +1844,31 @@ Off unless `[Security] AllowRoleWrite=true` (default false); every action answer
 | Action | Arguments | Kernel | Policy |
 |---|---|---|---|
 | `assign` / `unassign` | `role` or `role_id`; `target_object_id` (user or user group) or `login`; `limit_identifier` Subtree or Section with `limit_value` (node id or section id; assign only); `confirm: true`; `confirm_users` for a group | `eZRole::assignToUser()` / `removeUserAssignment()` | role/assign |
-| `add_policy` | `role` or `role_id`, `module`, `function`, `limitations` (identifier => values) | `eZRole::appendPolicy()` | role/update |
+| `add_policy` | `role` or `role_id`, `module`, `function`, `limitations` (identifier => values), optional `policy_id` (only when free) | `eZRole::appendPolicy()` | role/update |
 | `remove_policy` | `role` or `role_id`, `policy_id` | `eZPolicy::removeThis()` | role/update |
-| `create_role` | `role` (the name) | `eZRole::create()->store()` | role/create |
+| `create_role` | `role` (the name), optional `role_id` (only when free) | `eZRole::create()->store()` | role/create |
+
+**Fixed ids.** `create_role` with `role_id` and `add_policy` with `policy_id` use that id only when it
+is free; a taken id is refused with what holds it, never overwritten. After such an insert the
+database sequence is moved past the new id and the answer carries `sequences`.
+
+**Limitations are validated** against the function's own definition (the `FunctionList` of the
+module's `module.php`, as role/edit offers them): the identifier must be one the function knows
+(`Class`, `ParentClass`, `Section`, `Subtree`, `Node`, `StateGroup_<identifier>`, `Owner`, `Group`,
+`Language`, `SiteAccess`, `ParentOwner`, `ParentGroup`, `ParentDepth`, `NewSection`, `NewState`,
+`UserSection`, ...), and each value one the kernel would list for it; otherwise the error names what
+is allowed. `module` or `function` `*` takes no limitations. Values are given as node ids for both
+`Subtree` and `Node`: **`Subtree` values are stored as the node's path string** (`/1/2/60/`), as
+role/policyedit does after browsing, **`Node` values stay node ids**, as the kernel stores them; a
+node that does not exist is refused. Values that cannot be listed are accepted with a `warnings`
+entry.
 
 Never assigns to or from the write account or a group it belongs to, and never changes a policy of a role it
 holds. The kernel's `PreventPrivilegeEscalation` (`expRoleGrantCheck`) applies as in role/assign and
 role/edit. After a change the role caches are expired, the affected accounts' policy caches purged and the
-content view cache cleared, as the role views do.
+content view cache cleared, as the role views do. Writes run with database errors as exceptions and
+roll back; a database error never stops the process (the same holds for `exp_section_write` and
+`exp_state_write`).
 
 ### exp_service_write
 
@@ -1663,6 +1877,87 @@ lists it (`<domain>::<method>`, patterns allowed; empty refuses all). `domain` a
 `args` are the URL arguments by name or in order, `post` the POST fields. The answer is the service
 envelope. Audited as `service.call`, and by expservices as `service.<domain>.<method>`. See
 [services.md](services.md#security-model).
+
+## Dataset and structure write tools
+
+Added in 4.0.0, for rebuilding an installation with fixed ids ([dataset.md](dataset.md)). Like the
+other write tools they are registered only behind the write gate, run as `[Security]
+WriteUserLogin`, write an `AUDIT` line and are in the profiles `system` and `all`.
+
+### exp_section_write
+
+| Action | Arguments | Policy |
+|---|---|---|
+| `create` | `name`, `identifier` (a letter, then letters, digits or `_`; unique), optional `navigation_part_identifier` (default `ezcontentnavigationpart`), optional `section_id` (only when free) | section/edit |
+| `update` | `section_id` plus any of `name`, `identifier`, `navigation_part_identifier` | section/edit |
+| `delete` | `section_id`, `confirm: true` | section/edit |
+
+`delete` is refused while anything uses the section (objects, Section policy limitations,
+Section-limited role assignments, as `eZSection::canBeRemoved()` decides); the answer counts each. A
+taken `section_id` is refused, never overwritten; after a fixed-id insert the sequence is corrected.
+
+### exp_state_write
+
+| Action | Arguments | Policy |
+|---|---|---|
+| `create_group` | `identifier`, `translations`, optional `group_id` (only when free) | state/administrate |
+| `create_state` | `group_id`, `identifier`, `translations`, optional `state_id` (only when free), optional `priority` | state/administrate |
+| `update` | `group_id` or `state_id`, plus any of `identifier`, `translations`, `priority` (a state's position in its group) | state/administrate |
+| `delete` | `group_id` or `state_id`; `confirm_objects` equal to the number of linked objects | state/administrate |
+
+`identifier`: `a`-`z`, `0`-`9` and `_`, at most 45 characters, unique (a state within its group).
+`translations` maps a locale to `{"name", "description"}`, e.g. `{"eng-GB": {"name": "Draft"}}`; on
+create the first locale is the default language, on update an empty name and description remove
+that translation. Internal groups (identifier `ez...`, such as `ez_lock`) are refused.
+
+**The first state of a group** gets priority 0, is the group's default state, and every object that
+has no state of the group yet is linked to it (the answer says how many). The tool does that itself
+because the kernel skips it for a state stored with a preset id. A later state is appended unless
+`priority` names a free position; `update` with `priority` moves a state and renumbers the group.
+`delete` is refused while a policy limitation names the state or group, and while objects are linked
+unless `confirm_objects` equals their number.
+
+### exp_dataset_import
+
+Imports a dataset package into this installation: languages, sections, states, classes, content,
+roles, policies, test users and extra tables, in eight steps ([dataset.md](dataset.md#import)).
+Annotated destructive and idempotent (a repeated import updates instead of duplicating).
+
+Gates: the write gate; `[Dataset] AllowImport=true`; the write account holds the policy `*/*` (the
+import creates roles and policies, so a limited account could widen its own rights); for step 5
+(roles and policies) also `[Security] AllowRoleWrite=true`; and the preflight must pass. The package
+is treated as untrusted input; what the import refuses is listed in
+[dataset.md](dataset.md#what-an-import-refuses).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `file` | string | for a new run | A package file name inside `[Dataset] PackageDir` |
+| `mode` | `preserve` \| `remap` | no | `preserve`: keep the package's ids; the target must be an otherwise empty installation. `remap`: the target allocates ids. Default: the mode the package recommends (the rule file's `[Dataset] Mode`, recorded in the manifest), `preserve` if it records none. The answer carries `mode` and `mode_source` (`request`, `manifest` or `default`) |
+| `dry_run` | boolean | no | Default `true`: preflight and planned counts per step; nothing is written |
+| `steps` | array of integers 1-8 | no | Run only these steps. Default: all |
+| `skip_existing` | boolean | no | Leave records that exist already alone instead of updating them. Default: `true` in remap mode, `false` in preserve mode (existing records are updated; the dry run lists them under `existing`) |
+| `confirm_objects` | integer | real run | The object count the dry run reported; a real run is refused without it or with another number |
+| `confirm_package` | string (64 hex digits) | real run | The `package_sha256` the dry run reported; a real run is refused without it or when the package differs |
+| `run_id` | string | no | Continue this run; the other arguments are then taken from the run (a differing one is refused with `mismatch`) |
+| `rules` | string | no | A rule file of `[Dataset] RuleFiles[]` for the `[Import]` options. Default: the rule file the package was made with, when a file with its checksum is listed |
+
+Steps: 1 meta (languages, sections, states), 2 classes, 3 tree (objects and nodes), 4 relations,
+5 roles and policies, 6 test users, 7 extra tables, 8 finish (aliases, search index queue,
+sequences, caches).
+
+Dry run answer: `objects`, `package_sha256`, `planned` (counts per step), `preflight` (`ok`, errors,
+warnings), `existing` (records the run would update or leave alone: count, action, per kind the
+count and the first 50 ids, a message), `skip_existing`, `rules`, `warnings`, `ready`, `next` (the
+exact call to make) and, above `[Dataset]
+ToolMaxObjects`, a `recommendation` to use `bin/php/dataset_import.php`. A real run works in slices
+of `[Dataset] ToolSliceSeconds`: until `done` is true the answer carries `run_id`, `next_step`,
+`steps_completed` and the counts so far; call again with only `run_id`. The final answer: `steps`
+(counts per step), `counts`, `warnings`, `rejected` (values a datatype did not take), `preflight`,
+`rules`, `result_file`; in remap mode `mapping`, `unmapped`, `ini_override_proposal` (INI text,
+**never written**) and `ini_override_note`; after step 8 `index_hints` (what to run to index the
+imported objects). A refused import (`refused` by the preflight) writes nothing. A failing step is
+rolled back and answered with `failed_step` and `error`; the next call with the `run_id` tries it
+again, and after three failures of one step the run ends with `done: true` and `error`.
 
 ## Generated service tools
 

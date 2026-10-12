@@ -157,6 +157,12 @@ class expMcpSelfTest
                 $kind = 'skip';
                 $result['skipped']++;
             }
+            elseif ( preg_match( '/^\s+note\s+/', $line ) )
+            {
+                // A known deviation of the MCP library, recorded by the
+                // probe so a change is noticed: shown, not counted.
+                $kind = 'skip';
+            }
             elseif ( preg_match( '/^--/', $line ) )
             {
                 $kind = 'section';

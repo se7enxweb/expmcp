@@ -63,12 +63,10 @@ foreach ( expMcpBridge::tools() as $name => $spec )
 $bare = new expMcpContentTool();
 $read = static function ( $object, $property ) {
     $p = new ReflectionProperty( $object, $property );
-    $p->setAccessible( true );
     return $p->getValue( $object );
 };
 $call = static function ( $object, $method, array $args = array() ) {
     $m = new ReflectionMethod( $object, $method );
-    $m->setAccessible( true );
     return $m->invokeArgs( $object, $args );
 };
 $t::check( 'bare construction: a security gate', $read( $bare, 'security' ) instanceof expMcpSecurity );

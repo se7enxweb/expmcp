@@ -23,7 +23,10 @@ process, without MCP, in **bridge mode**:
   administration interface asks for). Hidden and invisible nodes count only
   where the siteaccess shows them (`site.ini [SiteAccessSettings]
   ShowHiddenNodes`). Content the user may not read is answered exactly like
-  content that does not exist.
+  content that does not exist. That includes `exp_access_check`: a node or
+object the current user may not read is answered with the same "does not
+exist" error as a missing one, so the check cannot be used to probe what
+exists.
 - **Never a write.** A tool in bridge mode has no write guard, and its write
   check refuses whatever the settings say.
 - **Only declared tools.** A tool class lists its bridge-safe tools in

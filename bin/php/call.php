@@ -108,7 +108,9 @@ if ( !$report['ok'] || !isset( $report['results'][0] ) )
     $cli->error( 'FAIL ' . $report['error'] );
     if ( $report['stderr'] !== '' )
     {
-        $cli->error( $report['stderr'] );
+        // Already redacted by expMcpStdioClient; once more, as this is the
+        // last stop before the terminal.
+        $cli->error( expMcpStdioClient::redactStderr( $report['stderr'] ) );
     }
     $script->shutdown( 1 );
 }

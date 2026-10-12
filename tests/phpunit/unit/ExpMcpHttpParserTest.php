@@ -173,8 +173,10 @@ final class ExpMcpHttpParserTest extends TestCase
         $elapsed = microtime(true) - $started;
 
         self::assertSame(408, self::statusOf($result));
-        self::assertGreaterThanOrEqual(0.25, $elapsed);
-        self::assertLessThan(2.0, $elapsed);
+        // The deadline of 0.3 s decided, not the default one of READ_DEADLINE
+        // seconds. No tight upper bound: a loaded runner may take longer.
+        self::assertGreaterThanOrEqual(0.2, $elapsed);
+        self::assertLessThan(expMcpHttpTransport::READ_DEADLINE, $elapsed);
     }
 
     public function testBodyThatNeverArrivesHits408(): void

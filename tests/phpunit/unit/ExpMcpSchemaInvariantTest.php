@@ -76,6 +76,68 @@ final class ExpMcpSchemaInvariantTest extends TestCase
         }
     }
 
+    /**
+     * Count and number arguments carry the bounds the tool applies, so a
+     * client sees them and the SDK refuses a value outside before the tool
+     * runs.
+     *
+     * @return iterable<string, array{string, string, int|null, int|null, int|null}>
+     */
+    public static function boundedIntegers(): iterable
+    {
+        yield 'log lines'          => ['exp_log_tail', 'lines', 1, 1000, 50];
+        yield 'value length'       => ['exp_content_get', 'max_value_length', 1, 100000, 2000];
+        yield 'query depth'        => ['exp_content_query', 'depth', 0, null, 0];
+        yield 'version to restore' => ['exp_content_meta_write', 'version', 1, 2147483647, null];
+        yield 'node priority'      => ['exp_location_write', 'priority', -2147483648, 2147483647, null];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('boundedIntegers')]
+    public function testIntegerArgumentsAreBounded(string $tool, string $property, ?int $min, ?int $max, ?int $default): void
+    {
+        $definition = expMcpToolTable::schema($tool, 25, 200)['properties'][$property] ?? null;
+        self::assertIsArray($definition, "{$tool}.{$property} is missing");
+        self::assertSame('integer', $definition['type']);
+        self::assertSame($min, $definition['minimum'] ?? null, 'minimum');
+        self::assertSame($max, $definition['maximum'] ?? null, 'maximum');
+        self::assertSame($default, $definition['default'] ?? null, 'default');
+    }
+
+    /**
+     * An action whose kernel class is missing is not advertised: the unit
+     * environment has neither consistency report, so the enums are trimmed;
+     * where a class exists, its action stays.
+     */
+    public function testActionsWithoutTheirPartAreNotAdvertised(): void
+    {
+        $db     = expMcpToolTable::schema('exp_db_schema')['properties']['action']['enum'];
+        $system = expMcpToolTable::schema('exp_system_check')['properties']['action']['enum'];
+
+        self::assertSame(['tables', 'table'], array_values(array_diff($db, ['diff'])));
+        self::assertSame(class_exists('expSchemaConsistencyReport'), in_array('diff', $db, true));
+        self::assertSame(class_exists('expFileConsistencyReport'), in_array('files', $system, true));
+        self::assertSame(class_exists('expSchemaConsistencyReport'), in_array('schema', $system, true));
+        self::assertContains('php', $system);
+        self::assertContains('translations', $system);
+    }
+
+    /** A tool without arguments lists "properties" as {} in the admin catalog and tools.php --json, never []. */
+    public function testCatalogKeepsEmptyPropertiesAnObject(): void
+    {
+        require_once dirname(__DIR__, 3) . '/classes/admin/expmcptoolcatalog.php';
+        $emptyObjects = new ReflectionMethod('expMcpToolCatalog', 'emptyObjects');
+        $decoded      = json_decode('{"type":"object","properties":{},"items":{"properties":{}}}', true);
+
+        self::assertSame(
+            '{"type":"object","properties":{},"items":{"properties":{}}}',
+            json_encode($emptyObjects->invoke(null, $decoded))
+        );
+        self::assertSame(
+            '{"properties":{"a":{"type":"string"}}}',
+            json_encode($emptyObjects->invoke(null, ['properties' => ['a' => ['type' => 'string']]]))
+        );
+    }
+
     public function testEnumsOfTheTableReachTheSchema(): void
     {
         $access = expMcpToolTable::schema('exp_access_check');

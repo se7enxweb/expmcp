@@ -57,7 +57,7 @@ final class ExpMcpProtocolTest extends TestCase
 
         self::assertSame($expected, $answers[1]['result']['protocolVersion'] ?? null);
         self::assertSame('exponential-expmcp', $answers[1]['result']['serverInfo']['name']);
-        self::assertSame('3.0.0', $answers[1]['result']['serverInfo']['version']);
+        self::assertSame('4.0.0', $answers[1]['result']['serverInfo']['version']);
         self::assertArrayHasKey('tools', $answers[1]['result']['capabilities']);
         self::assertArrayNotHasKey('resources', $answers[1]['result']['capabilities']);
         self::assertArrayNotHasKey('prompts', $answers[1]['result']['capabilities']);
@@ -100,8 +100,9 @@ final class ExpMcpProtocolTest extends TestCase
 
         self::assertArrayNotHasKey('error', $answers[2]);
         self::assertTrue($answers[2]['result']['isError']);
-        self::assertStringStartsWith('Tool execution failed: ', $answers[2]['result']['content'][0]['text']);
-        self::assertStringContainsString('not_allowed', $answers[2]['result']['content'][0]['text']);
+        $payload = json_decode($answers[2]['result']['content'][0]['text'], true);
+        self::assertIsArray($payload, 'a failure has the JSON shape of a refusal');
+        self::assertStringContainsString('not_allowed', $payload['error']);
     }
 
     public function testInvalidArgumentsAndUnknownToolsAreProtocolErrors(): void

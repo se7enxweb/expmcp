@@ -5,13 +5,13 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 /**
- * Das Server-Log ist kein Weg an der Schwärzung vorbei (#756).
+ * The server log is no way around the redaction.
  *
- * `var/log/ezmcp.log` bekommt, was jeder Aufrufer loggt: die Ausnahme eines
- * gescheiterten Werkzeugs (expMcpReferenceHandler), die abgefangene stdout-Ausgabe des
- * Kernels (`expMcpBootstrap::guardOutput()`), Bootstrap-Fehler. Der Logger
- * schwärzt Nachricht und Kontext selbst, bevor er schreibt — und die Datei
- * behält dabei die Rechte aus #574.
+ * `var/log/expmcp.log` gets whatever any caller logs: the exception of a
+ * failed tool (expMcpReferenceHandler), the kernel's captured stdout output
+ * (`expMcpBootstrap::guardOutput()`), bootstrap errors. The logger redacts
+ * message and context itself before writing — and the file keeps its
+ * restricted permissions while doing so.
  */
 final class ExpMcpLoggerRedactionTest extends TestCase
 {
@@ -25,14 +25,14 @@ final class ExpMcpLoggerRedactionTest extends TestCase
     protected function setUp(): void
     {
         eZINI::reset();
-        // Composer kennt eZDir; der Logger nimmt dann den regulären Weg über
-        // [FileSettings] (#574). Die Attrappe liefert, was die Installation
-        // dort vorgibt.
+        // Composer knows eZDir; the logger then takes the regular path via
+        // [FileSettings]. The stub provides what the installation sets
+        // there.
         eZINI::$fixtures['site.ini'] = ['values' => ['FileSettings' => [
             'StorageDirPermissions' => '0750',
             'LogFilePermissions'    => '0640',
         ]]];
-        $this->dir = sys_get_temp_dir() . '/ezmcp-756-log-' . bin2hex(random_bytes(4));
+        $this->dir = sys_get_temp_dir() . '/expmcp-log-' . bin2hex(random_bytes(4));
     }
 
     protected function tearDown(): void
@@ -72,19 +72,19 @@ final class ExpMcpLoggerRedactionTest extends TestCase
 
     public function testMessageAndContextAreRedactedInTheFile(): void
     {
-        $file   = $this->dir . '/ezmcp.log';
+        $file   = $this->dir . '/expmcp.log';
         $logger = new expMcpLogger($file);
 
         $logger->error('Solr at https://solradmin:' . self::SOLR_PASS . '@solr.example.org failed', [
             'ApiKey' => self::API_KEY,
         ]);
-        // Wie guardOutput(): Kernel-Ausgabe als Kontext.
+        // Like guardOutput(): kernel output as context.
         $logger->warning('Stray output during tool call', [
             'output' => "JWT_PASSPHRASE=" . self::PHRASE . "\nAuthorization: Bearer " . self::BEARER,
         ]);
         // Like expMcpReferenceHandler: the exception as context.
         $logger->error('Tool execution failed.', [
-            'tool'      => 'ez_solr_query',
+            'tool'      => 'exp_solr_query',
             'exception' => new RuntimeException('connect https://u:' . self::SOLR_PASS . '@solr.example.org/'),
         ]);
 
@@ -103,7 +103,7 @@ final class ExpMcpLoggerRedactionTest extends TestCase
 
     public function testIniListReachesTheLogger(): void
     {
-        $file   = $this->dir . '/ezmcp.log';
+        $file   = $this->dir . '/expmcp.log';
         $ini    = new eZINI('expmcp.ini', ['RedactionSettings' => ['AdditionalSecretNames' => ['Pepper']]]);
         $logger = new expMcpLogger($file, 'info', expMcpRedactor::fromIni($ini));
 
@@ -112,10 +112,10 @@ final class ExpMcpLoggerRedactionTest extends TestCase
         self::assertStringNotContainsString(self::API_KEY, (string) file_get_contents($file));
     }
 
-    /** #574: Verzeichnis ohne Other-Rechte, Datei 0640 — unverändert. */
-    public function testPermissionsStayAsIn574(): void
+    /** Directory without "other" permissions, file 0640 — unchanged by the redaction. */
+    public function testLogPermissionsStayRestricted(): void
     {
-        $file = $this->dir . '/ezmcp.log';
+        $file = $this->dir . '/expmcp.log';
         (new expMcpLogger($file))->info('x');
 
         clearstatcache();

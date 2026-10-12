@@ -9,6 +9,12 @@
  */
 class expMcpContentTool extends expMcpToolBase
 {
+    /** exp_content_get: characters per attribute value when the caller names no length. */
+    const DEFAULT_VALUE_LENGTH = 2000;
+
+    /** exp_content_get: most characters per attribute value. */
+    const MAX_VALUE_LENGTH = 100000;
+
     /**
      * Both tools are bridge-safe: the query applies the current user's read
      * limitation and the siteaccess's hidden-node rule, the get answers only
@@ -50,6 +56,8 @@ class expMcpContentTool extends expMcpToolBase
                 ),
                 'depth' => array(
                     'type'        => 'integer',
+                    'minimum'     => 0,
+                    'default'     => 0,
                     'description' => 'Maximum depth below the parent. 0 or omitted means unlimited.',
                 ),
                 'limit'  => array( 'type' => 'integer', 'description' => 'Maximum nodes to return.' ),
@@ -236,7 +244,11 @@ class expMcpContentTool extends expMcpToolBase
                 'remote_id' => array( 'type' => 'string',  'description' => 'Content object remote id.' ),
                 'max_value_length' => array(
                     'type'        => 'integer',
-                    'description' => 'Truncate each attribute value to this many characters. Default 2000.',
+                    'minimum'     => 1,
+                    'maximum'     => self::MAX_VALUE_LENGTH,
+                    'default'     => self::DEFAULT_VALUE_LENGTH,
+                    'description' => 'Truncate each attribute value to this many characters, 1 to '
+                                   . self::MAX_VALUE_LENGTH . '. Default ' . self::DEFAULT_VALUE_LENGTH . '.',
                 ),
             ),
             'additionalProperties' => false,
@@ -246,9 +258,7 @@ class expMcpContentTool extends expMcpToolBase
     public function runGet( $node_id = null, $object_id = null, $remote_id = null, $max_value_length = null )
     {
         return $this->guard( function () use ( $node_id, $object_id, $remote_id, $max_value_length ) {
-            $maxLen = ( $max_value_length === null || (int)$max_value_length <= 0 )
-                ? 2000
-                : (int)$max_value_length;
+            $maxLen = $this->clampCount( $max_value_length, self::DEFAULT_VALUE_LENGTH, self::MAX_VALUE_LENGTH );
 
             $object = null;
             $node   = null;
@@ -335,7 +345,7 @@ class expMcpContentTool extends expMcpToolBase
     }
 
     /**
-     * The attribute as text, without the password hash (#756) and, while
+     * The attribute as text, without the password hash and, while
      * [Privacy] RedactPersonalData is on, without the login and e-mail of an
      * account and the address of an e-mail attribute.
      */

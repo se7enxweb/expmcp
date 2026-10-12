@@ -1,8 +1,19 @@
-{* The look of Setup > MCP, in the visual language of Setup > Extensions (setup/extensions_exp_style.tpl). Everything is
-   scoped to .exp-mcp-page and takes admin4's tokens where they exist (--a4-*), with values of its own for the older
-   designs, so admin, admin2, admin3, admin4 and admin4l all show the same page. *}
-{literal}
-<style>
+/*
+ * The look of Setup > MCP, in the visual language of Setup > Extensions
+ * (setup/extensions_exp_style.tpl). Everything is scoped to .exp-mcp-page and
+ * takes admin4's tokens where they exist (--a4-*), with values of its own for
+ * the older designs, so admin, admin2, admin3, admin4 and admin4l all show the
+ * same page.
+ *
+ * Loaded with ezcss_require() from mcp/parts/header.tpl, as a file and not as
+ * an inline <style>, so the pages work under a Content-Security-Policy without
+ * 'unsafe-inline'. For the same reason the templates carry no style=""
+ * attributes; the spacing classes at the end take their place.
+ *
+ * ezjscore's packer removes the blanks around ":" at pack level 3, so no
+ * selector here may start with a pseudo-class after a blank
+ * (".exp-mcp-page :focus-visible" would become ".exp-mcp-page:focus-visible").
+ */
 .exp-mcp-page {
     --mcp-ink: var(--a4-ink, #1f2430);
     --mcp-muted: var(--a4-muted, #5d6573);
@@ -33,7 +44,7 @@
 .exp-mcp-page code { font-family: var(--mcp-mono); font-size: 12.5px; overflow-wrap: anywhere; }
 .exp-mcp-page a { color: var(--mcp-accent-hover); }
 .exp-mcp-page a:hover { color: var(--mcp-ink); }
-.exp-mcp-page :focus-visible { outline: 3px solid var(--mcp-ring); outline-offset: 2px; }
+.exp-mcp-page *:focus-visible { outline: 3px solid var(--mcp-ring); outline-offset: 2px; }
 .exp-mcp-page .exp-mcp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .exp-mcp-page .exp-mcp-intro { margin: 8px 0 14px; max-width: 80ch; color: var(--mcp-muted); }
 .exp-mcp-page .exp-mcp-meta { color: var(--mcp-muted); font-size: 13px; }
@@ -57,7 +68,7 @@
 /* Figures */
 .exp-mcp-page .exp-mcp-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; list-style: none; }
 .exp-mcp-page .exp-mcp-figure { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 10px 14px; border: 1px solid var(--mcp-line); border-radius: var(--mcp-radius); background: var(--mcp-card); min-width: 0; }
-.exp-mcp-page .exp-mcp-figure strong { font-size: 20px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--mcp-ink); overflow-wrap: anywhere; }
+.exp-mcp-page .exp-mcp-figure strong { font-size: 20px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--mcp-ink); overflow-wrap: break-word; hyphens: auto; }
 .exp-mcp-page .exp-mcp-figure span { font-size: 12.5px; color: var(--mcp-muted); }
 .exp-mcp-page .exp-mcp-figure.is-ok strong { color: var(--mcp-ok); }
 .exp-mcp-page .exp-mcp-figure.is-bad strong { color: var(--mcp-bad); }
@@ -199,5 +210,26 @@
     .exp-mcp-page .exp-mcp-facts { grid-template-columns: minmax(0, 1fr); gap: 0 0; }
     .exp-mcp-page .exp-mcp-facts dd { margin-bottom: 6px; }
 }
-</style>
-{/literal}
+
+/* Variants and spacing that used to be style="" attributes */
+.exp-mcp-page .exp-mcp-toolbar.is-plain { margin: 12px 0 0; padding: 0; border: 0; }
+.exp-mcp-page .exp-mcp-toolbar.is-soft { margin: 14px 0 0; background: var(--mcp-soft); }
+.exp-mcp-page h3.exp-mcp-block-title { margin: 12px 0 6px; }
+.exp-mcp-page .exp-mcp-col-setting { width: 22%; }
+.exp-mcp-page .exp-mcp-col-value { width: 33%; }
+.exp-mcp-page .exp-mcp-m-0 { margin: 0; }
+.exp-mcp-page .exp-mcp-mt-4 { margin-top: 4px; }
+.exp-mcp-page .exp-mcp-mt-6 { margin-top: 6px; }
+.exp-mcp-page .exp-mcp-mt-8 { margin-top: 8px; }
+.exp-mcp-page .exp-mcp-mt-10 { margin-top: 10px; }
+.exp-mcp-page .exp-mcp-mt-12 { margin-top: 12px; }
+.exp-mcp-page .exp-mcp-mt-14 { margin-top: 14px; }
+
+/* Dataset export (mcp/dataset) */
+.exp-mcp-page .exp-mcp-dataset-actions { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.exp-mcp-page .exp-mcp-dataset-check { justify-content: flex-end; }
+.exp-mcp-page .exp-mcp-dataset-check > label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.exp-mcp-page .exp-mcp-dataset-progress { display: block; width: 100%; height: 12px; margin: 12px 0 6px; accent-color: var(--mcp-accent); }
+.exp-mcp-page .exp-mcp-dataset-hash { font-size: 11.5px; overflow-wrap: anywhere; }
+.exp-mcp-page .exp-mcp-dataset-errors { margin: 6px 0 0; padding-left: 20px; }
+.exp-mcp-page .exp-mcp-dataset-errors li { margin: 2px 0 0; }

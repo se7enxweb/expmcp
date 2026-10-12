@@ -25,7 +25,8 @@ use Mcp\Schema\Result\CallToolResult;
  *    is the same JSON, hints included.
  *
  * A handler that throws is answered by expMcpReferenceHandler with
- * failure(), as isError: true, not as a JSON-RPC error.
+ * failure(), as isError: true, not as a JSON-RPC error, and in the same
+ * shape as a refusal a tool returns: {"error": "<message>"}.
  */
 class expMcpPresenter
 {
@@ -121,14 +122,39 @@ class expMcpPresenter
     }
 
     /**
-     * The answer to a handler that threw: isError: true with the message.
-     * The tools redact their messages before they throw
-     * (expMcpToolBase::guard()); the wording is the one clients knew from
-     * 0.3.x.
+     * The answer to a handler that threw: isError: true and the JSON
+     * {"error": "<message>"}, the shape a tool's own refusal has, so a
+     * client reads every failure the same way. The message is
+     * redacted here as well, not only by the tools before they throw
+     * (expMcpToolBase::guard()): an exception from outside the guard -- the
+     * argument binding of the SDK, a service handler, the kernel -- reaches
+     * this point unredacted. Secrets always; e-mail and IP addresses while
+     * [Privacy] RedactPersonalData is on, and when expmcp.ini cannot be read.
+     *
+     * @param expMcpRedactor|null $redactor null: built from expmcp.ini
+     * @param bool|null           $personal null: [Privacy] RedactPersonalData
      */
-    public static function failure( Throwable $e ): CallToolResult
+    public static function failure( Throwable $e, ?expMcpRedactor $redactor = null, ?bool $personal = null ): CallToolResult
     {
-        return new CallToolResult( array( new TextContent( 'Tool execution failed: ' . $e->getMessage() ) ), true );
+        if ( $redactor === null || $personal === null )
+        {
+            try
+            {
+                $ini       = expMcpSettings::ini();
+                $redactor ??= expMcpRedactor::fromIni( $ini );
+                $personal ??= expMcpSettings::flag( $ini, 'Privacy', 'RedactPersonalData', true );
+            }
+            catch ( Throwable $ignored )
+            {
+                $redactor ??= new expMcpRedactor();
+                $personal ??= true;
+            }
+        }
+
+        return new CallToolResult(
+            array( new TextContent( self::json( array( 'error' => $redactor->redactMessage( $e->getMessage(), $personal ) ) ) ) ),
+            true
+        );
     }
 
     /**

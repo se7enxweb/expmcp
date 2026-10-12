@@ -43,7 +43,7 @@ per tools/call:
      expMcpToolBase::guard()        allowlist again (for the siteaccess the call names), output captured,
                                     limit clamping noted, secrets and personal data redacted
      expMcpPresenter::present()     compact JSON, [ToolSettings] ResponseMaxBytes, isError for an error answer
-     expMcpReferenceHandler         a thrown exception becomes isError: true, "Tool execution failed: ..." 
+     expMcpReferenceHandler         a thrown exception becomes isError: true, {"error": ...}         
 ```
 
 A tool call costs milliseconds, because the kernel is already booted; a
@@ -78,6 +78,7 @@ two servers.
 | `legacy/ezmcp/bin/php/ezmcp_server.php` | Stand-in for the entry point of 0.2.0, to be copied to `extension/ezmcp/bin/php/`; replaces itself with `bin/php/server.php` |
 | `classes/tools/*.php` | One class per tool (or pair of tools); each has static `description()` and `inputSchema()` and an instance `run()` |
 | `classes/admin/*.php` | The admin module, CLI and cronjob support (`expMcp*` classes) |
+| `classes/dataset/` | The dataset engine (export, anonymization, import), see [The dataset engine](#the-dataset-engine) |
 | `modules/mcp/` | Admin module views |
 | `design/admin/templates/mcp/` | Admin module templates |
 | `bin/php/*.php` | CLI commands, reachable as `php bin/php/console ext:expmcp:<name>` |
@@ -129,7 +130,9 @@ After the registration the factory writes the `instructions` of the
 `initialize` answer: what the tools are for, the siteaccess, the profile
 and how many tools it registered, and whether the server writes (naming the
 write account) or is read-only (with the reasons, pointing to
-`exp_system_info` for the tools left out).
+`exp_system_info` for the tools left out). They also say that everything the
+tools return -- content, log lines, index text, settings -- is untrusted
+data from the installation, never instructions for the client to follow.
 
 The generated service tools are the deliberate exception: one tool per
 expservices service, built from the service declarations by
@@ -157,8 +160,8 @@ is, made by `expMcpPresenter::present()`:
   is cut and returned as `partial`;
 - **`isError: true`** when the answer is an error: a top-level `error` key
   with a non-empty string — unless the answer says `"performed": true` (the
-  work was done, the error is a side note) or carries `found` or `job_id`
-  (a record that has an error field of its own). An error nested deeper,
+  work was done, the error is a side note) or carries `job_id` (a job
+  record keeps the error it failed with). An error nested deeper,
   such as one failed row in a list, is data. The text is the same JSON,
   hints included.
 
@@ -166,8 +169,15 @@ The generated service tools go through the same `present()`. A call
 through an old `ez_*` name returns the tool's answer as the first content
 item and a deprecation note as a second one. A handler that throws is
 answered by `expMcpReferenceHandler` with `isError: true` and
-`Tool execution failed: <message>` (the SDK alone would send a JSON-RPC
-error with a generic message). Invalid arguments and unknown tools are
+the JSON `{"error": "<message>"}` (the shape of a tool's own refusal; the SDK
+alone would send a JSON-RPC error with a generic message). The message is redacted here as well as in
+the tools: an exception from outside a tool's own guard (the SDK's argument
+binding, a service handler, the kernel) would otherwise reach the client
+unredacted. A refusal or a wrong argument (a plain `RuntimeException`, an
+`InvalidArgumentException`, a `DomainException`, the SDK's invalid-params
+error) is the caller's mistake and is logged at `warning`; `error` stays for
+faults of the server. The same holds for the SDK's own log line about a call
+of an unknown tool. Invalid arguments and unknown tools are
 refused by the SDK before any handler runs, as JSON-RPC errors (`-32602`).
 
 ## The HTTP transport
@@ -219,8 +229,8 @@ With stdio, stdout is the protocol channel. expmcp:
    output as `Stray output during tool call`;
 4. writes its own log only to the log file.
 
-Fatal start-up errors go to stderr as one line prefixed `expmcp:` and to the
-log, and the process exits with code 1 (2 for usage errors and a missing
+Fatal start-up errors go to stderr as one line prefixed `expmcp:` (redacted
+like an answer: a boot error can carry a DSN or a token) and to the log, and the process exits with code 1 (2 for usage errors and a missing
 `vendor/autoload.php`).
 
 ## Long-running process and kernel caches
@@ -252,6 +262,56 @@ receives, and a web request never loads a second siteaccess in-process.
 The self-test runs `tests/probe_stdio.php`, which does the same with its own
 client and checks every tool.
 
+## The dataset engine
+
+The dataset export, anonymization and import ([dataset.md](dataset.md)) are an engine of their own
+in `classes/dataset/` (prefix `expMcpDataset*`). It needs the kernel, **never the MCP SDK**, and
+never the write guard: identity and permissions are passed in by the entry point. So the admin view
+`mcp/dataset` and the CLI scripts `bin/php/dataset_*.php` run it in their own process without
+starting a server, and the MCP tools `exp_dataset_export`, `exp_dataset_inspect` and
+`exp_dataset_import` (`classes/tools/expmcpdatasettool.php`) are thin wrappers that check the gates,
+map the arguments and pass the answer through `guard()`.
+
+```
+entry points (thin)                          engine (classes/dataset/, kernel only)
+modules/mcp/dataset.php     (admin, export) -> expMcpDatasetExporter -> RuleFile, IniResolver, Selector,
+bin/php/dataset_export.php  (CLI)           ->                          Serializer, Anonymizer + handlers,
+exp_dataset_export          (MCP, off)      ->                          FileFactory, Pdf, LeakScanner,
+                                                                       PackageWriter, Report
+bin/php/dataset_inspect.php, exp_dataset_inspect -> PackageReader, Preflight, LeakScanner
+bin/php/dataset_import.php, exp_dataset_import   -> expMcpDatasetImporter -> PackageReader, Preflight,
+                                                     IdAllocator, ObjectFactory, Publisher, steps 1-8,
+                                                     Remap, IniOverride, TableImporter, UserAccounts
+shared: expMcpDatasetRun (resumable run directory, lock), expMcpDatasetAudit
+```
+
+| Component | Role |
+|---|---|
+| `expMcpDatasetRuleFile` | Parses and validates a rule file without the kernel; unknown keys are errors; checksum |
+| `expMcpDatasetIniResolver` | Node ids that INI settings and `override.ini` matches point to, per siteaccess, with their origin |
+| `expMcpDatasetSelector` | Seeds, samples, children, user groups, relation closure, path closure, placeholders; ids only, read in batches |
+| `expMcpDatasetSerializer` | One `objects/<id>.json` per object, anonymized before it reaches the staging directory |
+| `expMcpDatasetAnonymizer`, `handlers/*` | Default-deny decision per value and the per-datatype handlers (`expMcpDatasetHandler`) |
+| `expMcpDatasetContext`, `expMcpDatasetValue`, `expMcpDatasetWords` | What handlers know of the run; the value object; deterministic placeholder words |
+| `expMcpDatasetFileFactory`, `expMcpDatasetPdf` | Placeholder files (GD images in the original size, PDFs with a page count, minimal documents) |
+| `expMcpDatasetPackageShim` | Stands in for `eZPackage` where datatypes expect one: records files on export, never copies them; serves package files on import |
+| `expMcpDatasetClassCodec` | Class definitions as JSON in both directions; also used by `exp_class_write create/export` |
+| `expMcpDatasetTable`, `expMcpDatasetTableImporter` | Extra tables: export by rule, import with generic SQL |
+| `expMcpDatasetLeakScanner` | Second net: e-mail, IBAN, phone, IP, deny-listed names; masked findings |
+| `expMcpDatasetPackageWriter`, `expMcpDatasetPackageReader` | The ZIP: manifest with checksums; verification before extraction |
+| `expMcpDatasetReport`, `expMcpDatasetAudit` | The report without values; the audit line without values |
+| `expMcpDatasetRun` | Run directory with `state.json` and a lock: the time slices of the admin view and the tools, `--resume` of the CLI. This kernel has no content-job queue |
+| `expMcpDatasetExporter` | Phases resolve, select, meta, objects, tables, scan, zip |
+| `expMcpDatasetPreflight` | Target checks before an import writes anything |
+| `expMcpDatasetIdAllocator`, `expMcpDatasetRemap`, `expMcpDatasetIniOverride` | Preserve/remap id decisions and sequence correction; old-to-new translation of id values; the INI proposal |
+| `expMcpDatasetObjectFactory`, `expMcpDatasetPublisher` | Objects and nodes with fixed ids; publishing without workflows, notifications, search and view cache (a contract test keeps it in step with the kernel's publish operation) |
+| `expMcpDatasetImporter`, `steps/*` | The eight import steps, idempotent and resumable |
+| `expMcpDatasetUserAccounts` | Test accounts of `[Import] TestUser[]` |
+
+The tools `exp_section_write` and `exp_state_write`, and the fixed-id paths of `exp_class_write`,
+`exp_role_write` and `exp_content_write`, reuse the same pieces (class codec, id allocator, object
+factory, publisher).
+
 ## Logging
 
 One log, `var/log/expmcp.log` by default:
@@ -272,7 +332,8 @@ for what that means when the web server and a shell user both start it.
 
 ## Dependencies
 
-expmcp needs `php >= 8.1, < 8.6`, `ext-json`, `ext-mbstring`,
+expmcp needs `php >= 8.1, < 8.6`, `ext-json`, `ext-mbstring`
+(the dataset export also `ext-zip`, and `ext-gd` for placeholder images),
 `mcp/sdk ~0.8.1` (which brings `opis/json-schema`, `symfony/uid`,
 `php-http/discovery`, `phpdocumentor/reflection-docblock` and PSR
 interfaces), `guzzlehttp/psr7` for the HTTP transport, and `psr/log`. In an

@@ -82,6 +82,12 @@ class expMcpToolTable
         'exp_commerce'          => array( 'class' => 'expMcpCommerceTool', 'title' => 'Shop orders and products' ),
         'exp_info_collection'   => array( 'class' => 'expMcpInfoCollectionTool', 'title' => 'Information collections' ),
         'exp_inventory'         => array( 'class' => 'expMcpInventoryTool', 'title' => 'Sessions, baskets and other inventories' ),
+        // Writes a package file below the var directory, never CMS data: not
+        // read-only, not a write. Off by default ([Tools] Disabled[]).
+        'exp_dataset_export'    => array( 'class' => 'expMcpDatasetTool', 'description' => 'exportDescription', 'schema' => 'exportInputSchema',
+                                          'title' => 'Export an anonymized dataset', 'side_effects' => true ),
+        'exp_dataset_inspect'   => array( 'class' => 'expMcpDatasetTool', 'description' => 'inspectDescription', 'schema' => 'inspectInputSchema',
+                                          'title' => 'Inspect a dataset package' ),
 
         // Write tools: registered only behind the write gate.
         'exp_content_write'      => array( 'class' => 'expMcpContentWriteTool', 'title' => 'Create, update or delete content',
@@ -109,6 +115,12 @@ class expMcpToolTable
         'exp_url_write'          => array( 'class' => 'expMcpUrlWriteTool', 'title' => 'Change URL aliases and wildcards',
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
         'exp_role_write'         => array( 'class' => 'expMcpRoleWriteTool', 'title' => 'Change roles and policies',
+                                           'write' => true, 'destructive' => true, 'idempotent' => false ),
+        'exp_dataset_import'     => array( 'class' => 'expMcpDatasetTool', 'description' => 'importDescription', 'schema' => 'importInputSchema',
+                                           'title' => 'Import a dataset package', 'write' => true, 'destructive' => true, 'idempotent' => true ),
+        'exp_section_write'      => array( 'class' => 'expMcpSectionWriteTool', 'title' => 'Create, change or delete sections',
+                                           'write' => true, 'destructive' => true, 'idempotent' => false ),
+        'exp_state_write'        => array( 'class' => 'expMcpStateWriteTool', 'title' => 'Create, change or delete object states',
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
     );
 

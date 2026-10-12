@@ -7,7 +7,7 @@
  * a broad query cannot flood the agent's context window.
  *
  * guard() is also where every answer and every error message is redacted
- * (#756, expMcpRedactor). It is the one path all tool output takes; a public
+ * (expMcpRedactor). It is the one path all tool output takes; a public
  * run* method that returns without it fails ExpMcpRedactionCoverageTest.
  */
 abstract class expMcpToolBase
@@ -164,7 +164,7 @@ abstract class expMcpToolBase
         catch ( Throwable $e )
         {
             // expMcpReferenceHandler hands getMessage() to the client verbatim
-            // ("Tool execution failed: …"). A message that carried a secret
+            // ({"error": "…"}, expMcpPresenter::failure()). A message that carried a secret
             // is replaced. The server log is protected independently of this:
             // expMcpLogger redacts message and context itself before writing,
             // whoever logs (the SDK, guardOutput's stray-output warning, boot).
@@ -238,6 +238,32 @@ abstract class expMcpToolBase
         return $applied;
     }
 
+    /**
+     * Clamps a count argument other than limit (lines, a length) to
+     * [1, $max], $default when omitted or not positive. A changed value is
+     * reported by guard() as applied_limit/requested_limit, like a limit.
+     *
+     * @param int|null $requested
+     * @param int      $default
+     * @param int      $max
+     * @return int
+     */
+    protected function clampCount( $requested, $default, $max )
+    {
+        if ( $requested === null )
+        {
+            return (int)$default;
+        }
+
+        $applied = (int)$requested <= 0 ? (int)$default : min( (int)$requested, (int)$max );
+        if ( $applied !== (int)$requested )
+        {
+            $this->clamped = array( 'requested' => (int)$requested, 'applied' => $applied );
+        }
+
+        return $applied;
+    }
+
     /** @var array|null requested/applied of the last limit clampLimit() changed, during one guard() call. */
     private $clamped = null;
 
@@ -275,7 +301,7 @@ abstract class expMcpToolBase
      * Redacts before it cuts: a cut can land inside "https://user:pass@host"
      * or "password=…" and leave a fragment no pattern recognises any more —
      * the central pass in guard() would then see only the harmless-looking
-     * remainder (#756).
+     * remainder.
      */
     protected function truncate( $value, $max = 2000 )
     {
@@ -646,6 +672,21 @@ abstract class expMcpToolBase
         }
 
         return true;
+    }
+
+    /**
+     * $actions without those whose part ($features: action => key of
+     * FEATURES) this installation lacks.
+     *
+     * @param string[] $actions
+     * @param string[] $features
+     * @return string[]
+     */
+    protected static function actionsWithFeatures( array $actions, array $features )
+    {
+        return array_values( array_filter( $actions, static function ( $action ) use ( $features ) {
+            return !isset( $features[$action] ) || self::featureAvailable( $features[$action] );
+        } ) );
     }
 
     /**

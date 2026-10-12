@@ -225,8 +225,14 @@ try
 }
 catch ( Throwable $e )
 {
-    // Never to stdout: a stdio client is parsing that stream.
-    fwrite( STDERR, 'expmcp: ' . $e->getMessage() . "\n" );
+    // Never to stdout: a stdio client is parsing that stream. Redacted
+    // like any other message that leaves the server: a boot error can carry
+    // a DSN or a token, and the client shows stderr to whoever runs it.
+    // Without a readable expmcp.ini personal data is redacted as well.
+    $stderrIni = isset( $ini ) && $ini instanceof eZINI ? $ini : null;
+    $redactor  = $stderrIni !== null ? expMcpRedactor::fromIni( $stderrIni ) : new expMcpRedactor();
+    $personal  = $stderrIni === null || expMcpSettings::flag( $stderrIni, 'Privacy', 'RedactPersonalData', true );
+    fwrite( STDERR, 'expmcp: ' . $redactor->redactMessage( $e->getMessage(), $personal ) . "\n" );
     $logger->error( 'Server terminated', array( 'exception' => $e ) );
 
     if ( expMcpBootstrap::isBooted() )

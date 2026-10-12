@@ -6,19 +6,19 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * Die Werkzeuge selbst, mit Attrappen statt Installation (#756): eine Test-INI
- * voller Geheimnisse geht durch `ez_ini_resolve`, ein Log voller Zugänge durch
- * `ez_log_tail`, und in der Antwort steht keiner der Testwerte mehr.
+ * The tools themselves, with stubs instead of an installation: a test INI
+ * full of secrets goes through `exp_ini_resolve`, a log full of credentials
+ * through `exp_log_tail`, and none of the test values is left in the answer.
  *
- * Aufgerufen wird die öffentliche `run()` des Werkzeugs, also derselbe Weg,
- * den der registrierte Handler nimmt — samt `guard()` und zentraler
- * Schwärzung. Die Antwort wird so geprüft, wie der Client sie bekäme: als JSON.
+ * The tool's public `run()` is called, i.e. the same path the registered
+ * handler takes — including `guard()` and the central redaction. The answer
+ * is checked the way the client would get it: as JSON.
  */
 final class ExpMcpToolRedactionTest extends TestCase
 {
     private const SA = 'testsa';
 
-    /** Attrappen. Keiner davon ist oder war je ein echter Wert. */
+    /** Fake values. None of them is or ever was a real value. */
     private const API_KEY   = 'Q7mW2xK9pL4vN8rT3zA1';
     private const SOLR_PASS = 'H6jW1eY5uI0oZq8';
     private const SECRET    = 'Z3cV7bN1mA5sXk2P';
@@ -48,7 +48,7 @@ final class ExpMcpToolRedactionTest extends TestCase
         }
     }
 
-    // ── ez_ini_resolve ───────────────────────────────────────────────────────
+    // ── exp_ini_resolve ──────────────────────────────────────────────────────
 
     private function secretIni(): void
     {
@@ -57,17 +57,17 @@ final class ExpMcpToolRedactionTest extends TestCase
 
         eZINI::$fixtures['secrets.ini'] = [
             'values' => [
-                'Mittwald' => [
+                'HostingApi' => [
                     'ApiKey'   => self::API_KEY,
-                    'Endpoint' => 'https://api.mittwald.de/v2',
+                    'Endpoint' => 'https://api.hosting.example/v2',
                 ],
                 'SolrBase' => [
                     'SearchServerURI'      => 'https://solradmin:' . self::SOLR_PASS . '@solr.example.org/solr',
                     'SearchServerUserPass' => 'solradmin:' . self::SOLR_PASS,
                 ],
-                'Margerite' => [
-                    'MargeriteSecret' => self::SECRET,
-                    'EmptyToken'      => '',
+                'App' => [
+                    'AppSecret'  => self::SECRET,
+                    'EmptyToken' => '',
                 ],
                 'DatabaseSettings' => [
                     'Password' => self::DB_PASS,
@@ -83,9 +83,9 @@ final class ExpMcpToolRedactionTest extends TestCase
                 ],
             ],
             'placements' => [
-                'Mittwald' => ['ApiKey' => $override, 'Endpoint' => $default],
+                'HostingApi' => ['ApiKey' => $override, 'Endpoint' => $default],
                 'SolrBase' => ['SearchServerURI' => $override, 'SearchServerUserPass' => $override],
-                'Margerite' => ['MargeriteSecret' => $override, 'EmptyToken' => $default],
+                'App' => ['AppSecret' => $override, 'EmptyToken' => $default],
                 'DatabaseSettings' => ['Password' => $override, 'Server' => $default],
                 'Remote' => [
                     'Credentials' => ['primary' => $override, 'fallback' => $override],
@@ -109,7 +109,7 @@ final class ExpMcpToolRedactionTest extends TestCase
         $this->secretIni();
         $tool = $this->iniTool();
 
-        foreach (['Mittwald', 'SolrBase', 'Margerite', 'DatabaseSettings', 'Remote'] as $block) {
+        foreach (['HostingApi', 'SolrBase', 'App', 'DatabaseSettings', 'Remote'] as $block) {
             $out = $tool->run('secrets.ini', $block);
             self::assertArrayHasKey('settings', $out, $block);
             $this->assertNoTestValue($out);
@@ -133,16 +133,16 @@ final class ExpMcpToolRedactionTest extends TestCase
         $this->secretIni();
         $tool = $this->iniTool();
 
-        $out = $tool->run('secrets.ini', 'Mittwald', 'ApiKey');
+        $out = $tool->run('secrets.ini', 'HostingApi', 'ApiKey');
         self::assertSame(sprintf('[redacted: set, %d chars]', strlen(self::API_KEY)), $out['value']);
         self::assertSame('settings/override/secrets.ini.append.php', $out['defined_in']);
         self::assertTrue($out['redacted']);
 
-        $empty = $tool->run('secrets.ini', 'Margerite', 'EmptyToken');
+        $empty = $tool->run('secrets.ini', 'App', 'EmptyToken');
         self::assertSame('[redacted: empty]', $empty['value']);
 
-        $block = $tool->run('secrets.ini', 'Margerite');
-        self::assertSame('settings/override/secrets.ini.append.php', $block['settings']['MargeriteSecret']['defined_in']);
+        $block = $tool->run('secrets.ini', 'App');
+        self::assertSame('settings/override/secrets.ini.append.php', $block['settings']['AppSecret']['defined_in']);
     }
 
     public function testSecretArrayKeepsItsShape(): void
@@ -161,7 +161,7 @@ final class ExpMcpToolRedactionTest extends TestCase
         $this->secretIni();
         $tool = $this->iniTool();
 
-        self::assertSame('https://api.mittwald.de/v2', $tool->run('secrets.ini', 'Mittwald', 'Endpoint')['value']);
+        self::assertSame('https://api.hosting.example/v2', $tool->run('secrets.ini', 'HostingApi', 'Endpoint')['value']);
         self::assertSame('localhost', $tool->run('secrets.ini', 'DatabaseSettings', 'Server')['value']);
         self::assertSame('3.5', $tool->run('secrets.ini', 'Chunking', 'CharsPerToken')['value']);
         self::assertSame('application/json', $tool->run('secrets.ini', 'Remote', 'Headers')['value']['Accept']);
@@ -172,8 +172,8 @@ final class ExpMcpToolRedactionTest extends TestCase
     }
 
     /**
-     * Die INI kann die Liste verlängern — ein Name, der auf nichts Eingebautes
-     * endet, wird dann ebenfalls geschwärzt.
+     * The INI can extend the list — a name that ends in nothing built in is
+     * then redacted as well.
      */
     public function testIniExtendsTheList(): void
     {
@@ -190,8 +190,8 @@ final class ExpMcpToolRedactionTest extends TestCase
     }
 
     /**
-     * Kein Weg über Parameter: das Schema kennt keinen, und der Handler
-     * nimmt nur, was im Schema steht (`additionalProperties: false`).
+     * No way via a parameter: the schema has none, and the handler only
+     * accepts what the schema lists (`additionalProperties: false`).
      */
     public function testNoParameterTurnsRedactionOff(): void
     {
@@ -206,11 +206,11 @@ final class ExpMcpToolRedactionTest extends TestCase
         }
     }
 
-    // ── ez_log_tail ──────────────────────────────────────────────────────────
+    // ── exp_log_tail ─────────────────────────────────────────────────────────
 
     private function logTool(array $lines): expMcpLogTailTool
     {
-        $this->logRoot = sys_get_temp_dir() . '/ezmcp-756-' . bin2hex(random_bytes(4));
+        $this->logRoot = sys_get_temp_dir() . '/expmcp-redaction-' . bin2hex(random_bytes(4));
         mkdir($this->logRoot . '/var/log', 0700, true);
         file_put_contents($this->logRoot . '/var/log/test.log', implode("\n", $lines) . "\n");
         $this->setRootDir($this->logRoot);
@@ -225,11 +225,11 @@ final class ExpMcpToolRedactionTest extends TestCase
         return [
             '[2026-09-27 10:00:00] request.INFO: POST /api Authorization: Bearer ' . self::BEARER,
             '[2026-09-27 10:00:01] solr.ERROR: https://solradmin:' . self::SOLR_PASS . '@solr.example.org/solr/select failed',
-            '[2026-09-27 10:00:02] mittwald.DEBUG: GET /v2/projects?api_key=' . self::API_KEY . '&page=1',
+            '[2026-09-27 10:00:02] hosting.DEBUG: GET /v2/projects?api_key=' . self::API_KEY . '&page=1',
             '[2026-09-27 10:00:03] db.ERROR: connect failed password=' . self::DB_PASS . ' host=localhost',
-            '[2026-09-27 10:00:04] app.DEBUG: {"MargeriteSecret":"' . self::SECRET . '","ok":true}',
+            '[2026-09-27 10:00:04] app.DEBUG: {"AppSecret":"' . self::SECRET . '","ok":true}',
             '[2026-09-27 10:00:05] app.DEBUG: Array ( [Credentials] => ' . self::CRED . ' )',
-            '[2026-09-27 10:00:06] app.INFO: Lektion 12 geladen',
+            '[2026-09-27 10:00:06] app.INFO: lesson 12 loaded',
         ];
     }
 
@@ -239,7 +239,7 @@ final class ExpMcpToolRedactionTest extends TestCase
 
         self::assertSame(7, $out['returned']);
         $this->assertNoTestValue($out);
-        self::assertStringContainsString('Lektion 12 geladen', $out['lines'][6]);
+        self::assertStringContainsString('lesson 12 loaded', $out['lines'][6]);
         self::assertStringContainsString('&page=1', $out['lines'][2]);
     }
 
@@ -252,9 +252,9 @@ final class ExpMcpToolRedactionTest extends TestCase
     }
 
     /**
-     * Der Filter läuft auf der geschwärzten Zeile. Sonst ließe sich ein
-     * Geheimnis Zeichen für Zeichen erfragen: `contains: "api_key=mw-a"`,
-     * `"api_key=mw-ap"`, … und die Trefferzahl verrät, ob es weitergeht.
+     * The filter runs on the redacted line. Otherwise a secret could be
+     * probed character by character: `contains: "api_key=mw-a"`,
+     * `"api_key=mw-ap"`, … and the match count tells whether it continues.
      */
     public function testFilterIsNoOracle(): void
     {
@@ -266,8 +266,8 @@ final class ExpMcpToolRedactionTest extends TestCase
     }
 
     /**
-     * #818: ein privater Schlüssel über mehrere Logzeilen. Die BEGIN-Zeile
-     * erkannte schon #756; der Base64-Körper darunter ging hinaus.
+     * A private key over several log lines. The BEGIN line alone was always
+     * recognised; the base64 body below it once went out.
      */
     private function pemLog(): array
     {
@@ -276,7 +276,7 @@ final class ExpMcpToolRedactionTest extends TestCase
             'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC' . self::API_KEY,
             self::SECRET . 'AoIBAQC7' . self::CRED,
             '-----END PRIVATE KEY-----',
-            '[2026-09-27 10:00:01] app.INFO: Lektion 12 geladen',
+            '[2026-09-27 10:00:01] app.INFO: lesson 12 loaded',
         ];
     }
 
@@ -287,7 +287,7 @@ final class ExpMcpToolRedactionTest extends TestCase
         self::assertSame(5, $out['returned']);
         $this->assertNoTestValue($out);
         self::assertStringNotContainsString('MIIEvQ', json_encode($out));
-        self::assertSame('[2026-09-27 10:00:01] app.INFO: Lektion 12 geladen', $out['lines'][4]);
+        self::assertSame('[2026-09-27 10:00:01] app.INFO: lesson 12 loaded', $out['lines'][4]);
     }
 
     public function testPemBodyCutByTheWindowIsRedacted(): void
@@ -309,9 +309,9 @@ final class ExpMcpToolRedactionTest extends TestCase
 
     public function testLongLineIsRedactedBeforeItIsCut(): void
     {
-        // Der Schnitt bei 1000 Zeichen fiele mitten in den Zugang; ohne
-        // Schwärzung vor dem Schnitt bliebe "https://solradmin:solrpa…" übrig,
-        // und am Rest erkennt kein Muster mehr eine URL mit Zugang.
+        // The cut at 1000 characters would fall in the middle of the
+        // credentials; without redaction before the cut, "https://solradmin:solrpa…"
+        // would be left, and no pattern recognises the rest as a URL with credentials.
         $line = str_repeat('x', 970) . ' https://solradmin:' . self::SOLR_PASS . '@solr.example.org/';
 
         $out = $this->logTool([$line])->run('test.log', 5);
@@ -319,12 +319,12 @@ final class ExpMcpToolRedactionTest extends TestCase
         $this->assertNoTestValue($out);
     }
 
-    // ── ez_content_get ───────────────────────────────────────────────────────
+    // ── exp_content_get ──────────────────────────────────────────────────────
 
     /**
-     * eZUserType::toString() liefert "login|email|hash|hash_type|enabled".
-     * Ein md5-Hash der alten Hash-Typen sieht aus wie jede remote_id; kein
-     * Textmuster fände ihn, also muss ez_content_get ihn an der Quelle nehmen.
+     * eZUserType::toString() returns "login|email|hash|hash_type|enabled".
+     * An md5 hash of the old hash types looks like any remote_id; no text
+     * pattern would find it, so exp_content_get has to remove it at the source.
      */
     public function testUserAccountAttributeLosesItsHash(): void
     {
@@ -347,7 +347,7 @@ final class ExpMcpToolRedactionTest extends TestCase
         self::assertStringContainsString($hash, $plain, 'other datatypes are not touched here');
     }
 
-    // ── Fehlermeldungen ──────────────────────────────────────────────────────
+    // ── Error messages ───────────────────────────────────────────────────────
 
     public function testErrorMessagesAreRedactedToo(): void
     {
@@ -405,11 +405,11 @@ final class ExpMcpToolRedactionTest extends TestCase
         $tool->run('site.ini', null, null, 'other');
     }
 
-    // ── Hilfen ───────────────────────────────────────────────────────────────
+    // ── Helpers ──────────────────────────────────────────────────────────────
 
     /**
-     * Kein Testwert, und kein Stück davon ab sechs Zeichen — so fällt auch
-     * ein Präfix oder eine Endung auf.
+     * No test value, and no piece of it of six characters or more — that
+     * catches a prefix or a suffix too.
      */
     private function assertNoTestValue(mixed $out): void
     {

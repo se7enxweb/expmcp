@@ -75,7 +75,7 @@
         {/if}
     </div>
     <p class="exp-mcp-tool-desc">{$tool.description|wash}</p>
-    <p class="exp-mcp-meta" style="margin-top: 4px">{'Class'|i18n( 'extension/mcp/tools' )}: <code>{$tool.class|wash}</code></p>
+    <p class="exp-mcp-meta exp-mcp-mt-4">{'Class'|i18n( 'extension/mcp/tools' )}: <code>{$tool.class|wash}</code></p>
 
     {if $tool.properties}
     <div class="exp-mcp-table-wrap">
@@ -100,7 +100,7 @@
     </table>
     </div>
     {else}
-    <p class="exp-mcp-meta" style="margin-top: 6px">{'No arguments.'|i18n( 'extension/mcp/tools' )}</p>
+    <p class="exp-mcp-meta exp-mcp-mt-6">{'No arguments.'|i18n( 'extension/mcp/tools' )}</p>
     {/if}
 
     <details class="exp-mcp-more">

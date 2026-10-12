@@ -37,7 +37,7 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Name` | `exponential-expmcp` | Server name reported in the MCP `initialize` handshake |
-| `Version` | `3.0.0` | Server version reported in the handshake |
+| `Version` | `4.0.0` | Server version reported in the handshake |
 | `SessionTtlSeconds` | `2592000` (30 days) | stdio: how long an idle MCP session lives. The SDK's default is an hour, after which every call of the session is refused ("Session not found or has expired."); with stdio there is one client per process that never initializes again, so the default never expires in practice. The HTTP transport uses `[TransportSettings] HttpSessionTtlSeconds` instead |
 | `ListPageSize` | `1000` | Tools per `tools/list` answer. Clients that follow `nextCursor` get every tool either way; some stop after the first page, and the library default (50) is below what the profile `all` registers |
 
@@ -111,7 +111,7 @@ Which tools a server registers. See [profiles.md](profiles.md).
 |---|---|---|
 | `Profile` | `core` | The profile, one of the `[ToolProfile_<name>]` blocks. The server's `--profile=<name>` option overrides it. An unknown name stops the server |
 | `Enabled[]` | empty | Tool names or shell patterns added to any profile |
-| `Disabled[]` | `exp_render` | Tool names or shell patterns never registered; wins over the profile and `Enabled[]`. `exp_render` is listed until an operator decides it may run (it fills the view cache and runs template code) |
+| `Disabled[]` | `exp_render`, `exp_dataset_export` | Tool names or shell patterns never registered; wins over the profile and `Enabled[]`. `exp_render` is listed until an operator decides it may run (it fills the view cache and runs template code); `exp_dataset_export` until an AI client really needs to export a dataset ([dataset.md](dataset.md)) |
 
 ## [ToolProfile_&lt;name&gt;]
 
@@ -143,6 +143,31 @@ See [services.md](services.md).
 | `AllowedWriteServices[]` | empty | Write services that may run, as `<domain>::<method>` (patterns allowed) or tool name. Empty denies all |
 | `AllowedNativeFunctions[]` | empty | Native ezjscore server functions `exp_service` may call, as `<class>::<function>` |
 
+## [Dataset]
+
+Export, anonymization and import of a dataset: the tools `exp_dataset_export`,
+`exp_dataset_inspect` and `exp_dataset_import`, the admin view `mcp/dataset` and
+`bin/php/dataset_*.php`. See [dataset.md](dataset.md). **Set this block in
+`settings/override/expmcp.ini.append.php`** (or the global settings of an environment extension); in
+4.0.0 a siteaccess-level `expmcp.ini.append.php` does not take effect for it.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AllowExport` | `false` | Master switch of the export, for every entry point. The admin view and the tool also need the policy `mcp/dataset_export`; the tool must also be removed from `[Tools] Disabled[]`. A package with leak findings is never built by the admin view or the tool; the only override is `dataset_export.php --allow-findings` on the shell |
+| `AllowImport` | `false` | Master switch of the import. The tool also needs the write gate and, for step 5, `[Security] AllowRoleWrite=true`; tool and CLI need an importing account with `*/*` |
+| `RuleFiles[]` | empty | Rule files the admin view and the tools may use, as paths relative to the installation root (or absolute); named by the entry or its file name. Nothing else can be chosen there. The CLI export takes any path |
+| `PackageDir` | empty: `<VarDir>/expmcp/dataset/packages` | Where packages are written, and the only place `exp_dataset_inspect`/`exp_dataset_import` read them from. Relative paths start at the installation root. The export writes deny files (`.htaccess`, `index.html`) into it and into the run directory |
+| `KeepPackagesHours` | `24` | Export runs and their packages older than this are removed (on the next export, on every visit of the admin view, by the cronjob part `mcp` and `dataset_export.php`, the last two in the var directory of every siteaccess). `0` keeps them. Packages placed in `PackageDir` by hand are not touched |
+| `WebSliceSeconds` | `20` | How long one request of the admin view works before it shows the progress and a Continue button |
+| `ToolSliceSeconds` | `25` | How long one call of `exp_dataset_export` or `exp_dataset_import` works before it answers with a `run_id` to continue with |
+| `ToolMaxObjects` | `500` | Above this many objects the import dry run of the tool recommends `bin/php/dataset_import.php` |
+
+The rule file itself is not an `expmcp.ini` setting; its sections and keys are in
+[dataset.md](dataset.md#rule-file-reference). The export's limits and anonymization defaults live
+there too: `[Dataset] MaxBytes` (500M), `Seed` (empty: a per-run secret), `ShiftDates` (random),
+`[Anonymize] UrlAliases`/`Wildcards` (off), `MaxImagePixels` (4 megapixels), `KeepTypes[]`,
+`LeakAllow[]`, and per table `Key[]` and `MaxRows` (10000).
+
 ## [Privacy]
 
 | Setting | Default | Meaning |
@@ -152,12 +177,26 @@ See [services.md](services.md).
 What `RedactPersonalData=true` masks:
 
 - `exp_audit`, `exp_commerce`, `exp_info_collection`, `exp_inventory` and every service tool: e-mail and IP addresses, user agents, names and postal addresses of customers, phone numbers, password hashes, session ids and tokens;
-- `exp_user_get`: the e-mail of the account;
+- `exp_user_get`: the e-mail of the account, and its login and name unless the account was looked up by exactly that login;
 - `exp_content_get` and `exp_content_versions` (`get`): the login and e-mail of a user account attribute (`ezuser`) and the value of an `ezemail` attribute. The password hash of an account attribute is masked whatever the setting; in bridge mode the whole account value is withheld;
 - `exp_solr_query`: documents of user classes are left out of every query (a filter on `meta_class_identifier_ms`, so their fields cannot be probed through `q`, `fq`, `sort` or `num_found` either; local params other than one exact KNN filter, functions and every form of score are refused, see `doc/security.md`); a document that still carries an `attr_user_account_*` field keeps only its `meta_*`/`main_node_meta_*` fields and `id`, `content_type_s`, `timestamp`, `_version_`, `score`; e-mail addresses in all other documents are masked;
-- `exp_log_tail`: e-mail and IP addresses in the lines (before the `contains` filter, so it cannot probe for them).
+- `exp_log_tail`: e-mail and IP addresses in the lines (before the `contains` filter, so it cannot probe for them);
+- error messages of failed tool calls, and the stderr of the server (boot errors) as the console, the self-test and `ext:expmcp:call` show it: secrets always, e-mail and IP addresses while this setting is on (and when `expmcp.ini` cannot be read).
+
+E-mail masking understands Unicode: addresses with letters of any script, internationalised domains (`anna@müller.de`), punycode top-level parts and a URL-encoded `%40` are masked like plain ASCII ones.
 
 Secrets (credentials in URLs, bearer tokens, private keys, `password=`/`api_key=` values) are redacted from every answer independently of this setting.
+
+## [RedactionSettings]
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AdditionalSecretNames[]` | empty | Names that carry a secret and end in none of the built-in endings (`key`, `secret`, `password`, `token`, `credential(s)`, `authorization`, `salt`, `passphrase`, `cookie`, `dsn`, ...), for example `Pepper`. Names are compared lower-cased and without non-alphanumeric characters, as the built-in endings are. Values under such a name appear only as `[redacted: set, n chars]` or `[redacted: empty]` |
+
+The list can only be **extended**: nothing can be exempted or switched off,
+neither here nor by a tool parameter. Whoever needs a value reads the INI on
+disk. Start the array with an empty `AdditionalSecretNames[]` line to reset
+what an earlier layer set.
 
 ## [AdminSettings]
 
@@ -176,7 +215,7 @@ Used by the admin module (Setup > MCP), the CLI commands and the cronjob.
 | `CronSelfTestSiteAccess` | empty | Siteaccess the periodic self-test runs for. Empty: the cronjob's own siteaccess when it is allowed, otherwise the first allowed one |
 
 The admin module keeps its state (last self-test, resolved settings, the
-tool list a started server reported) as JSON files in `<var dir>/mcp/`.
+tool list a started server reported) as JSON files in `var/mcp/` (fixed, under the installation root).
 
 ## [Compatibility]
 

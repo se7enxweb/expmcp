@@ -24,9 +24,9 @@ final class ExpMcpSecurityTest extends TestCase
     {
         $security = new expMcpSecurity(ExpMcpTestSupport::ini(), false);
         self::assertSame([], $security->allowedSiteAccesses());
-        self::assertFalse($security->siteAccessAllowed('lernapp'));
+        self::assertFalse($security->siteAccessAllowed('example'));
         $this->expectException(RuntimeException::class);
-        $security->assertSiteAccessAllowed('lernapp');
+        $security->assertSiteAccessAllowed('example');
     }
 
     public function testAllowlistAdmitsOnlyItsNames(): void

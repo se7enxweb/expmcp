@@ -28,7 +28,7 @@ to connect"; run the same command in a terminal to see the line.
 - **Answers end with "Deprecated tool name".** The client or a prompt still
   calls an `ez_*` name, and `[Compatibility] LegacyToolNames=enabled` keeps
   it working. Replace `ez_` by `exp_`.
-- **"Tool 'ez_…' not found."** Since 0.3.2 `[Compatibility] LegacyToolNames`
+- **`Tool not found: "ez_…".`** Since 0.3.2 `[Compatibility] LegacyToolNames`
   is `disabled` by default, so the old names are not registered. Call the
   `exp_*` name, or set `LegacyToolNames=enabled` while clients still use the
   old ones.
@@ -173,11 +173,14 @@ A write that is refused although the tools exist is a policy question:
 `--allow-write` with `--transport=http` does not start at all; that is
 intended (see [security.md](security.md#the-write-gate)).
 
-## "Tool '…' not found" / Method not found
+## "Tool not found" (invalid params)
 
 A client that calls a tool the server did not register gets the JSON-RPC
-error *Method not found* (`-32601`) with the message `Tool '<name>' not
-found.` A tool is not registered when
+error *Invalid params* (`-32602`) with the message `Tool not found:
+"<name>".` (`-32601`, method not found, was the answer up to 0.3.x; the
+specification asks for `-32602`). The server logs such a call as a warning,
+not as an error: it is the client's mistake (a typo, an old tool name), and
+nothing on the server needs fixing. A tool is not registered when
 
 - `[Tools] Disabled[]` names or matches it (`exp_render` is listed there by
   default);
@@ -208,7 +211,7 @@ Since 0.3.2 a tool that refuses or fails answers with `isError: true`; the
 text is still the JSON with `error` and, where there is one, a `hint`.
 Clients that showed such answers as successful results before now show them
 as failed calls. The rule: a top-level `error` string makes an answer an
-error, unless it says `"performed": true` or carries `found` or `job_id`.
+error, unless it says `"performed": true` or carries `job_id`.
 An answer cut to `[ToolSettings] ResponseMaxBytes` is no error; it says so
 under `response_truncated`.
 
@@ -305,7 +308,7 @@ in the client.
 
 ## The handshake answers another protocol version
 
-expmcp 3.0.0 negotiates `2024-11-05`, `2025-03-26`, `2025-06-18` and
+Since 3.0.0, expmcp negotiates `2024-11-05`, `2025-03-26`, `2025-06-18` and
 `2025-11-25`, and answers each with the version asked for. A client asking
 for a version the SDK does not know gets `2025-11-25` back and decides
 whether to continue. `2026-07-28` has no `initialize`: a client on that
@@ -359,9 +362,38 @@ If the PHP binary is wrong (FPM instead of the CLI), set
 { "error": "Solr did not return a usable response.", "server_uri": "...", "hint": "..." }
 ```
 
-The Solr instance is down or not reachable at `solr.ini [SolrBase] SearchServerURI`.
+The answer also carries `http_status` and a `hint` that depends on it:
+
+- no `http_status`: no HTTP answer at all. The Solr instance is down or not
+  reachable at `solr.ini [SolrBase] SearchServerURI`
+  (`extension/ezfind_server/solr.sh status`).
+- `404` or `405`: Solr runs, but the **core does not exist** (Solr 10 answers
+  a POST to an unknown core with 405). Check the core name in
+  `SearchServerURI` for this siteaccess.
+- `401` or `403`: the credentials in `[SolrBase] SearchServerUserPass` were
+  refused.
+
 `eZSolrBase is unavailable` means ezfind is not active on the siteaccess.
-Both are reported as results and do not fail the self-test.
+All of these are reported as results and do not fail the self-test.
+
+## exp_search finds nothing, or is refused
+
+- **Nothing is found although the content exists.** With Solr, eZ Find's
+  language filter applies: by default a siteaccess finds the content of its
+  main language only. The answer names the filter in `language_filter`, and
+  the `hint` of an empty answer repeats it. Pass `language: "all"` or a
+  locale such as `ger-DE` to search other languages.
+- **A trailing `?` finds less than the word alone.** It no longer does: plain
+  text is normalised (lowercased, punctuation removed), so `Bruch?` is
+  searched as `bruch`. Use `wo?d` or `wor*` with operators if a wildcard is
+  meant; then the text is passed on as given.
+- **`searched_text` and `shortened` appear in the answer.** The text was
+  normalised or cut to 10 words (short words first), because Solr refuses a
+  query with more clauses than `maxClauseCount`. Shorten the text yourself or
+  add a `class_identifier` filter.
+- **`The search failed: ...`** carries Solr's own message (a syntax error, the
+  clause limit). Only an answer that is missing altogether is reported as a
+  server that does not run. `exp_solr_query` shows the raw reply.
 
 ## Running the CLI as root
 

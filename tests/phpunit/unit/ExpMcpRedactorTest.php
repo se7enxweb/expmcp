@@ -6,13 +6,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Die Schwärzung selbst (#756): welche Namen als geheim gelten, was in
- * Freitext erkannt wird, und dass von einem geschwärzten Wert nichts übrig
- * bleibt — auch kein Präfix und keine Endung.
+ * The redaction itself: which names count as secret, what is recognised in
+ * free text, and that nothing is left of a redacted value — not even a
+ * prefix or a suffix.
  */
 final class ExpMcpRedactorTest extends TestCase
 {
-    /** Attrappen, bewusst mit auffälligen, langen Werten. */
+    /** Fake secrets, deliberately with conspicuous, long values. */
     private const SECRETS = [
         'sk-live-9f8e7d6c5b4a39281706',
         'SolrUser:S0lrPa55w0rdXyz',
@@ -30,7 +30,7 @@ final class ExpMcpRedactorTest extends TestCase
     public static function secretNames(): iterable
     {
         foreach ([
-            'ApiKey', 'APIKey', 'api_key', 'X-Api-Key', 'PrivateKey', 'MargeriteSecret', 'Secret',
+            'ApiKey', 'APIKey', 'api_key', 'X-Api-Key', 'PrivateKey', 'AppSecret', 'Secret',
             'Password', 'DBPassword', 'LDAPBindPassword', 'TransportPassword', 'Passwd', 'db_pwd',
             'SearchServerUserPass', 'AdminToken', 'access_token', 'Credentials', 'AwsCredential',
             'Authorization', 'password_hash', 'Cookie', 'PHPSESSID', 'DatabaseDsn',
@@ -50,7 +50,7 @@ final class ExpMcpRedactorTest extends TestCase
     {
         foreach ([
             'SiteName', 'SearchServerURI', 'CharsPerToken', 'IEDisableWithPassword',
-            'PolicyList_change_password', 'ezformtoken', 'PublicKey', 'MargeriteJwtPublicKey',
+            'PolicyList_change_password', 'ezformtoken', 'PublicKey', 'AppJwtPublicKey',
             'CacheBypass', 'hash_type', 'login', 'email', 'value', 'identifier', 'remote_id',
         ] as $name) {
             yield $name => [$name];
@@ -90,14 +90,14 @@ final class ExpMcpRedactorTest extends TestCase
     {
         $out = (new expMcpRedactor())->redact([
             'ApiKey'   => self::SECRETS[0],
-            'nested'   => ['db' => ['Password' => self::SECRETS[3], 'User' => 'lernapp']],
+            'nested'   => ['db' => ['Password' => self::SECRETS[3], 'User' => 'appuser']],
             'Tokens'   => [self::SECRETS[4], ''],
-            'SiteName' => 'Margerite',
+            'SiteName' => 'Example',
         ]);
 
         $this->assertNoSecretLeft($out);
-        self::assertSame('lernapp', $out['nested']['db']['User']);
-        self::assertSame('Margerite', $out['SiteName']);
+        self::assertSame('appuser', $out['nested']['db']['User']);
+        self::assertSame('Example', $out['SiteName']);
         self::assertSame(['[redacted: set, 20 chars]', '[redacted: empty]'], $out['Tokens']);
     }
 
@@ -106,18 +106,18 @@ final class ExpMcpRedactorTest extends TestCase
         $out = (new expMcpRedactor())->redact([
             'attributes' => [
                 ['identifier' => 'api_key', 'datatype' => 'ezstring', 'value' => self::SECRETS[0]],
-                ['identifier' => 'title', 'datatype' => 'ezstring', 'value' => 'Brüche'],
+                ['identifier' => 'title', 'datatype' => 'ezstring', 'value' => 'Café crème'],
             ],
             'origins' => [
                 ['element' => 'Authorization', 'file' => 'settings/x.ini', 'value' => 'Basic ' . base64_encode(self::SECRETS[1])],
             ],
-            'setting' => 'MargeriteSecret',
+            'setting' => 'AppSecret',
             'value'   => self::SECRETS[2],
         ]);
 
         $this->assertNoSecretLeft($out);
         self::assertStringNotContainsString(base64_encode(self::SECRETS[1]), json_encode($out));
-        self::assertSame('Brüche', $out['attributes'][1]['value']);
+        self::assertSame('Café crème', $out['attributes'][1]['value']);
         self::assertSame('settings/x.ini', $out['origins'][0]['file']);
     }
 
@@ -129,19 +129,19 @@ final class ExpMcpRedactorTest extends TestCase
                 'ApiKey' => [
                     'value'      => $r->mask(self::SECRETS[0]),
                     'is_array'   => false,
-                    'defined_in' => 'settings/override/mittwald.ini.append.php',
+                    'defined_in' => 'settings/override/hosting.ini.append.php',
                     'redacted'   => true,
                 ],
             ],
         ]);
 
-        self::assertSame('settings/override/mittwald.ini.append.php', $out['settings']['ApiKey']['defined_in']);
+        self::assertSame('settings/override/hosting.ini.append.php', $out['settings']['ApiKey']['defined_in']);
         self::assertSame('[redacted: set, 28 chars]', $out['settings']['ApiKey']['value']);
     }
 
     /**
-     * Die Marke wird nur als echtes true geglaubt. Aus einer INI kommt eine
-     * Zeichenkette — wer `ApiKey[redacted]=true` schreibt, hebelt nichts aus.
+     * The marker is only believed as a real true. An INI yields a string —
+     * writing `ApiKey[redacted]=true` bypasses nothing.
      */
     public function testForgedMarkerDoesNotBypass(): void
     {
@@ -173,17 +173,17 @@ final class ExpMcpRedactorTest extends TestCase
     {
         [$key, $userPass, $secret, $dbPass, $token] = self::SECRETS;
 
-        yield 'url basic auth' => ["Solr at https://{$userPass}@solr.example.org:8983/solr/lernapp failed", 'solr.example.org:8983/solr/lernapp'];
-        yield 'url token user' => ["git fetch https://{$token}@github.com/ekked/x.git", 'github.com/ekked/x.git'];
-        yield 'mysql dsn' => ["mysql://lernapp:{$dbPass}@127.0.0.1/lernapp", '127.0.0.1/lernapp'];
+        yield 'url basic auth' => ["Solr at https://{$userPass}@solr.example.org:8983/solr/main failed", 'solr.example.org:8983/solr/main'];
+        yield 'url token user' => ["git fetch https://{$token}@git.example.org/acme/x.git", 'git.example.org/acme/x.git'];
+        yield 'mysql dsn' => ["mysql://appuser:{$dbPass}@127.0.0.1/appdb", '127.0.0.1/appdb'];
         yield 'authorization bearer' => ["[2026-09-27] request Authorization: Bearer {$token}", 'request'];
         yield 'authorization basic' => ['Authorization: Basic ' . base64_encode($userPass), 'Authorization'];
         yield 'bare bearer' => ["sent bearer {$token} to api", 'to api'];
         yield 'x-api-key header' => ["X-Api-Key: {$key}", 'X-Api-Key'];
-        yield 'query string' => ["GET /v1/ask?api_key={$key}&q=Br%C3%BCche", 'q=Br%C3%BCche'];
+        yield 'query string' => ["GET /v1/ask?api_key={$key}&q=Caf%C3%A9", 'q=Caf%C3%A9'];
         yield 'password=' => ["login failed user=admin password={$dbPass} ip=10.0.0.1", 'ip=10.0.0.1'];
-        yield 'json' => ["{\"MargeriteSecret\": \"{$secret}\", \"SiteName\": \"Margerite\"}", '"SiteName": "Margerite"'];
-        yield 'print_r' => ["Array\n(\n    [Password] => {$dbPass}\n    [User] => lernapp\n)", '[User] => lernapp'];
+        yield 'json' => ["{\"AppSecret\": \"{$secret}\", \"SiteName\": \"Example\"}", '"SiteName": "Example"'];
+        yield 'print_r' => ["Array\n(\n    [Password] => {$dbPass}\n    [User] => appuser\n)", '[User] => appuser'];
         yield 'php array' => ["'ApiKey' => '{$key}',", "'ApiKey'"];
         yield 'ini line' => ["SearchServerUserPass={$userPass}", 'SearchServerUserPass='];
         yield 'passphrase' => ["JWT_PASSPHRASE={$secret} APP_ENV=prod", 'APP_ENV=prod'];
@@ -213,15 +213,15 @@ final class ExpMcpRedactorTest extends TestCase
 
     public function testHarmlessTextIsUntouched(): void
     {
-        $text = 'Solr http://localhost:8983/solr/lernapp: 12 docs, SiteName=Margerite, CharsPerToken=3.5, admin@example.org';
+        $text = 'Solr http://localhost:8983/solr/main: 12 docs, SiteName=Example, CharsPerToken=3.5, admin@example.org';
 
         self::assertSame($text, (new expMcpRedactor())->redactText($text));
     }
 
     /**
-     * Ein Muster, das nicht kompiliert, schwärzt nichts — und ohne diese
-     * Prüfung merkt das niemand: so stand hier zuerst ein Bearer-Muster mit
-     * dem Trennzeichen mitten in der Zeichenklasse.
+     * A pattern that does not compile redacts nothing — and without this
+     * check nobody notices: that is how a bearer pattern with the delimiter
+     * in the middle of its character class first got in here.
      */
     public function testEveryTextPatternCompiles(): void
     {
@@ -239,20 +239,20 @@ final class ExpMcpRedactorTest extends TestCase
     }
 
     /**
-     * Die Fälle aus #818, jeweils mit der vollständigen Ausgabe: nicht nur
-     * „das Geheimnis ist weg", sondern auch, dass um den Wert herum nichts
-     * verloren geht und nichts übrig bleibt.
+     * Escaped JSON, arrays and URL credentials, each with the complete
+     * output: not only "the secret is gone", but also that nothing around
+     * the value gets lost and nothing of it is left.
      */
-    #[DataProvider('ticket818')]
+    #[DataProvider('escapedAndUserinfoCases')]
     public function testEscapedJsonArraysAndUrlUserinfo(string $in, string $expected): void
     {
         self::assertSame($expected, (new expMcpRedactor())->redactText($in));
     }
 
-    public static function ticket818(): iterable
+    public static function escapedAndUserinfoCases(): iterable
     {
-        // ezfindrag loggt Fehler als json_encode(['msg' => $e->getMessage()]):
-        // Anführungszeichen werden zu \" und Schrägstriche zu \/.
+        // ezfindrag logs errors as json_encode(['msg' => $e->getMessage()]):
+        // quotes become \" and slashes become \/.
         yield 'escaped quotes inside a json string' => [
             '{"msg":"password=\"abc123\""}',
             '{"msg":"password=\"[redacted]\""}',
@@ -286,8 +286,8 @@ final class ExpMcpRedactorTest extends TestCase
             '[ApiKey] => [redacted]',
         ];
         yield 'print_r array over lines' => [
-            "Array\n(\n    [ApiKey] => Array\n        (\n            [0] => k1\n            [1] => k2\n        )\n\n    [User] => lernapp\n)",
-            "Array\n(\n    [ApiKey] => [redacted]\n\n    [User] => lernapp\n)",
+            "Array\n(\n    [ApiKey] => Array\n        (\n            [0] => k1\n            [1] => k2\n        )\n\n    [User] => appuser\n)",
+            "Array\n(\n    [ApiKey] => [redacted]\n\n    [User] => appuser\n)",
         ];
         yield 'print_r object' => [
             '[Credentials] => stdClass Object ( [user] => u [pw] => x ) [n] => 1',
@@ -308,9 +308,9 @@ final class ExpMcpRedactorTest extends TestCase
     }
 
     /**
-     * Nachzug #818 aus dem Review: Formate, in denen PHP selbst Strukturen
-     * ausgibt (var_dump über eZDebug::dumpVariable(), var_export), eine
-     * dritte Escape-Ebene und ein escaptes Anführungszeichen im Wert.
+     * Follow-up from review: formats in which PHP itself prints structures
+     * (var_dump via eZDebug::dumpVariable(), var_export), a third escape
+     * level and an escaped quote inside the value.
      */
     #[DataProvider('dumpFormats')]
     public function testDumpFormatsAndDeepEscapes(string $in, string $mustKeep): void
@@ -332,10 +332,10 @@ final class ExpMcpRedactorTest extends TestCase
         $object->user = 'u';
         $object->pw   = 'DUMMY-obj-pw';
 
-        yield 'var_dump string' => [$dump(['SearchServerUserPass' => 'DUMMY-S0lr-pass', 'SiteName' => 'Margerite']), '"Margerite"'];
-        yield 'var_dump string with quote and brace' => [$dump(['Password' => 'DUMMY"}{x', 'SiteName' => 'Margerite']), '"Margerite"'];
-        yield 'var_dump array' => [$dump(['ApiKeys' => ['k-DUMMY-1', ['k-DUMMY-2']], 'SiteName' => 'Margerite']), '"Margerite"'];
-        yield 'var_dump object' => [$dump(['Credentials' => $object, 'SiteName' => 'Margerite']), '"Margerite"'];
+        yield 'var_dump string' => [$dump(['SearchServerUserPass' => 'DUMMY-S0lr-pass', 'SiteName' => 'Example']), '"Example"'];
+        yield 'var_dump string with quote and brace' => [$dump(['Password' => 'DUMMY"}{x', 'SiteName' => 'Example']), '"Example"'];
+        yield 'var_dump array' => [$dump(['ApiKeys' => ['k-DUMMY-1', ['k-DUMMY-2']], 'SiteName' => 'Example']), '"Example"'];
+        yield 'var_dump object' => [$dump(['Credentials' => $object, 'SiteName' => 'Example']), '"Example"'];
         yield 'third escape level' => [
             json_encode(['msg' => 'upstream said: ' . json_encode(['msg' => json_encode(['x' => 'password="DUMMY-lvl3"'])])]),
             'upstream said',
@@ -348,18 +348,18 @@ final class ExpMcpRedactorTest extends TestCase
             json_encode(['msg' => 'password="ab\"DUMMY-cd" rest=1']),
             'rest=1',
         ];
-        yield 'var_export array' => [var_export(['ApiKeys' => ['DUMMY-a', 'DUMMY-b'], 'SiteName' => 'Margerite'], true), "'SiteName' => 'Margerite'"];
-        yield 'var_export object' => [var_export(['Credentials' => $object, 'SiteName' => 'Margerite'], true), "'SiteName' => 'Margerite'"];
+        yield 'var_export array' => [var_export(['ApiKeys' => ['DUMMY-a', 'DUMMY-b'], 'SiteName' => 'Example'], true), "'SiteName' => 'Example'"];
+        yield 'var_export object' => [var_export(['Credentials' => $object, 'SiteName' => 'Example'], true), "'SiteName' => 'Example'"];
     }
 
     public function testVarDumpKeepsStructureAroundTheSecret(): void
     {
         ob_start();
-        var_dump(['SearchServerUserPass' => 'DUMMY', 'SiteName' => 'Margerite']);
+        var_dump(['SearchServerUserPass' => 'DUMMY', 'SiteName' => 'Example']);
         $out = (new expMcpRedactor())->redactText((string) ob_get_clean());
 
         self::assertStringContainsString('["SearchServerUserPass"]=>', $out);
-        self::assertStringContainsString("[\"SiteName\"]=>\n  string(9) \"Margerite\"", $out);
+        self::assertStringContainsString("[\"SiteName\"]=>\n  string(7) \"Example\"", $out);
     }
 
     public function testVarDumpScalarsUnderASecretName(): void
@@ -384,8 +384,8 @@ final class ExpMcpRedactorTest extends TestCase
     }
 
     /**
-     * Zahlen, die ein Werkzeug gerade zeigen soll: Token-Deckel aus
-     * ezfindrag.ini/ezai.ini und der Verbrauch aus der Antwort des Modells.
+     * Numbers a tool is meant to show: token limits from
+     * ezfindrag.ini/ezai.ini and the usage figures from a model's answer.
      */
     public function testTokenCountsStayReadable(): void
     {
@@ -400,37 +400,37 @@ final class ExpMcpRedactorTest extends TestCase
         ] as $text) {
             self::assertSame($text, $r->redactText($text));
         }
-        self::assertTrue($r->isSecretName('AccessToken'), 'Tokens bleiben geheim');
+        self::assertTrue($r->isSecretName('AccessToken'), 'tokens stay secret');
         self::assertTrue($r->isSecretName('RefreshTokens'));
     }
 
     /**
-     * Die Schwärzung darf das Werkzeug nicht unbrauchbar machen: gewöhnliche
-     * JSON-Felder, Lerntexte, Formeln, E-Mail-Adressen und URLs ohne Zugang
-     * bleiben Zeichen für Zeichen stehen.
+     * Redaction must not make the tool useless: ordinary JSON fields,
+     * learning texts, formulas, e-mail addresses and URLs without
+     * credentials stay character for character.
      */
-    #[DataProvider('harmless818')]
+    #[DataProvider('harmlessStructures')]
     public function testHarmlessStructuresStayUntouched(string $text): void
     {
         self::assertSame($text, (new expMcpRedactor())->redactText($text));
     }
 
-    public static function harmless818(): iterable
+    public static function harmlessStructures(): iterable
     {
-        yield 'json log line' => ['{"msg":"Lektion 12 geladen","ok":true,"count":3,"tags":["Bruch","Nenner"]}'];
-        yield 'escaped json' => [json_encode(['msg' => json_encode(['title' => 'Brüche: Zähler und Nenner', 'keywords' => ['a', 'b']])])];
-        yield 'print_r without secrets' => ["Array\n(\n    [Tags] => Array\n        (\n            [0] => a\n        )\n\n    [User] => lernapp\n)"];
-        yield 'lerntext' => ['Merke: Der Nenner (unten) gibt an, in wie viele Teile das Ganze geteilt wird. Beispiel: f(x) = (x+1)·[2, 3]'];
-        yield 'url with at in the path' => ['https://de.wikipedia.org/wiki/@-Zeichen and https://example.org/users/@me'];
+        yield 'json log line' => ['{"msg":"lesson 12 loaded","ok":true,"count":3,"tags":["fraction","denominator"]}'];
+        yield 'escaped json' => [json_encode(['msg' => json_encode(['title' => 'Fractions: ½ and ¾ — café', 'keywords' => ['a', 'b']])])];
+        yield 'print_r without secrets' => ["Array\n(\n    [Tags] => Array\n        (\n            [0] => a\n        )\n\n    [User] => appuser\n)"];
+        yield 'learning text' => ['Remember: the denominator (below) says into how many parts the whole is divided. Example: f(x) = (x+1)·[2, 3]'];
+        yield 'url with at in the path' => ['https://en.wikipedia.org/wiki/At_sign/@-sign and https://example.org/users/@me'];
         yield 'url with port and at in the query' => ['GET http://localhost:8983/solr/select?q=mail:a@b.de&wt=json'];
-        yield 'mail address' => ['mailto:admin@example.org, kontakt@example.org'];
-        yield 'solr query' => ['http://localhost:8983/solr/lernapp/select?q=title:Br%C3%BCche&fq=meta_class_identifier_ms:lesson'];
+        yield 'mail address' => ['mailto:admin@example.org, contact@example.org'];
+        yield 'solr query' => ['http://localhost:8983/solr/main/select?q=title:Caf%C3%A9&fq=meta_class_identifier_ms:lesson'];
     }
 
     /**
-     * ez_log_tail schwärzt zeilenweise. Ein PEM-Block erstreckt sich über
-     * viele Zeilen, und nur die erste trägt das BEGIN — ohne Zustand über die
-     * Zeilen hinweg ginge der Base64-Körper hinaus.
+     * exp_log_tail redacts line by line. A PEM block spans many lines, and
+     * only the first carries the BEGIN — without state across the lines the
+     * base64 body would go out.
      */
     public function testPemBlockOverSeveralLines(): void
     {
@@ -439,7 +439,7 @@ final class ExpMcpRedactorTest extends TestCase
             'MIIEowIBAAKCAQEAsk-live-9f8e7d6c5b4a39281706',
             'Db-P4ssw0rd-QwertzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
             '-----END RSA PRIVATE KEY----- (from settings/override)',
-            '[2026-09-27 10:00:01] app.INFO: Lektion 12 geladen',
+            '[2026-09-27 10:00:01] app.INFO: lesson 12 loaded',
         ]);
 
         $this->assertNoSecretLeft($out);
@@ -447,12 +447,12 @@ final class ExpMcpRedactorTest extends TestCase
         self::assertCount(5, $out);
         self::assertStringStartsWith('[2026-09-27 10:00:00] app.ERROR: key was ', $out[0]);
         self::assertStringContainsString('(from settings/override)', $out[3]);
-        self::assertSame('[2026-09-27 10:00:01] app.INFO: Lektion 12 geladen', $out[4]);
+        self::assertSame('[2026-09-27 10:00:01] app.INFO: lesson 12 loaded', $out[4]);
     }
 
     /**
-     * Das Ende des Logs schneidet mitten in einen Block: das BEGIN liegt vor
-     * dem Fenster. Dann gehört alles vor dem END zum Block.
+     * The end of the log cuts into a block: the BEGIN lies before the
+     * window. Then everything before the END belongs to the block.
      */
     public function testPemBlockCutByTheWindow(): void
     {
@@ -460,28 +460,28 @@ final class ExpMcpRedactorTest extends TestCase
             'MIIEowIBAAKCAQEAsk-live-9f8e7d6c5b4a39281706',
             'Db-P4ssw0rd-QwertzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
             '-----END PRIVATE KEY-----',
-            '[2026-09-27 10:00:01] app.INFO: Lektion 12 geladen',
+            '[2026-09-27 10:00:01] app.INFO: lesson 12 loaded',
         ]);
 
         $this->assertNoSecretLeft($out);
-        self::assertSame('[2026-09-27 10:00:01] app.INFO: Lektion 12 geladen', $out[3]);
+        self::assertSame('[2026-09-27 10:00:01] app.INFO: lesson 12 loaded', $out[3]);
     }
 
     public function testPemBlockWithoutEndRedactsTheRest(): void
     {
         $out = (new expMcpRedactor())->redactLines([
-            'Lektion 12 geladen',
+            'lesson 12 loaded',
             '-----BEGIN OPENSSH PRIVATE KEY-----',
             'b3BlbnNzaC1rZXktdjEAsk-live-9f8e7d6c5b4a39281706',
         ]);
 
         $this->assertNoSecretLeft($out);
-        self::assertSame('Lektion 12 geladen', $out[0]);
+        self::assertSame('lesson 12 loaded', $out[0]);
     }
 
     /**
-     * Nicht nur der ganze Wert, auch kein Stück davon: kein Präfix, keine
-     * Endung, kein Mittelteil ab sechs Zeichen.
+     * Not only the whole value, no piece of it either: no prefix, no suffix,
+     * no middle part of six characters or more.
      */
     private function assertNoSecretLeft(mixed $out): void
     {

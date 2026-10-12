@@ -39,7 +39,7 @@
         {foreach $shown.lines as $line}<li class="is-{$line.kind|wash}">{$line.text|wash}</li>{/foreach}
     </ul>
     {/if}
-    <p class="exp-mcp-meta" style="margin-top: 8px">{'Exit code: %code'|i18n( 'extension/mcp/selftest',, hash( '%code', cond( or( is_null( $shown.exit_code ), lt( $shown.exit_code, 0 ) ), '-', $shown.exit_code ) ) )}</p>
+    <p class="exp-mcp-meta exp-mcp-mt-8">{'Exit code: %code'|i18n( 'extension/mcp/selftest',, hash( '%code', cond( or( is_null( $shown.exit_code ), lt( $shown.exit_code, 0 ) ), '-', $shown.exit_code ) ) )}</p>
 </section>
 {else}
 <p class="exp-mcp-empty">{'No self-test has been run from this page yet.'|i18n( 'extension/mcp/dashboard' )}</p>

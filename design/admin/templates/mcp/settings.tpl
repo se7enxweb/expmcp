@@ -4,7 +4,7 @@
 
 {if $can_run}
 <form method="post" action={'/mcp/settings'|ezurl} class="exp-mcp-section">
-    <div class="exp-mcp-actions" style="margin: 0">
+    <div class="exp-mcp-actions exp-mcp-m-0">
         <button type="submit" class="exp-mcp-btn" name="RefreshButton" value="1">{'Resolve again'|i18n( 'extension/mcp/settings' )}</button>
         <span class="exp-mcp-meta">{'A result is kept for %seconds seconds, or until an INI file changes.'|i18n( 'extension/mcp/settings',, hash( '%seconds', $ttl ) )}</span>
     </div>
@@ -38,15 +38,15 @@
     {if $result.error}<div class="exp-mcp-feedback is-bad"><p>{$result.error|wash}</p></div>{/if}
 
     {foreach $result.blocks as $block => $data}
-    <h3 style="margin: 12px 0 6px"><code>[{$block|wash}]</code></h3>
+    <h3 class="exp-mcp-block-title"><code>[{$block|wash}]</code></h3>
     {if $data.error}
     <div class="exp-mcp-feedback is-warn"><p>{$data.error|wash}</p></div>
     {else}
     <div class="exp-mcp-table-wrap">
     <table class="exp-mcp-table">
         <thead><tr>
-            <th scope="col" style="width: 22%">{'Setting'|i18n( 'extension/mcp/settings' )}</th>
-            <th scope="col" style="width: 33%">{'Value'|i18n( 'extension/mcp/settings' )}</th>
+            <th scope="col" class="exp-mcp-col-setting">{'Setting'|i18n( 'extension/mcp/settings' )}</th>
+            <th scope="col" class="exp-mcp-col-value">{'Value'|i18n( 'extension/mcp/settings' )}</th>
             <th scope="col">{'Defined in'|i18n( 'extension/mcp/settings' )}</th>
         </tr></thead>
         <tbody>

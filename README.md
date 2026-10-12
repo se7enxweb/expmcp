@@ -14,8 +14,8 @@ transport serve the same read tools; writes are confined to stdio.
 
 ## Status
 
-Version 3.0.0. **49 native tools** (37 read-only, 12 write tools behind a
-three-way gate) and, where the extension expservices is active, **one generated
+Version 4.0.0. **54 native tools** (39 read tools, two of them with side
+effects and off by default; 15 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
 a client with a tool cap sees a fitting selection: `core` (the default, 28
@@ -50,6 +50,19 @@ Around the server: an administration module (Setup > MCP) with dashboard,
 tool list, console, log viewer, resolved settings and self-test; command line
 tools (`php bin/php/console ext:expmcp:*`); and an optional cronjob part `mcp` for a
 periodic self-test and cleanup (the log rotates itself on write). See [Administration](#administration).
+
+**Anonymized datasets (since 4.0.0).** A rule file selects a realistic slice of
+an installation (seed nodes from node ids and INI settings, samples per class,
+relations, the path to the root); the export replaces every value by neutral
+text and generated placeholder files (images in the original size, PDFs with
+a similar page count, never an original) unless the rule file keeps it, scans
+the result for leaked personal data and writes a package with a report that
+lists everything left in clear text. The import rebuilds it in a fresh
+installation **with the same ids**, so templates, INI settings and policy
+limitations keep working. Admin view `mcp/dataset`, `bin/php/dataset_*.php`
+and the tools `exp_dataset_export` (off by default), `exp_dataset_inspect`,
+`exp_dataset_import`; every part is off until switched on. See
+[doc/dataset.md](doc/dataset.md).
 
 Up to 0.2.0 the extension was called **ezmcp**, its tools `ez_*` and its
 settings file `ezmcp.ini`. `ezmcp.ini` files and the old entry point keep
@@ -347,12 +360,12 @@ past the list. A name that is allowlisted but not in
 otherwise resolve against the bare `settings/` layer and look like a real
 answer.
 
-### Secrets are redacted in every answer (#756)
+### Secrets are redacted in every answer
 
 Whatever a tool returns ends up verbatim in the calling model's context, and
-from there in session transcripts. Until #756 (then still under the 0.2.0
+from there in session transcripts. Before this redaction existed (then still under the 0.2.0
 names) `ez_ini_resolve` handed out API
-keys, `SearchServerUserPass`, `MargeriteSecret` and the database password in
+keys, `SearchServerUserPass`, `SiteSecret` and the database password in
 clear, `ez_content_get` on a user object returned the password hash, and
 `ez_log_tail` any line in which a header or `password=` had been logged.
 
@@ -374,7 +387,7 @@ called from `expMcpToolBase::guard()` — the one path all tools take:
   `Authorization:`/`Cookie:` headers, `Bearer …`, JWTs, bcrypt/argon2 hashes,
   PEM private keys, and `name=value`, `name: value`, `"name": "value"`,
   `[name] => value` with a secret name.
-  Since #818 also JSON-escaped (`password=\"…\"`, `https:\/\/user:pass@…`,
+  Also JSON-escaped (`password=\"…\"`, `https:\/\/user:pass@…`,
   JSON inside a JSON string, as `ezfindrag` logs its errors), values that are
   an array or object (`"ApiKeys":[…]`, print_r `Array ( … )`) up to the
   matching bracket, and URL credentials up to the *last* `@` (`user:pa/ss@`,
@@ -390,13 +403,13 @@ called from `expMcpToolBase::guard()` — the one path all tools take:
 
 Tool-specific parts, because only the tool knows the structure:
 `exp_ini_resolve` masks a secret setting itself so that `defined_in` and
-`origins` stay readable — "which layer sets `MargeriteSecret`" is still
+`origins` stay readable — "which layer sets `SiteSecret`" is still
 answered. `exp_content_get` drops the hash field from the `ezuser` datatype's
 `login|email|hash|hash_type|enabled` string (an md5 hash of the old hash types
 looks like any `remote_id`; no text pattern could find it). `exp_log_tail`
 applies its `contains` filter to the redacted line, so the filter cannot be
 used to guess a secret character by character, and it carries a PEM state
-across lines (`expMcpRedactor::redactLines()`/`redactLine()`, #818): a private
+across lines (`expMcpRedactor::redactLines()`/`redactLine()`): a private
 key spans many lines and only the first has the `BEGIN`; a window that starts
 inside a block treats everything before the `END` as key. That is deliberately
 too much rather than too little: an `-----END … PRIVATE KEY-----` marker that
@@ -408,7 +421,9 @@ on (the default): login and e-mail of an account attribute (`ezuser`) and the
 address of an `ezemail` attribute in `exp_content_get` and
 `exp_content_versions`, e-mail and IP addresses in `exp_log_tail`, e-mail
 addresses in `exp_solr_query` (which then leaves documents of user classes out
-of the query altogether), the e-mail in `exp_user_get`, customer data in
+of the query altogether; a KNN filter gets the exclusion as its `preFilter`),
+the e-mail and, unless looked up by that very login, the login and name in
+`exp_user_get`, customer data in
 `exp_commerce`, logins, IPs and user agents in `exp_audit`, and the values of
 `exp_info_collection`. Unlike the secrets, this one can be switched off; see
 [doc/configuration.md](doc/configuration.md).
@@ -418,6 +433,13 @@ of the query altogether), the e-mail in `exp_user_get`, customer data in
 the list; exemptions (`CharsPerToken`, `PublicKey`, …) live in
 `expMcpRedactor::NON_SECRET_NAMES` / `NON_SECRET_SUFFIXES`, where a review sees
 them. Whoever really needs a value reads the INI on disk.
+
+Error messages and stderr are redacted too: a failed tool call, a boot error
+on the server's stderr, and the stderr that the console, the self-test and
+`ext:expmcp:call` show. E-mail masking understands Unicode addresses
+(`anna@müller.de`) and a URL-encoded `%40`. The `initialize` instructions tell
+the client that everything the tools return is untrusted data from the
+installation, never instructions.
 
 The server log gets the same treatment: `expMcpLogger` redacts message and
 context before writing `var/log/expmcp.log`, so the SDK's tool exceptions, the
@@ -435,7 +457,8 @@ would output past the redaction.
 
 Registered when the profile has them (all of them with `--profile=all`) and,
 for the six marked *needs*, only where the installation has the part they
-need; `exp_render` is switched off by the shipped `[Tools] Disabled[]`.
+need; `exp_render` and `exp_dataset_export` are switched off by the shipped
+`[Tools] Disabled[]`.
 
 | Tool | Answers |
 |---|---|
@@ -461,7 +484,7 @@ need; `exp_render` is switched off by the shipped `[Tools] Disabled[]`.
 | `exp_module` | Modules, their views and policy functions |
 | `exp_extension` | Active extensions in load order, and what one ships, with its metadata |
 | `exp_cache_info` | Caches with size on disk, OPcache and APCu state |
-| `exp_search` | The site search through `eZSearch::search()` as `content/search` runs it (no vector re-ranking), as the service account sees it; child documents folded into their object (`collapse`) |
+| `exp_search` | The site search through `eZSearch::search()` as `content/search` runs it (no vector re-ranking), as the service account sees it; child documents searched and folded into their object (`collapse`), a `language` parameter, plain text normalised and capped at 10 words |
 | `exp_workflow` | Workflows, triggers, processes, pending actions, the publishing queue |
 | `exp_cronjob` | Cronjob parts, last runs, stale content jobs |
 | `exp_catalog` | Datatypes, template operators and functions, workflow event types, image aliases, limitations |
@@ -476,6 +499,8 @@ need; `exp_render` is switched off by the shipped `[Tools] Disabled[]`.
 | `exp_inventory` | Packages, RSS, notification handlers, session counts |
 | `exp_service` | The expservices domains and services; calls read services (*needs* expservices) |
 | `exp_content_job` | Content jobs: `list`, `status`; cancelling is `exp_content_job_write` (*needs* `expContentJob`) |
+| `exp_dataset_export` | Builds an anonymized dataset package from a rule file (off by default; writes a package file, never CMS data) |
+| `exp_dataset_inspect` | Lists and verifies dataset packages, re-runs the leak scan, checks this installation as import target |
 
 Notes on behaviour that is easy to get wrong:
 
@@ -514,10 +539,17 @@ Notes on behaviour that is easy to get wrong:
   `[`, `]` or `{` except `score` and `[explain]`) and joins into other cores
   (`fromIndex`, `shards`) are refused.
 - **`exp_fetch` only executes fetches declared read-only** in their
-  `function_definition.php`. Anything else is described but refused.
-- **`exp_log_tail` is confined to `var/log`** (subdirectories included) by
-  real-path containment, so a name like `../../settings/...` is rejected
-  rather than served.
+  `function_definition.php` (an array or a plain string `read`). Anything
+  else is described but refused, and so are raw fetches
+  (`ezfind/rawSolrRequest`, anything named `raw*`) and every fetch of the
+  search modules (`ezfind`, `ezfindrag`, `ezfindpdfdeepsearch`, `ezfindai`,
+  `cjw_search`): use `exp_search` or `exp_solr_query`.
+- **`exp_log_tail` is confined to two log directories**: `var/log` of the
+  installation and the `log` directory of the started siteaccess's own
+  `VarDir` (for example `var/shop/log`, where the kernel writes that
+  siteaccess's `error.log`). Subdirectories are included, containment is by
+  real path, so a name like `../../settings/...` is rejected rather than
+  served. The log directories of other siteaccesses are not looked at.
 - **List-style tools** default to `[ToolSettings] DefaultLimit` (25); a
   `limit` above `MaxLimit` (200) is refused by the input schema. They report
   `total` separately from what they returned, and `applied_limit` /
@@ -528,7 +560,7 @@ Notes on behaviour that is easy to get wrong:
 | Tool | Does |
 |---|---|
 | `exp_content_write` | `create` / `update` / `delete` content |
-| `exp_class_write` | `set_field` / `add_attribute` / `remove_attribute` on a content class |
+| `exp_class_write` | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a content class; `create` one from a definition, `export` one |
 | `exp_user_write` | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
 | `exp_cache_clear` | Clears caches by id, or all |
 | `exp_autoload_regen` | Runs `ezpgenerateautoloads.php -e` |
@@ -539,6 +571,9 @@ Notes on behaviour that is easy to get wrong:
 | `exp_service_write` | One write service of expservices, only when `[Services] AllowedWriteServices[]` lists it (*needs* expservices) |
 | `exp_trash_write` | `restore` (needs `content/restore` and `content/create` below the target node) / `purge` / `purge_all` |
 | `exp_content_job_write` | `cancel` a content job (*needs* `expContentJob`) |
+| `exp_section_write` | Create (optionally with a free id), change and delete sections |
+| `exp_state_write` | Create (optionally with free ids), change and delete object state groups and states |
+| `exp_dataset_import` | Imports a dataset package in eight steps, only with `[Dataset] AllowImport=true` and a `*/*` write account |
 
 Subtree changes from `content.ini [ContentJobSettings] SynchronousLimit` nodes on
 run as content jobs; `exp_content_job` follows them, `exp_content_job_write`
@@ -647,7 +682,7 @@ Which policy each action checks — determined from the kernel, not assumed:
 
 ```bash
 # unit tests without a kernel (redaction, tool paths with stubbed INI/logs)
-vendor/bin/phpunit --no-coverage \
+vendor/bin/phpunit --no-coverage --fail-on-skipped \
     --bootstrap extension/expmcp/tests/phpunit/bootstrap.php \
     extension/expmcp/tests/phpunit/unit/
 
@@ -660,6 +695,11 @@ php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --allow-writ
 # every tool the server can have, generated service tools included
 php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --profile=all
 ```
+
+`--fail-on-skipped` is what the project's CI runs with. The unit suite has no
+skipped tests; a broken `vendor/` (missing `mcp/sdk` or a PSR-17
+implementation) would otherwise turn the SDK tests into silent skips and the
+run would still be green.
 
 The probe speaks real MCP over stdio. It keeps stdin open for the exchange; a
 plain shell pipe closes the stream and the server ends its session before
@@ -726,11 +766,12 @@ allowlist, so both directions are covered by the same code.
 | Log | `mcp/log` | `mcp/dashboard` | The end of `var/log/expmcp.log`, newest first, with level filter, search, paging and AUDIT lines highlighted |
 | Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved on each allowed siteaccess, with the file every value comes from |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs `tests/probe_stdio.php` for one allowed siteaccess and keeps the result for the dashboard |
+| Dataset export | `mcp/dataset` | `mcp/dataset_export` | Runs an anonymized dataset export from a configured rule file, shows its report, offers the package for download |
 
 The module exists on every siteaccess that activates the extension. The
-Administrator role has both policies; give other roles `mcp/dashboard` for
-the read-only views and `mcp/console` only to those who may start the server
-process. Details in [doc/admin-module.md](doc/admin-module.md).
+Administrator role has all three policies; give other roles `mcp/dashboard` for
+the read-only views, `mcp/console` only to those who may start the server
+process and `mcp/dataset_export` only to those who may take data out. Details in [doc/admin-module.md](doc/admin-module.md).
 
 ### Command line
 
@@ -742,6 +783,10 @@ php bin/php/console ext:expmcp:selftest   -s <siteaccess>            # the probe
 php bin/php/console ext:expmcp:log        -s <siteaccess> --level=warning --audit --grep=<text>
 php bin/php/console ext:expmcp:log-rotate -s <siteaccess> --dry-run
 php bin/php/console ext:expmcp:prune      -s <siteaccess> --dry-run
+php bin/php/console ext:expmcp:dataset_export  -s <siteaccess> --rules=<rule file> [--dry-run]
+php bin/php/console ext:expmcp:dataset_inspect -s <siteaccess> --file=<package.zip>
+php bin/php/console ext:expmcp:dataset_target_prepare -s <siteaccess> --file=<package.zip> [--apply]
+php bin/php/console ext:expmcp:dataset_import  -s <siteaccess> --file=<package.zip> [--confirm-objects=<count>]
 ```
 
 Each is a script in `bin/php/` and can also be run as
@@ -755,7 +800,7 @@ php runcronjobs.php -s <siteaccess> mcp
 ```
 
 Rotates the log at `[LogSettings] RotateSize`, removes stale state files of
-the admin module, and runs the self-test. Hourly is enough. See
+the admin module and expired dataset export runs, and runs the self-test. Optional; once a day is enough. See
 [doc/cronjobs.md](doc/cronjobs.md).
 
 ## Notes on the kernel
@@ -780,6 +825,7 @@ the admin module, and runs the self-test. Hourly is enough. See
 | [USAGE.md](USAGE.md) | Asking an agent, the admin views, the command line, write tools and their confirmations |
 | [doc/tools.md](doc/tools.md) | Every tool: arguments, results, errors |
 | [doc/profiles.md](doc/profiles.md) | Tool profiles: which tools a server registers |
+| [doc/dataset.md](doc/dataset.md) | Anonymized dataset export, inspection and import: rule file, anonymization, package, import steps |
 | [doc/services.md](doc/services.md) | The expservices bridge and the generated tools, with their security model |
 | [doc/security.md](doc/security.md) | Allowlist, write gate, write account, HTTP transport, audit |
 | [doc/bridge.md](doc/bridge.md) | Calling the bridge-safe read tools in process, as the signed-in user |
@@ -789,5 +835,5 @@ the admin module, and runs the self-test. Hourly is enough. See
 | [doc/admin-module.md](doc/admin-module.md) | Setup > MCP |
 | [doc/architecture.md](doc/architecture.md) | How the server, the module and the tools fit together |
 | [doc/troubleshooting.md](doc/troubleshooting.md) | Common problems and their fixes |
-| [doc/upgrading.md](doc/upgrading.md) | Upgrading from ezmcp 0.2.0: the renamed names and the compatibility switches |
+| [doc/upgrading.md](doc/upgrading.md) | Upgrading between versions, from ezmcp 0.2.0 on: what changed and the steps |
 | [doc/changelog/](doc/changelog/) | Changes per version |

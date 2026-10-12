@@ -12,12 +12,28 @@ class expMcpDbSchemaTool extends expMcpToolBase
 {
     const ACTIONS = array( 'tables', 'table', 'diff' );
 
+    /** Actions that need an optional part (a key of expMcpToolBase::FEATURES). */
+    const ACTION_FEATURES = array( 'diff' => 'schemaconsistency' );
+
+    /**
+     * The actions this installation can run: the schema advertises no action
+     * whose part is missing, so a client is not offered one that always
+     * answers "not available".
+     *
+     * @return string[]
+     */
+    public static function availableActions()
+    {
+        return self::actionsWithFeatures( self::ACTIONS, self::ACTION_FEATURES );
+    }
+
     public static function description()
     {
         return 'The database schema. "tables" lists the tables with field and index counts (filter by name); '
              . '"table" one table with its fields, indexes and the CREATE statement as text (table); "diff" compares '
              . 'the database with the schema the installation and its active extensions ship (missing, extra and '
-             . 'changed tables, with the upgrade SQL as text, cut). Never executes SQL.';
+             . 'changed tables, with the upgrade SQL as text, cut; needs the kernel class expSchemaConsistencyReport and is '
+             . 'not offered where it is missing). Never executes SQL.';
     }
 
     public static function inputSchema()
@@ -25,7 +41,7 @@ class expMcpDbSchemaTool extends expMcpToolBase
         return array(
             'type'       => 'object',
             'properties' => array(
-                'action' => array( 'type' => 'string', 'enum' => self::ACTIONS, 'description' => 'Default "tables".' ),
+                'action' => array( 'type' => 'string', 'enum' => self::availableActions(), 'description' => 'Default "tables".' ),
                 'table'  => array( 'type' => 'string', 'description' => 'table: the table name.' ),
                 'filter' => array( 'type' => 'string', 'description' => 'tables: only names containing this text.' ),
                 'limit'  => array( 'type' => 'integer', 'description' => 'tables: rows per page.' ),
@@ -57,7 +73,7 @@ class expMcpDbSchemaTool extends expMcpToolBase
                 case 'diff':
                     return $this->diff();
                 default:
-                    return array( 'error' => "Unknown action '{$action}'.", 'available' => self::ACTIONS );
+                    return array( 'error' => "Unknown action '{$action}'.", 'available' => self::availableActions() );
             }
         } );
     }

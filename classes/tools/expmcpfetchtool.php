@@ -7,8 +7,10 @@
  * fetch, and with which parameters" an annoying question to answer by reading.
  *
  * Execution is restricted to functions whose declared operation_types are
- * read-only. That is the module author's own classification, and honouring it
- * keeps this tool inside the read-only half of expmcp.
+ * read-only (an array or a plain string 'read'). That is the module author's
+ * own classification, and honouring it keeps this tool inside the read-only
+ * half of expmcp. Raw fetches such as ezfind/rawSolrRequest are refused
+ * regardless: they would bypass exp_solr_query's restrictions.
  */
 class expMcpFetchTool extends expMcpToolBase
 {
@@ -17,8 +19,10 @@ class expMcpFetchTool extends expMcpToolBase
         return 'Introspects and executes Exponential template fetch functions. Without "function", '
              . 'lists the fetches a module offers; with it, reports the parameter definition; with '
              . '"execute" set, runs the fetch and returns the result. Only fetches declared read-only '
-             . 'may be executed. Use this to check what a fetch really returns instead of guessing '
-             . 'from template code.';
+             . 'may be executed. Refused in any case: raw fetches (ezfind/rawSolrRequest) and every fetch of '
+             . 'the search modules (ezfind, ezfindrag, ezfindpdfdeepsearch, ezfindai, cjw_search); use '
+             . 'exp_search or exp_solr_query for search. Use this to check what a fetch really returns '
+             . 'instead of guessing from template code.';
     }
 
     public static function inputSchema()
@@ -113,12 +117,10 @@ class expMcpFetchTool extends expMcpToolBase
                 return $described;
             }
 
-            if ( !$this->isReadOnly( $definition ) )
+            $refusal = self::refusal( (string)$module, (string)$function, $definition );
+            if ( $refusal !== null )
             {
-                return $described + array(
-                    'error' => "Refusing to execute '{$module}/{$function}': its declared operation_types "
-                             . 'are not read-only. expmcp only executes fetches the module itself marks as reads.',
-                );
+                return $described + array( 'error' => "Refusing to execute '{$module}/{$function}': {$refusal}" );
             }
 
             $missing = $this->missingRequiredParameters( $definition, (array)$parameters );
@@ -217,24 +219,63 @@ class expMcpFetchTool extends expMcpToolBase
         return is_scalar( $item ) || $item === null ? $item : gettype( $item );
     }
 
-    private function isReadOnly( array $definition )
+    /** Modules whose fetches query the search engine; none of them is executed. */
+    const SEARCH_MODULES = array( 'ezfind', 'ezfindrag', 'ezfindpdfdeepsearch', 'ezfindai', 'cjw_search' );
+
+    /**
+     * Fetches that are refused although their module declares them as reads:
+     * they hand a caller-chosen request to a backend and would bypass the
+     * hardening of a dedicated tool. Any fetch named raw* is refused too.
+     */
+    const REFUSED_FETCHES = array(
+        'ezfind/rawSolrRequest' => 'it sends a free Solr request to a caller-chosen base URL, without the field, handler and filter restrictions of exp_solr_query; use exp_solr_query instead.',
+    );
+
+    /**
+     * Why a fetch may not be executed, or null when it may.
+     *
+     * operation_types is declared either as an array (array( 'read' )) or,
+     * in ezfind and others, as a plain string ('read'); both count. Missing
+     * or empty means unknown, and unknown is not read-only.
+     */
+    public static function refusal( $module, $function, array $definition )
     {
-        $types = $definition['operation_types'] ?? array();
+        $key = $module . '/' . $function;
+        if ( isset( self::REFUSED_FETCHES[$key] ) )
+        {
+            return self::REFUSED_FETCHES[$key];
+        }
+        // The fetches of the search modules take free query, filter and
+        // parameter arguments that reach Solr unchecked: a filter could join
+        // another core or match the documents of user accounts, which
+        // exp_solr_query refuses and exp_search filters out.
+        if ( in_array( strtolower( (string)$module ), self::SEARCH_MODULES, true ) )
+        {
+            return 'search fetches pass queries and filters to the search engine unchecked; use exp_search '
+                 . '(the site search, with its filters) or exp_solr_query (the index, with its restrictions).';
+        }
+        if ( stripos( (string)$function, 'raw' ) === 0 )
+        {
+            return 'raw fetches pass requests to a backend unchecked; expmcp does not execute them.';
+        }
+
+        $types = $definition['operation_types'] ?? null;
+        if ( is_string( $types ) )
+        {
+            $types = preg_split( '/[\s,]+/', trim( $types ), -1, PREG_SPLIT_NO_EMPTY );
+        }
         if ( !is_array( $types ) || $types === array() )
         {
-            // Undeclared means unknown, and unknown is not read-only.
-            return false;
+            return 'it declares no operation_types. expmcp only executes fetches the module itself marks as reads.';
         }
-
-        foreach ( $types as $type )
+        $other = array_values( array_diff( array_map( 'strval', $types ), array( 'read' ) ) );
+        if ( $other !== array() )
         {
-            if ( $type !== 'read' )
-            {
-                return false;
-            }
+            return "its operation_types include '" . implode( "', '", $other ) . "', not only 'read'. "
+                 . 'expmcp only executes fetches the module itself marks as reads.';
         }
 
-        return true;
+        return null;
     }
 
     private function missingRequiredParameters( array $definition, array $supplied )

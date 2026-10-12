@@ -44,7 +44,7 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
                 'language'      => array( 'type' => 'string', 'description' => 'remove_translation / set_initial_language: language code, e.g. ger-DE.' ),
                 'value'         => array( 'type' => 'boolean', 'description' => 'set_always_available: the new flag.' ),
                 'to_object_id'  => array( 'type' => 'integer', 'description' => 'add_relation / remove_relation: the related object.' ),
-                'version'       => array( 'type' => 'integer', 'description' => 'remove_drafts: only this draft; restore_version: the version to restore.' ),
+                'version'       => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 2147483647, 'description' => 'remove_drafts: only this draft; restore_version: the version to restore.' ),
                 'confirm'       => array( 'type' => 'boolean', 'description' => 'remove_translation / remove_drafts / restore_version: must be true.' ),
                 'confirm_nodes' => array( 'type' => 'integer', 'description' => 'set_section / subtree set_state: the number of nodes affected.' ),
                 'mode'          => array( 'type' => 'string', 'enum' => array( 'auto', 'now', 'job' ), 'description' => 'Subtree changes: auto (default), now or job.' ),

@@ -53,7 +53,12 @@
         "exp_location_write": { "mode": "write", "required": ["action"] },
         "exp_content_meta_write": { "mode": "write", "required": ["action"] },
         "exp_url_write": { "mode": "write", "required": ["action"] },
-        "exp_role_write": { "mode": "write", "required": ["action"] }
+        "exp_role_write": { "mode": "write", "required": ["action"] },
+        "exp_dataset_export": { "mode": "read_only", "required": [] },
+        "exp_dataset_inspect": { "mode": "read_only", "required": [] },
+        "exp_dataset_import": { "mode": "write", "required": [] },
+        "exp_section_write": { "mode": "write", "required": ["action"] },
+        "exp_state_write": { "mode": "write", "required": ["action"] }
     },
 
     "exclusions": {
@@ -67,7 +72,11 @@
         "exp_url_write": "Every successful call adds or removes URL aliases or wildcards visitors are routed by. Only refusals are tested.",
         "exp_role_write": "Every successful call changes who may do what, and the tool is off unless [Security] AllowRoleWrite=true. Only refusals are tested.",
         "exp_trash_write": "Every successful call restores trashed content into the tree or deletes it for good. Only refusals are tested.",
-        "exp_content_job_write": "Every successful call stops a running content job. Only refusals are tested."
+        "exp_content_job_write": "Every successful call stops a running content job. Only refusals are tested.",
+        "exp_dataset_export": "Off by default ([Tools] Disabled[]), and with it registered every successful call reads a whole rule-file selection and writes a package file. Only the refusal while [Dataset] AllowExport is off is tested.",
+        "exp_dataset_import": "Every successful call creates content, classes, roles and accounts in the database the probe runs against, and the tool is off unless [Dataset] AllowImport=true. Only refusals are tested.",
+        "exp_section_write": "Every successful call creates, changes or deletes a section, and with it which Section-limited policies apply. Only refusals are tested.",
+        "exp_state_write": "Every successful call creates, changes or deletes an object state or state group. Only refusals are tested."
     },
 
     "generated": {
@@ -363,10 +372,59 @@
             "error_contains": "delete requires \"node_id\""
         },
         {
+            "name": "content write create refuses a format outside its schema",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": "probe 357" }, "format": "json" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "content write create refuses a taken node id",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": "probe 357" }, "node_id": 2 },
+            "error_contains": "Node id 2 is taken"
+        },
+        {
+            "name": "content write create refuses serialized values that are no XML",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": "probe 357" }, "format": "serialized", "object_id": 999999999 },
+            "error_contains": "no well-formed ezobject:attribute"
+        },
+        {
             "name": "class write refuses an unknown class",
             "tool": "exp_class_write",
             "modes": [ "write" ],
             "arguments": { "action": "set_field", "class_identifier": "no_such_class_xyz", "field": "is_container", "value": "1" },
+            "error_contains": "no_such_class_xyz"
+        },
+        {
+            "name": "class write create refuses a definition with another identifier",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "class_identifier": "probe_class_357", "definition": { "identifier": "probe_other_357", "attributes": [ { "identifier": "title", "data_type_string": "ezstring" } ] } },
+            "error_contains": "must equal the definition's identifier"
+        },
+        {
+            "name": "class write create refuses a taken class id",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "class_identifier": "probe_class_357", "class_id": 1, "definition": { "identifier": "probe_class_357", "attributes": [ { "identifier": "title", "data_type_string": "ezstring" } ] } },
+            "error_contains": "Class id 1 is taken"
+        },
+        {
+            "name": "class write add_attribute refuses an unknown field",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "add_attribute", "class_identifier": "folder", "attribute_identifier": "probe_357", "datatype": "ezstring", "fields": { "data_int9": 1 } },
+            "error_contains": "Unknown attribute field 'data_int9'"
+        },
+        {
+            "name": "class write export refuses an unknown class",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "export", "class_identifier": "no_such_class_xyz" },
             "error_contains": "no_such_class_xyz"
         },
         {
@@ -1468,6 +1526,23 @@
             "error_contains": "no URL alias"
         },
         {
+            "name": "role write with a fixed policy id is refused while AllowRoleWrite is off",
+            "tool": "exp_role_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "add_policy",
+                "role": "probe role 357",
+                "module": "content",
+                "function": "read",
+                "policy_id": 1,
+                "limitations": { "Subtree": [ 2 ] },
+                "confirm": true
+            },
+            "error_contains": "AllowRoleWrite"
+        },
+        {
             "name": "role write is refused while AllowRoleWrite is off",
             "tool": "exp_role_write",
             "modes": [
@@ -1544,6 +1619,118 @@
                 "confirm_objects": 1
             },
             "error_contains": "not found"
+        },
+        {
+            "name": "dataset inspect lists the package directory",
+            "tool": "exp_dataset_inspect",
+            "expect_present": [ "package_dir", "packages", "total" ]
+        },
+        {
+            "name": "dataset inspect refuses paths with ..",
+            "tool": "exp_dataset_inspect",
+            "arguments": { "file": "../../../../settings/override/site.ini.append.php", "preflight": false },
+            "error_contains": "is not a package file inside the package directory"
+        },
+        {
+            "name": "dataset inspect refuses absolute paths outside the package directory",
+            "tool": "exp_dataset_inspect",
+            "arguments": { "file": "/etc/hosts", "preflight": false },
+            "error_contains": "is not a package file inside the package directory"
+        },
+        {
+            "name": "dataset inspect reports a missing package",
+            "tool": "exp_dataset_inspect",
+            "arguments": { "file": "no_such_package_357.zip" },
+            "error_contains": "is not a package file inside the package directory"
+        },
+        {
+            "name": "dataset export is refused while AllowExport is off",
+            "tool": "exp_dataset_export",
+            "arguments": { "rules": "no_such_rules_357.ini.append.php" },
+            "error_contains": "AllowExport"
+        },
+        {
+            "name": "dataset export continuation by run_id is gated by AllowExport as well",
+            "tool": "exp_dataset_export",
+            "arguments": { "run_id": "0123456789abcdef", "dry_run": false },
+            "error_contains": "AllowExport"
+        },
+        {
+            "name": "dataset import is not registered on a read-only server",
+            "tool": "exp_dataset_import",
+            "modes": [ "read_only" ],
+            "arguments": { "file": "no_such_package_357.zip" },
+            "error_contains": "not found"
+        },
+        {
+            "name": "dataset import is refused while AllowImport is off",
+            "tool": "exp_dataset_import",
+            "modes": [ "write" ],
+            "arguments": { "file": "no_such_package_357.zip", "dry_run": true },
+            "error_contains": "AllowImport"
+        },
+        {
+            "name": "section write is not registered on a read-only server",
+            "tool": "exp_section_write",
+            "modes": [ "read_only" ],
+            "arguments": { "action": "delete", "section_id": 999999999, "confirm": true },
+            "error_contains": "not found"
+        },
+        {
+            "name": "section write refuses an action outside its schema",
+            "tool": "exp_section_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "no_such_action" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "state write is not registered on a read-only server",
+            "tool": "exp_state_write",
+            "modes": [ "read_only" ],
+            "arguments": { "action": "delete", "state_id": 999999999, "confirm_objects": 0 },
+            "error_contains": "not found"
+        },
+        {
+            "name": "state write refuses an action outside its schema",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "no_such_action" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "section write refuses a delete of a missing section",
+            "tool": "exp_section_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "delete", "section_id": 999999999, "confirm": true },
+            "error_contains": "Section 999999999 does not exist"
+        },
+        {
+            "name": "section write create refuses a taken section id",
+            "tool": "exp_section_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "section_id": 1, "name": "probe 357", "identifier": "probe_357" },
+            "error_contains": "Section id 1 is taken"
+        },
+        {
+            "name": "state write refuses a delete of a missing state",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "delete", "state_id": 999999999, "confirm_objects": 0 },
+            "error_contains": "State 999999999 does not exist"
+        },
+        {
+            "name": "state write create_group refuses a reserved identifier",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create_group", "identifier": "ez_probe_357", "translations": { "eng-GB": { "name": "Probe" } } },
+            "error_contains": "reserved"
+        },
+        {
+            "name": "state write create_state refuses a missing group",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create_state", "group_id": 999999999, "identifier": "probe_357", "translations": { "eng-GB": { "name": "Probe" } } },
+            "error_contains": "State group 999999999 does not exist"
         }
     ],
 

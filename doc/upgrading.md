@@ -1,8 +1,59 @@
 # Upgrading expmcp
 
+- [Upgrading from 3.0.0 to 4.0.0](#upgrading-from-300-to-400)
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 3.0.0 to 4.0.0
+
+4.0.0 adds the anonymized dataset export and import ([dataset.md](dataset.md)) with five new tools,
+and carries the fixes of a full review of 3.0.0 (security, search, tests). The Composer
+dependencies are unchanged. The full list is in the [changelog](changelog/4.0.0.md).
+
+### What is new, and off by default
+
+| | Default | What to decide |
+|---|---|---|
+| `[Dataset] AllowExport` | `false` | Switch on only where datasets are exported. |
+| `[Dataset] AllowImport` | `false` | Switch on only on a fresh target installation that is to be filled. |
+| Policy `mcp/dataset_export` | only the Administrator role (`*/*`) | Grant it only to whoever may take data out of the installation. |
+| `exp_dataset_export` | in `[Tools] Disabled[]` | Keep it there unless an AI client really needs to export; the admin view and the CLI do not need it. |
+| `[Dataset] RuleFiles[]` | empty | List the rule files the admin view and the tools may use. |
+
+Set the `[Dataset]` block in `settings/override/expmcp.ini.append.php` (a siteaccess-level file
+does not take effect for it, see [configuration.md](configuration.md#dataset)).
+
+### Breaking changes
+
+| What | 3.0.0 | 4.0.0 | What to do |
+|---|---|---|---|
+| `tools/list` in the profiles `system` and `all` | 19 / 49 native tools | 24 / 54: `exp_dataset_inspect`, `exp_dataset_import`, `exp_section_write`, `exp_state_write`, and `exp_dataset_export` (off by default) | A client with a tool cap may need another profile ([profiles.md](profiles.md)). |
+| `exp_content_write` `create` with a value the datatype rejects | a generic failure message | `performed: false`, `errors: [{attribute, reason}]`, nothing created | Read `errors`. |
+| `exp_class_write`, `exp_role_write`, `exp_content_write` schemas | | additional optional properties (`create`/`export`, `fields`, `serialized`, `definition`, `class_id`; `role_id`, `policy_id`; `object_id`/`node_id` on create, `format`) | Nothing; additive. |
+| `exp_role_write` `add_policy` limitations | stored as given | validated against the function's limitations (unknown identifiers and values refused); `Subtree` values given as node ids are stored as path strings | Pass node ids for `Subtree` and `Node`. |
+| `exp_fetch` with `execute` on `ezfind`, `ezfindrag`, `ezfindpdfdeepsearch`, `ezfindai`, `cjw_search` | executed when declared read-only | refused | Use `exp_search` or `exp_solr_query`. |
+| A tool that throws | text `Tool execution failed: ...` | `isError: true` with the JSON `{"error": ...}` | A client parsing the text reads `error`. |
+| `exp_search` text | passed on | plain text normalised and capped at 10 words; a trailing `?` is no wildcard; new parameter `language` | See [tools.md](tools.md#exp_search). |
+| `exp_log_tail` | `var/log` | `var/log` and the started siteaccess's own `log` directory; other siteaccesses' directories not read | Nothing. |
+| `exp_user_get`, `exp_template_resolve`, generated services | | login and name masked under redaction unless looked up by login; non-`.tpl` paths refused; fail-closed read/write detection of services | See the changelog. |
+| Admin module | two policy functions | three: `mcp/dataset_export` added, with a **Dataset export** tab | Grant as above. |
+| Cronjob part `mcp` | | also expires dataset export runs older than `KeepPackagesHours` | Nothing. |
+| `exp_class_write` `add_attribute` / `create` | any registered datatype | `ezuser`, `ezinisetting`, `ezpackage`, `ezsubtreesubscription` refused; serialized fields must be lists of texts | Use the class editor for those datatypes. |
+| `exp_content_write` `create` with fixed ids | | a class with a denied datatype refused; the next free id also respects the table's counter | Nothing for ordinary content. |
+
+### Steps
+
+1. Replace the extension directory (or pull).
+2. Regenerate the autoloads: `php bin/php/ezpgenerateautoloads.php -e` (the new `expMcpDataset*`
+   classes and tools are not found otherwise).
+3. Clear the INI cache and the caches that depend on it
+   (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`).
+4. Decide on the `[Dataset]` switches and the policy `mcp/dataset_export` (table above).
+5. Check: `php bin/php/console ext:expmcp:status -s <siteaccess>` and
+   `php bin/php/console ext:expmcp:selftest -s <siteaccess>` (the server reports version `4.0.0`).
+6. Restart running MCP servers: reconnect the server in every MCP client; each keeps its server
+   process with the old code until it restarts.
 
 ## Upgrading from 0.3.2 to 3.0.0
 
@@ -182,7 +233,7 @@ client has stored changes:
 | Extension info class | `ezmcpInfo` | `expmcpInfo` |
 
 Unchanged: the admin module `mcp` (Setup > MCP), its views and policies, the
-cronjob part `mcp`, the state directory `<var dir>/mcp/`, the translation
+cronjob part `mcp`, the state directory `var/mcp/` (fixed, under the installation root), the translation
 contexts `extension/mcp/*`, every setting's block and name, and every tool's
 arguments and results.
 

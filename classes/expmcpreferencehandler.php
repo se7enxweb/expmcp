@@ -20,9 +20,9 @@ use Mcp\Schema\Result\CallToolResult;
  *
  *  - a handler that throws -- including an argument that passed the schema
  *    but cannot be cast to the parameter's PHP type -- is answered with
- *    isError: true and "Tool execution failed: <message>", as with expmcp
- *    0.3.x. The SDK itself would send a JSON-RPC error with a generic
- *    message instead;
+ *    isError: true and the JSON {"error": "<message>"}, the shape of a
+ *    refusal a tool returns itself (expMcpPresenter::failure()). The SDK
+ *    itself would send a JSON-RPC error with a generic message instead;
  *  - a result that is not yet a CallToolResult goes through
  *    expMcpPresenter::present() (compact JSON, size limit, isError).
  *
@@ -56,11 +56,51 @@ class expMcpReferenceHandler implements ReferenceHandlerInterface
         }
         catch ( Throwable $e )
         {
-            $this->logger->error( 'Tool execution failed.', array( 'tool' => $reference->tool->name, 'exception' => $e ) );
+            // A refusal or a wrong argument is the caller's mistake and goes
+            // to the log as a warning; "error" is kept for faults of the
+            // server, which an operator has to look at.
+            if ( self::isClientMistake( $e ) )
+            {
+                $this->logger->warning( 'Tool call refused.', array( 'tool' => $reference->tool->name, 'exception' => $e ) );
+            }
+            else
+            {
+                $this->logger->error( 'Tool execution failed.', array( 'tool' => $reference->tool->name, 'exception' => $e ) );
+            }
 
             return expMcpPresenter::failure( $e );
         }
 
         return $result instanceof CallToolResult ? $result : expMcpPresenter::present( $result );
+    }
+
+    /**
+     * Whether an exception from a tool call is the caller's mistake rather
+     * than a fault of the server:
+     *
+     *  - a plain RuntimeException: the tools (and expMcpSecurity,
+     *    expMcpWriteGuard) throw exactly this class to refuse a siteaccess,
+     *    an argument or a permission; a fault of the kernel or the database
+     *    arrives as another class (Error, PDOException, an eZ exception).
+     *    When expMcpToolBase::guard() wrapped an exception to redact its
+     *    message, the original decides;
+     *  - an InvalidArgumentException or DomainException (the bridge's
+     *    argument checks, the SDK's argument casting);
+     *  - the SDK's RegistryException for invalid params (-32602).
+     */
+    public static function isClientMistake( Throwable $e )
+    {
+        if ( get_class( $e ) === RuntimeException::class )
+        {
+            $previous = $e->getPrevious();
+
+            return $previous === null || self::isClientMistake( $previous );
+        }
+        if ( $e instanceof InvalidArgumentException || $e instanceof DomainException )
+        {
+            return true;
+        }
+
+        return $e instanceof Mcp\Exception\RegistryException && $e->getCode() === -32602;
     }
 }

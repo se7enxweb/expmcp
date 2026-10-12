@@ -12,6 +12,10 @@ php bin/php/console list | grep mcp
 ```
   cron:mcp                                   Rotate var/log/expmcp.log once it reaches [LogSettings] RotateSize, keeping RotateKeep copies; ...
 ext:expmcp  — extension/expmcp/bin
+  ext:expmcp:dataset_export          Export an anonymized dataset as a ZIP package (rule file; --dry-run only counts)
+  ext:expmcp:dataset_import          Import a dataset package into this installation (dry run first, then --confirm-objects and --confirm-package)
+  ext:expmcp:dataset_inspect         Inspect a dataset package (manifest, checksums, counts, report summary, leak re-scan, preflight)
+  ext:expmcp:dataset_target_prepare  Set the languages of an empty target to those of a dataset package (dry run; --apply writes)
   ext:expmcp:call          Run one MCP tool on a siteaccess through the real stdio server and print the JSON result
   ext:expmcp:log           Show the end of the MCP server log, filtered by --level, --audit, --grep or --regex
   ext:expmcp:log-rotate    Rotate the MCP server log at [LogSettings] RotateSize (--force rotates now, --dry-run shows)
@@ -43,7 +47,11 @@ Common rules:
   for `--allow-root-user` (`-r`). Prefer running them as the user that owns
   the installation (the web server's user), so files they create in `var/`
   stay writable for the web server.
-- Exit code 0 means PASS, 1 means FAIL; the last line says which.
+- Exit code 0 means PASS, 1 means FAIL; the last line says which. The four
+  dataset scripts have their own codes, listed with each.
+- **Long options take a value only in the `=` form** (`--rules=demo.ini`,
+  not `--rules demo.ini`): the kernel's option parser does not read the
+  next argument for a long option and stops with "requires an argument".
 
 The MCP server itself (`bin/php/server.php`) is not a kernel CLI script and
 does not use `-s`; see [Starting the server](#starting-the-server).
@@ -61,7 +69,7 @@ php bin/php/console ext:expmcp:status -s <siteaccess> --json
 ```
 
 ```
-MCP server (exponential-expmcp 3.0.0), siteaccess exponential_admin
+MCP server (exponential-expmcp 4.0.0), siteaccess exponential_admin
 
 Server software
   SDK                    mcp/sdk 0.8.1
@@ -155,7 +163,7 @@ exp_ini_resolve  [read-only]  registered: profile core
     siteaccess             string
 ```
 
-`*` marks a required argument. The last line counts the tools listed, for
+The label is `[read-only]`, `[write, gated]`, or `[side effects]` for a read tool that is not read-only in the MCP sense (`exp_render` fills caches). `*` marks a required argument. The last line counts the tools listed, for
 example `49 tool(s), 28 registered by profile core (ini); * = required argument. Run one with ext:expmcp:call (write tools need --allow-write).`
 
 The schemas are the ones the server sends: `limit` carries `minimum` 1,
@@ -289,7 +297,7 @@ The end of the server log, oldest of the shown entries first.
 | Option | Meaning |
 |---|---|
 | `--lines=<n>` | Number of entries, default 50 |
-| `--level=<level>` | Lowest level: `debug`, `info`, `notice`, `warning`, `error` (default `debug`, everything) |
+| `--level=<level>` | Lowest level: `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert`, `emergency` (default `debug`, everything) |
 | `--audit` | Only AUDIT lines (completed writes) |
 | `--grep=<text>` | Only entries containing this text (case-insensitive) |
 | `--regex=<pattern>` | Only entries matching this PCRE pattern, given with delimiters, e.g. `"/exp_(class\|ini)_/i"` |
@@ -336,7 +344,7 @@ PASS not rotated: below RotateSize
 ## ext:expmcp:prune
 
 Removes files the admin module left in its state directory
-(`<var dir>/mcp/`) when a request was killed half-way, older than
+(`var/mcp/`, fixed, under the installation root) when a request was killed half-way, older than
 `[AdminSettings] PruneAge`. Stored results (last self-test, resolved
 settings, tool lists) are kept.
 
@@ -352,6 +360,119 @@ php bin/php/console ext:expmcp:prune -s <siteaccess> --dry-run
 ```
 PASS 0 file(s) to remove, 7 kept, in var/mcp (age >= 3600 s)
 ```
+
+## Dataset scripts
+
+The command line side of the dataset export and import ([dataset.md](dataset.md)). They run on the
+engine directly and need neither the MCP SDK nor a running server. **`-s <siteaccess>` is required**
+for all four: it decides which database, var directory and settings are read or written, and a
+missing `-s` would otherwise fall back silently to the default siteaccess.
+
+### ext:expmcp:dataset_export
+
+Exports an anonymized dataset as a ZIP package, in one process to the end. Needs `[Dataset]
+AllowExport=true` in `expmcp.ini` of the siteaccess, and the siteaccess must be on `[Security]
+AllowedSiteAccesses`. Reads the installation only; writes the run directory
+(`<VarDir>/expmcp/dataset/<run_id>`) and the package (`[Dataset] PackageDir`, or `--out`). It first
+removes expired runs and packages in the var directory of every siteaccess of the installation.
+
+| Option | Meaning |
+|---|---|
+| `--rules=<name or path>` | A rule file: an entry of `[Dataset] RuleFiles[]` (or its file name), or any readable path (relative to the working directory, then to the installation root). Required for a new run |
+| `--out=<file.zip>` | Move the finished package there (its directory must exist; an existing file is not overwritten). Outside the `KeepPackagesHours` housekeeping |
+| `--dry-run` | Select and count only; no package |
+| `--allow-findings` | Build the package even when the leak scan finds personal data. The only override of the scan (the admin view and the MCP tool have none); a single false positive is better dismissed in the rule file with `[Anonymize] LeakAllow[]`, `LeakAllowLocation[]` or `LeakAllowEmailDomain[]` |
+| `--resume=<run_id>` | Continue an interrupted run; the rule file is taken from the run |
+| `--user=<login>` | The account the run is recorded for in the audit line; it must hold `mcp/dataset_export`. Default: `shell` |
+
+```bash
+php bin/php/console ext:expmcp:dataset_export -s <siteaccess> --rules=demo.ini.append.php --dry-run
+php extension/expmcp/bin/php/dataset_export.php -s <siteaccess> --rules=demo.ini.append.php --out=/tmp/demo.zip
+```
+
+It prints the progress per slice, then the result (`OK`, `DRY-RUN`, `ABORTED`, `FAILED`), the
+selected counts with the size estimate, the report summary with every clear-text attribute, leak
+finding (masked) and warning, the path of `report.md`, and the package with size and sha256.
+
+Exit codes: 0 package built or dry run done, 1 aborted or failed, 2 refused (no `-s`, export off,
+rule file missing or invalid, `--out` unusable), 3 `--user` unknown or without the policy.
+
+### ext:expmcp:dataset_inspect
+
+The answer of `exp_dataset_inspect`, as JSON. Reads only: the package is extracted to a scratch
+directory below the var directory and removed again. The siteaccess must be on `[Security]
+AllowedSiteAccesses[]`, as for the tool.
+
+| Option | Meaning |
+|---|---|
+| `--file=<zip>` | A name inside `[Dataset] PackageDir` or a path to a ZIP. Without it the packages in `PackageDir` are listed |
+| `--mode=preserve\|remap` | The import mode the preflight checks for (default `preserve`; the preflight of an inspect does not read the manifest's recommendation) |
+| `--no-preflight` | Only verify and describe the package |
+
+```bash
+php bin/php/console ext:expmcp:dataset_inspect -s <target siteaccess> --file=demo-0123456789abcdef.zip
+```
+
+Exit codes: 0 the package is valid (or the list was printed), 1 invalid or refused, 2 setup refused
+(no `-s`, the siteaccess not on the allowlist, an unreadable `--file`).
+
+### ext:expmcp:dataset_target_prepare
+
+Gives an **empty** target the language ids of a package, so it can be imported in preserve mode
+(language ids are bits in `language_mask`). Refuses when any object other than the kernel's own
+exists, when the siteaccess is not on `[Security] AllowedSiteAccesses[]`, when `[Dataset]
+AllowImport` is not true, and when a package locale is not of the form `xxx-XX`. Without `--apply`
+it only prints the plan; with it, everything is written in one transaction (a database error rolls
+it back).
+
+| Option | Meaning |
+|---|---|
+| `--file=<package.zip>` | The package whose languages the target gets. Required |
+| `--apply` | Write the plan |
+
+```bash
+php bin/php/console ext:expmcp:dataset_target_prepare -s <target siteaccess> --file=/path/demo.zip
+php bin/php/console ext:expmcp:dataset_target_prepare -s <target siteaccess> --file=/path/demo.zip --apply
+```
+
+Afterwards clear the caches and set `[RegionalSettings]` of the target siteaccess to the package's
+languages; the script prints the lines. Exit codes: 0 applied, nothing to do or (without `--apply`)
+a plan printed; 1 refused; 2 wrong usage.
+
+### ext:expmcp:dataset_import
+
+Imports a package, every step in this one process (no time slices), so it suits sets too large for
+`exp_dataset_import`. Needs the siteaccess of `-s` on `[Security] AllowedSiteAccesses[]`,
+`[Dataset] AllowImport=true`, `[Security] AllowRoleWrite=true` when step 5 runs (checked for
+`--resume` too, with the steps stored in the run), and an importing account (`--user`, else
+`[Security] WriteUserLogin`) with the policy `*/*`. Without `--confirm-objects` a new run is a dry
+run: preflight and planned counts per step, the records it would update ("Existing records: …"),
+nothing written; its last line is the complete command for the real run.
+
+| Option | Meaning |
+|---|---|
+| `--file=<package.zip>` | The package, a path. Required for a new run |
+| `--confirm-objects=<count>` | The object count of the dry run; makes it a real run |
+| `--confirm-package=<sha256>` | The package sha256 of the dry run; required with `--confirm-objects` |
+| `--dry-run` | Force a dry run |
+| `--mode=preserve\|remap` | Default: the mode the package recommends (the rule file's `[Dataset] Mode`, recorded in the manifest), `preserve` if it records none. The output names the mode and where it came from (`request`, `manifest`, `default`) |
+| `--steps=<list>` | Run only these steps, e.g. `1-4,6` (1 meta, 2 classes, 3 tree, 4 relations, 5 roles, 6 test users, 7 tables, 8 finish) |
+| `--skip-existing` | Leave records that exist already unchanged (the default in remap mode) |
+| `--update-existing` | Update records that exist already (the default in preserve mode) |
+| `--rules=<rule file>` | A rule file of `[Dataset] RuleFiles[]` (path or file name) for the `[Import]` options; default the one the package was made with, when listed |
+| `--resume=<run_id>` | Continue a stopped run (also one the tool started); the other options are taken from the run |
+| `--user=<login>` | Import as this account (needs `*/*`) |
+
+```bash
+php bin/php/console ext:expmcp:dataset_import -s <target siteaccess> --file=/path/demo.zip
+php bin/php/console ext:expmcp:dataset_import -s <target siteaccess> --file=/path/demo.zip --confirm-objects=69 \
+    --confirm-package=<sha256 of the dry run>
+```
+
+It prints the counts per step, the preflight result with the id of every error and warning, the warnings of the run, the
+index hints and the path of `result.json`; in remap mode also the size of the id mapping (all of it in `mapping.json`), the unmapped ids and the INI override
+proposal (never written). Exit codes: 0 the dry run is ready or the import is done, 1 refused or
+failed (import off, account without `*/*`, preflight errors), 2 wrong usage.
 
 ## Starting the server
 
@@ -427,7 +548,7 @@ curl -s -X POST http://127.0.0.1:8099/mcp \
 ```
 
 ```
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"3.0.0"},"instructions":"..."}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"4.0.0"},"instructions":"..."}}
 ```
 
 The `instructions` name the siteaccess, the profile with its tool count and

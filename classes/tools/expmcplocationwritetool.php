@@ -48,7 +48,7 @@ class expMcpLocationWriteTool extends expMcpToolBase
                 'target_node_id' => array( 'type' => 'integer', 'description' => 'move/copy/add_location: the new parent node.' ),
                 'other_node_id'  => array( 'type' => 'integer', 'description' => 'swap: the node to swap with.' ),
                 'subtree'        => array( 'type' => 'boolean', 'description' => 'copy: also copy every descendant (default false: the node alone).' ),
-                'priority'       => array( 'type' => 'integer', 'description' => 'set_priority: the new priority.' ),
+                'priority'       => array( 'type' => 'integer', 'minimum' => -2147483648, 'maximum' => 2147483647, 'description' => 'set_priority: the new priority.' ),
                 'sort_field'     => array( 'type' => 'string', 'enum' => self::SORT_FIELDS, 'description' => 'set_sort: field the children are sorted by.' ),
                 'sort_order'     => array( 'type' => 'string', 'enum' => array( 'asc', 'desc' ), 'description' => 'set_sort: asc (default) or desc.' ),
                 'confirm_nodes'  => array( 'type' => 'integer', 'description' => 'move/copy subtree/hide/unhide: the number of nodes affected, as reported by a call without it.' ),

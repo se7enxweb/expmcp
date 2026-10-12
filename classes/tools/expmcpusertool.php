@@ -35,7 +35,8 @@ class expMcpUserTool extends expMcpToolBase
 
     public static function getDescription()
     {
-        return 'Reads one user account by "login" or "user_id": its email (redacted while [Privacy] RedactPersonalData is on), whether it is enabled, the '
+        return 'Reads one user account by "login" or "user_id": its email (redacted while [Privacy] RedactPersonalData is on; '
+             . 'so are the login and the name, unless the account was looked up by exactly that login), whether it is enabled, the '
              . 'user groups it sits in (node id and name), the roles it holds and which password hash '
              . 'type it uses. The password hash itself is never returned. Use exp_role_describe for the '
              . 'policies behind those roles, and this tool to check the result of an exp_user_write.';
@@ -91,10 +92,34 @@ class expMcpUserTool extends expMcpToolBase
 
             $result['roles'] = $this->roleRows( $user );
 
-            // The login is what the caller asked by; the e-mail address is
-            // personal data like everywhere else ([Privacy] RedactPersonalData).
+            // The e-mail address is personal data like everywhere else
+            // ([Privacy] RedactPersonalData). So is the login -- often a
+            // name or an e-mail address itself -- unless the caller looked
+            // the account up by exactly that login and knows it already;
+            // looked up by user_id (or by a login that matched only
+            // case-insensitively) it would hand out the login of any id.
+            // The object name of a user is the person's full name, so it
+            // follows the same rule.
+            if ( $this->redacting() && !self::loginKnownToCaller( $login, $result['login'] ) )
+            {
+                $result['login'] = $result['login'] === '' ? '' : '[redacted]';
+                if ( isset( $result['name'] ) && $result['name'] !== '' )
+                {
+                    $result['name'] = '[redacted]';
+                }
+            }
+
             return $this->redact( $result, array( 'email' ) );
         } );
+    }
+
+    /**
+     * Whether the caller named the account by exactly this login (byte for
+     * byte), so returning it tells them nothing new.
+     */
+    public static function loginKnownToCaller( $requestedLogin, $login )
+    {
+        return $requestedLogin !== null && (string)$requestedLogin !== '' && (string)$requestedLogin === (string)$login;
     }
 
     // ── exp_user_write ────────────────────────────────────────────────────────

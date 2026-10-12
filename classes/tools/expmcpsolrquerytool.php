@@ -29,7 +29,7 @@ class expMcpSolrQueryTool extends expMcpToolBase
      * The fields returned when "fl" is left out: the identity of a document,
      * what it is and where it lives. All of them exist on the parent
      * documents and on the pdf_page / ezcontentobject_chunk children
-     * (checked against the lernapp core); a field a document lacks is simply
+     * (checked against a live core); a field a document lacks is simply
      * not in its row.
      */
     const DEFAULT_FIELDS = array(
@@ -100,7 +100,8 @@ class expMcpSolrQueryTool extends expMcpToolBase
              . '{!knn} fq restricted by another fq=id:(...). While [Privacy] RedactPersonalData is on, '
              . 'e-mail addresses are masked, documents of user classes are left out of the query, and the answer '
              . 'carries no relevance: no score or [explain], sort by fields only (index order by default), no '
-             . 'functions.';
+             . 'functions. A KNN filter then finds its topK nearest among the documents that are not of a user '
+             . 'class, and its hits come back in index order, not by similarity (no score).';
     }
 
     public static function inputSchema()
@@ -235,9 +236,24 @@ class expMcpSolrQueryTool extends expMcpToolBase
             // the query itself: q, fq and sort on their account or text
             // fields, read back through num_found and the order of ids, give
             // the data away one letter at a time. They are left out instead.
+            //
+            // A {!knn} filter is not narrowed by the other filters: Solr
+            // collects its topK nearest over the whole index first, and a
+            // plain exclusion fq then removes the user documents among them
+            // (topK=500 gave 499 hits). num_found would tell how many user
+            // documents lie near a vector. The exclusion therefore becomes
+            // the KNN filter's preFilter, rebuilt here from the one form
+            // KNN_FILTER lets through; a client cannot name a preFilter.
             if ( $personal )
             {
-                $filters[] = self::userDocsExclusion( self::userClassIdentifiers() );
+                $exclusion = self::userDocsExclusion( self::userClassIdentifiers() );
+                $prefilter = self::withKnnPrefilter( $filters, self::KNN_PREFILTER_PARAM );
+                if ( $prefilter !== $filters )
+                {
+                    $params[self::KNN_PREFILTER_PARAM] = $exclusion;
+                }
+                $filters   = $prefilter;
+                $filters[] = $exclusion;
             }
 
             if ( $filters !== array() )
@@ -262,15 +278,17 @@ class expMcpSolrQueryTool extends expMcpToolBase
             $base     = new eZSolrBase();
             $response = $base->rawSearch( $params );
 
-            // rawSearch returns false on transport failure rather than throwing.
+            // rawSearch returns false on transport failure rather than throwing,
+            // and also when Solr answered with something other than JSON
+            // (the HTML page of a 404 for a core that does not exist).
             if ( $response === false || $response === null )
             {
                 return array(
-                    'error'      => 'Solr did not return a usable response.',
-                    'server_uri' => $serverUri,
-                    'hint'       => 'The Solr instance may be down. Check with '
-                                  . 'extension/ezfind_server/solr.sh status.',
-                    'query'      => $params,
+                    'error'       => 'Solr did not return a usable response.',
+                    'server_uri'  => $serverUri,
+                    'http_status' => self::lastHttpStatus( $base ),
+                    'hint'        => self::failureHint( self::lastHttpStatus( $base ) ),
+                    'query'       => $this->echoParams( $params ),
                 );
             }
 
@@ -551,6 +569,73 @@ class expMcpSolrQueryTool extends expMcpToolBase
 
     /** The one form of local params allowed: a KNN filter on a vector. */
     const KNN_FILTER = '#^\\{!knn f=[A-Za-z0-9_]+ topK=[1-9][0-9]{0,3}\\}\\[[0-9eE.,+\\- ]*\\]$#D';
+
+    /** The request parameter that carries the user-document exclusion into a KNN filter's preFilter. */
+    const KNN_PREFILTER_PARAM = 'expmcp_ux';
+
+    /**
+     * The filters with every KNN filter (KNN_FILTER) rebuilt to take its
+     * preFilter from the request parameter $param; all other filters are
+     * returned unchanged. Only the exact form KNN_FILTER describes is
+     * rewritten, so the result never carries a preFilter of the client's.
+     *
+     * @param string[] $filters
+     * @return string[]
+     */
+    public static function withKnnPrefilter( array $filters, $param )
+    {
+        $param = preg_replace( '#[^A-Za-z0-9_]#', '', (string)$param );
+        foreach ( $filters as $i => $filter )
+        {
+            if ( preg_match( self::KNN_FILTER, (string)$filter ) )
+            {
+                $filters[$i] = preg_replace( '#^(\\{!knn f=[A-Za-z0-9_]+ topK=[0-9]+)\\}#', '$1 preFilter=\\$' . $param . '}', (string)$filter, 1 );
+            }
+        }
+
+        return $filters;
+    }
+
+    /**
+     * The HTTP status of the last request of $base, or null when there was
+     * no answer at all (eZSolrBase keeps it in a protected property).
+     */
+    public static function lastHttpStatus( $base )
+    {
+        if ( !is_object( $base ) || !property_exists( $base, 'LastHTTPStatusCode' ) )
+        {
+            return null;
+        }
+        $status = ( new ReflectionProperty( $base, 'LastHTTPStatusCode' ) )->getValue( $base );
+
+        return is_int( $status ) && $status > 0 ? $status : null;
+    }
+
+    /**
+     * What a failed request most likely means, by its HTTP status: no
+     * status is no connection, 404 or 405 a core (or path) that does not
+     * exist -- Solr 10 answers a POST to /solr/<unknown core>/select with
+     * 405 (measured), not 404 --, 401/403 the credentials.
+     */
+    public static function failureHint( $status )
+    {
+        if ( $status === null )
+        {
+            return 'No HTTP answer: the Solr instance may be down or unreachable. Check with '
+                 . 'extension/ezfind_server/solr.sh status.';
+        }
+        if ( $status === 404 || $status === 405 )
+        {
+            return "Solr answered HTTP {$status}: it runs, but the core (or path) in [SolrBase] SearchServerURI does not "
+                 . 'exist. Check the core name for this siteaccess.';
+        }
+        if ( $status === 401 || $status === 403 )
+        {
+            return "Solr answered HTTP {$status}: the credentials ([SolrBase] SearchServerUserPass) were refused.";
+        }
+
+        return "Solr answered HTTP {$status} without a readable JSON body; the Solr log has the details.";
+    }
 
     /**
      * The parts of a request that carry local params other than one KNN

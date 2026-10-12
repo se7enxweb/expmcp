@@ -5,18 +5,17 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 /**
- * Kein Werkzeug gibt an der Schwärzung vorbei aus (#756).
+ * No tool returns output past the redaction.
  *
- * Die Schwärzung sitzt in `expMcpToolBase::guard()`. Das hält nur, solange
- *   1. jeder registrierte Handler nichts anderes tut, als eine `run*`-Methode
- *      eines Werkzeugs aufzurufen und deren Ergebnis zurückzugeben, und
- *   2. jede öffentliche Methode eines Werkzeugs mit `return $this->guard(`
- *      beginnt.
- * Beides prüft dieser Test am Quelltext. Wer ein Werkzeug anders registriert
- * oder eine Methode ohne `guard()` schreibt, bekommt ihn rot — statt eines
- * Werkzeugs, das Geheimnisse ungeschwärzt ausgibt und dabei funktioniert.
+ * Redaction sits in `expMcpToolBase::guard()`. That only holds as long as
+ *   1. every registered handler does nothing but call a tool's `run*` method
+ *      and return its result, and
+ *   2. every public method of a tool starts with `return $this->guard(`.
+ * This test checks both on the source code. Whoever registers a tool
+ * differently or writes a method without `guard()` gets a failing test —
+ * instead of a tool that works and returns secrets unredacted.
  *
- * Dazu 3.: `guard()` schwärzt wirklich (nicht nur, dass es aufgerufen wird).
+ * Plus 3.: `guard()` really redacts (not merely that it is called).
  */
 final class ExpMcpRedactionCoverageTest extends TestCase
 {
@@ -25,7 +24,7 @@ final class ExpMcpRedactionCoverageTest extends TestCase
         return dirname(__DIR__, 3);
     }
 
-    /** Quelltext ohne Kommentare, damit ein auskommentiertes guard() nicht zählt. */
+    /** Source without comments, so that a commented-out guard() does not count. */
     private static function code(string $source): string
     {
         $out = '';
@@ -85,8 +84,8 @@ final class ExpMcpRedactionCoverageTest extends TestCase
                     continue;
                 }
 
-                // Der erste return des Rumpfs muss guard() sein; was davor
-                // steht, darf rechnen, aber nichts zurückgeben.
+                // The first return of the body must be guard(); what comes
+                // before may compute, but must not return anything.
                 self::assertMatchesRegularExpression(
                     '/^(?:(?!\breturn\b).)*\breturn\s+\$this->guard\s*\(/s',
                     $body,
@@ -103,7 +102,7 @@ final class ExpMcpRedactionCoverageTest extends TestCase
     {
         $source = self::code((string) file_get_contents(self::expMcpDir() . '/classes/expmcpserverfactory.php'));
 
-        // Variable → Klasse, aus "$x = new expMcpFooTool(".
+        // Variable → class, from "$x = new expMcpFooTool(".
         preg_match_all('/\$(\w+)\s*=\s*new\s+(expMcp\w+Tool)\s*\(/', $source, $assignments, PREG_SET_ORDER);
         $classOf = [];
         foreach ($assignments as [, $var, $class]) {

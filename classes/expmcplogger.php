@@ -11,9 +11,9 @@ use Psr\Log\LogLevel;
  * PSR-3 logger; it gets this one, wrapped in expMcpSdkLogger.
  *
  * Every message and every context goes through expMcpRedactor before it is
- * written (#756). Callers log whatever they have — the SDK the failing tool's
+ * written. Callers log whatever they have — the SDK the failing tool's
  * exception, guardOutput() the kernel's stray stdout, boot() its errors — and
- * the log is read back by ez_log_tail and by whoever opens the file. Redacting
+ * the log is read back by exp_log_tail and by whoever opens the file. Redacting
  * here covers every caller at once.
  */
 class expMcpLogger extends AbstractLogger
@@ -67,15 +67,15 @@ class expMcpLogger extends AbstractLogger
         $dir = dirname( $this->logFile );
         if ( !is_dir( $dir ) )
         {
-            // Keine Other-Rechte auf dem Log-Verzeichnis (#574). Regulaer macht das
-            // eZDir::mkdir() (nimmt bei $perm === false automatisch [FileSettings]
-            // StorageDirPermissions), ABER: der erste expMcpLogger wird in
-            // bin/php/server.php bewusst VOR expMcpBootstrap::boot() angelegt, damit
-            // Bootstrap-Fehler ueberhaupt irgendwo landen -- an dieser Stelle gibt es
-            // weder eZDir noch eZINI. Deshalb hier ein hartes Literal als Fallback,
-            // das dieselbe Vorgabe erfuellt. Nach dem Boot benutzt der zweite
-            // expMcpLogger denselben Pfad, das Verzeichnis existiert dann bereits und
-            // dieser Zweig greift nicht mehr.
+            // No "other" permissions on the log directory. Normally eZDir::mkdir()
+            // takes care of that (with $perm === false it uses [FileSettings]
+            // StorageDirPermissions), BUT: the first expMcpLogger is created in
+            // bin/php/server.php deliberately BEFORE expMcpBootstrap::boot(), so
+            // that bootstrap errors land anywhere at all -- at this point neither
+            // eZDir nor eZINI exists. Hence a hard-coded literal as fallback that
+            // meets the same requirement. After the boot the second expMcpLogger
+            // uses the same path; the directory exists by then and this branch
+            // no longer applies.
             if ( class_exists( 'eZDir' ) )
             {
                 eZDir::mkdir( $dir, false, true );
@@ -105,12 +105,12 @@ class expMcpLogger extends AbstractLogger
             $context ? ' ' . $this->encodeContext( $context ) : ''
         );
 
-        // Der Zweig oben haelt Other-Rechte vom Verzeichnis fern, das deckt die
-        // Logdatei selbst aber nicht ab (#574): file_put_contents() legt sie beim
-        // ersten Schreiben mit dem an, was die umask des Prozesses uebriglaesst --
-        // bei umask 022 also 0644, samt Other-Bit. Also einmal, direkt nach der
-        // Ersterzeugung, explizit chmod'en; dieselbe Lage wie oben, eZINI muss
-        // noch nicht existieren, deshalb derselbe harte Fallback.
+        // The branch above keeps "other" permissions off the directory, but that
+        // does not cover the log file itself: file_put_contents() creates it on
+        // the first write with whatever the process umask leaves -- with umask
+        // 022 that is 0644, including the "other" bit. So chmod it explicitly
+        // once, right after it was created; same situation as above, eZINI may
+        // not exist yet, hence the same hard-coded fallback.
         $this->rotateIfFull();
         $isNewFile = !file_exists( $this->logFile );
         $written = @file_put_contents( $this->logFile, $line, FILE_APPEND | LOCK_EX );

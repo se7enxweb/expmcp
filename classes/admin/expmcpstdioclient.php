@@ -456,6 +456,13 @@ class expMcpStdioClient
         return ezpI18n::tr( 'extension/mcp', 'The server gave no usable answer to %method.', null, array( '%method' => $method ) );
     }
 
+    /**
+     * The server's stderr as it is shown (admin page, CLI): the last 8000
+     * bytes, redacted like a tool answer -- a boot error or a PHP warning
+     * can carry a DSN, a token or an address. Secrets always, personal data
+     * while [Privacy] RedactPersonalData is on (on as well when expmcp.ini
+     * cannot be read).
+     */
     private function trimStderr( $stderr )
     {
         $stderr = trim( (string)$stderr );
@@ -464,6 +471,26 @@ class expMcpStdioClient
             $stderr = substr( $stderr, -8000 );
         }
 
-        return $stderr;
+        return self::redactStderr( $stderr );
+    }
+
+    /**
+     * @param eZINI|null $ini expmcp.ini; null reads the current one.
+     */
+    public static function redactStderr( $stderr, ?eZINI $ini = null )
+    {
+        try
+        {
+            $ini      = $ini ?? expMcpAdmin::ini();
+            $redactor = expMcpRedactor::fromIni( $ini );
+            $personal = expMcpSettings::flag( $ini, 'Privacy', 'RedactPersonalData', true );
+        }
+        catch ( Throwable $e )
+        {
+            $redactor = new expMcpRedactor();
+            $personal = true;
+        }
+
+        return $redactor->redactMessage( (string)$stderr, $personal );
     }
 }

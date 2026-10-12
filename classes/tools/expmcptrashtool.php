@@ -313,6 +313,22 @@ class expMcpTrashTool extends expMcpToolBase
             return array( 'error' => "Object {$objectId} is not in the trash." );
         }
 
+        // The permission is checked before anything else, the confirmation
+        // preview included, and it fails closed: content/remove on the
+        // object, or -- when only the trash row is left and the object
+        // cannot be loaded -- content/cleantrash, the policy that empties
+        // the trash. Before, a trash row without its object was purged with
+        // no check at all.
+        $object = eZContentObject::fetch( $objectId );
+        if ( $object instanceof eZContentObject )
+        {
+            $this->guardian->assertCan( $object, 'remove' );
+        }
+        else
+        {
+            $this->guardian->assertPolicy( 'content', 'cleantrash' );
+        }
+
         $name = (string)$trashNode->attribute( 'name' );
 
         if ( $confirm !== true )
@@ -328,10 +344,8 @@ class expMcpTrashTool extends expMcpToolBase
             );
         }
 
-        $object = eZContentObject::fetch( $objectId );
         if ( $object instanceof eZContentObject )
         {
-            $this->guardian->assertCan( $object, 'remove' );
             $object->purge();
         }
 

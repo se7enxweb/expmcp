@@ -53,6 +53,7 @@ class expMcpToolCatalog
             {
                 $schema = array( 'type' => 'object' );
             }
+            $schema = self::emptyObjects( $schema );
 
             self::$tools[$name] = array(
                 'name'        => $name,
@@ -85,7 +86,7 @@ class expMcpToolCatalog
         {
             foreach ( expMcpServiceCatalog::definitions() as $name => $definition )
             {
-                $schema = json_decode( json_encode( $definition['schema'] ), true );
+                $schema = self::emptyObjects( (array)json_decode( json_encode( $definition['schema'] ), true ) );
                 self::$tools[$name] = array(
                     'name'        => $name,
                     'class'       => 'expMcpServiceCatalog',
@@ -264,7 +265,11 @@ class expMcpToolCatalog
     }
 
     /**
-     * @return string[] Tools the console may run: only those registered as read-only.
+     * @return string[] Tools the console may run: only those registered as
+     *                  read-only. A read tool with side effects (exp_render
+     *                  fills caches; annotated without readOnlyHint) is left
+     *                  out as well: the console promises tools that change
+     *                  nothing.
      */
     public static function readOnlyNames()
     {
@@ -282,6 +287,10 @@ class expMcpToolCatalog
             {
                 continue;
             }
+            if ( ( $tool['annotations']['readOnlyHint'] ?? true ) !== true )
+            {
+                continue;
+            }
             if ( !$tool['generated']
                  && ( !$selection->decide( $name )['active'] || expMcpToolTable::missingFeature( $name ) !== null ) )
             {
@@ -296,6 +305,30 @@ class expMcpToolCatalog
     public static function isReadOnly( $name )
     {
         return in_array( (string)$name, self::readOnlyNames(), true );
+    }
+
+    /**
+     * Turns every empty "properties" back into an object. Decoding a schema
+     * into arrays makes {} an empty array, which a JSON encoder writes as [] -
+     * not a valid JSON Schema "properties" for a tool without arguments.
+     *
+     * @param array $schema
+     * @return array
+     */
+    private static function emptyObjects( array $schema )
+    {
+        foreach ( $schema as $key => $value )
+        {
+            if ( $key === 'properties' && $value === array() )
+            {
+                $schema[$key] = new stdClass();
+            }
+            else if ( is_array( $value ) )
+            {
+                $schema[$key] = self::emptyObjects( $value );
+            }
+        }
+        return $schema;
     }
 
     /**

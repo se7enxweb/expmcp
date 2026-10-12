@@ -85,7 +85,7 @@
 <section class="exp-mcp-card" aria-labelledby="mcp-access-title">
     <h2 class="exp-mcp-h2" id="mcp-access-title">{'Siteaccesses'|i18n( 'extension/mcp/dashboard' )}</h2>
     <p class="exp-mcp-meta">{'The extension is active on %active of %total siteaccesses. The server only runs for a siteaccess on the allowlist ([Security] AllowedSiteAccesses), even for read-only tools.'|i18n( 'extension/mcp/dashboard',, hash( '%active', $active_count, '%total', $activity|count ) )|wash}</p>
-    <div class="exp-mcp-table-wrap" style="margin-top: 8px">
+    <div class="exp-mcp-table-wrap exp-mcp-mt-8">
     <table class="exp-mcp-table">
         <thead><tr><th scope="col">{'Siteaccess'|i18n( 'extension/mcp/dashboard' )}</th><th scope="col">{'Extension'|i18n( 'extension/mcp/dashboard' )}</th><th scope="col">{'Allowlist'|i18n( 'extension/mcp/dashboard' )}</th></tr></thead>
         <tbody>
@@ -99,7 +99,7 @@
         </tbody>
     </table>
     </div>
-    <p class="exp-mcp-meta" style="margin-top: 8px">{'Siteaccesses where the extension is inactive and that are not allowed are not listed.'|i18n( 'extension/mcp/dashboard' )}</p>
+    <p class="exp-mcp-meta exp-mcp-mt-8">{'Siteaccesses where the extension is inactive and that are not allowed are not listed.'|i18n( 'extension/mcp/dashboard' )}</p>
 </section>
 
 {* Write gate *}
@@ -107,17 +107,17 @@
     <h2 class="exp-mcp-h2" id="mcp-gate-title">{'Write gate'|i18n( 'extension/mcp/dashboard' )}
         {if $gate.ini}<span class="exp-mcp-badge is-warn">{'Can be opened with --allow-write'|i18n( 'extension/mcp/dashboard' )}</span>{else}<span class="exp-mcp-badge is-ok">{'Closed'|i18n( 'extension/mcp/dashboard' )}</span>{/if}</h2>
     <p class="exp-mcp-meta">{'Write tools are registered only when all three conditions hold. Otherwise they do not exist for the client.'|i18n( 'extension/mcp/dashboard' )}</p>
-    <ol class="exp-mcp-checks" style="margin-top: 8px">
+    <ol class="exp-mcp-checks exp-mcp-mt-8">
         <li class="{if $gate.ini}is-ok{else}is-unmet{/if}">{'[Security] AllowWrite=true in expmcp.ini'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.ini}{'met'|i18n( 'extension/mcp/dashboard' )}{else}{'not met'|i18n( 'extension/mcp/dashboard' )}{/if}</strong> (<code>AllowWrite={$gate.ini_value|wash}</code>)</li>
         <li class="is-unmet">{'The --allow-write flag on the command line'|i18n( 'extension/mcp/dashboard' )}: <strong>{'given per process'|i18n( 'extension/mcp/dashboard' )}</strong>. {'This admin never passes it.'|i18n( 'extension/mcp/dashboard' )}</li>
         <li class="{if $gate.transport}is-ok{else}is-unmet{/if}">{'The stdio transport'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.transport}{'met, the default is stdio'|i18n( 'extension/mcp/dashboard' )}{else}{'default is %transport, which never carries writes'|i18n( 'extension/mcp/dashboard',, hash( '%transport', $gate.transport_name ) )|wash}{/if}</strong></li>
     </ol>
-    <dl class="exp-mcp-facts" style="margin-top: 10px">
+    <dl class="exp-mcp-facts exp-mcp-mt-10">
         <dt>{'Write account'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>{if $gate.write_user}<code>{$gate.write_user|wash}</code> <span class="exp-mcp-meta">([Security] WriteUserLogin)</span>{else}{'none'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
     </dl>
     {if and( $gate.ini, $gate.transport )}
-    <p class="exp-mcp-meta" style="margin-top: 8px">{'A server started from the command line with --allow-write registers the write tools and acts as the write account, within its roles and policies. Servers started by this admin (console, settings, self-test) never do.'|i18n( 'extension/mcp/dashboard' )}</p>
+    <p class="exp-mcp-meta exp-mcp-mt-8">{'A server started from the command line with --allow-write registers the write tools and acts as the write account, within its roles and policies. Servers started by this admin (console, settings, self-test) never do.'|i18n( 'extension/mcp/dashboard' )}</p>
     {/if}
 </section>
 
@@ -137,7 +137,7 @@
         {/if}
     </dl>
     {if $log.recent}
-    <div class="exp-mcp-logwrap" style="margin-top: 10px">
+    <div class="exp-mcp-logwrap exp-mcp-mt-10">
     <ul class="exp-mcp-log">
         {foreach $log.recent as $entry}
         <li class="is-{$entry.level|wash}{if $entry.audit} is-audit{/if}"><span class="exp-mcp-log-time">{$entry.time|explode( ' ' )[1]|wash}</span><span class="exp-mcp-log-level">{$entry.level|wash}</span><span class="exp-mcp-log-msg">{if $entry.audit}<strong>{$entry.message|wash}</strong>{else}{$entry.message|wash}{/if}</span></li>
@@ -183,15 +183,15 @@
         <button type="button" class="exp-mcp-btn exp-mcp-btn-small" hidden data-exp-mcp-copy="mcp-connect-config-{$index}" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}">{'Copy'|i18n( 'extension/mcp' )}</button>
     </div>
     {/foreach}
-    <p class="exp-mcp-meta" style="margin-top: 10px">{'Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.'|i18n( 'extension/mcp/dashboard' )}</p>
+    <p class="exp-mcp-meta exp-mcp-mt-10">{'Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.'|i18n( 'extension/mcp/dashboard' )}</p>
     {if and( $gate.ini, $gate.transport )}
-    <p class="exp-mcp-meta" style="margin-top: 6px">{'For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.'|i18n( 'extension/mcp/dashboard',, hash( '%account', cond( $gate.write_user, $gate.write_user, '-' ) ) )|wash}</p>
+    <p class="exp-mcp-meta exp-mcp-mt-6">{'For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.'|i18n( 'extension/mcp/dashboard',, hash( '%account', cond( $gate.write_user, $gate.write_user, '-' ) ) )|wash}</p>
     {/if}
     {else}
     <div class="exp-mcp-feedback is-warn"><p>{'The allowlist is empty, so the server refuses every siteaccess. Add one to [Security] AllowedSiteAccesses in settings/override/expmcp.ini.append.php.'|i18n( 'extension/mcp/dashboard' )}</p></div>
     {/if}
 
-    <h3 style="margin-top: 14px">{'What to ask'|i18n( 'extension/mcp/dashboard' )}</h3>
+    <h3 class="exp-mcp-mt-14">{'What to ask'|i18n( 'extension/mcp/dashboard' )}</h3>
     <ol class="exp-mcp-asks">
         <li>{'Which file sets SiteDesign for the admin siteaccess, and what does it resolve to?'|i18n( 'extension/mcp/dashboard' )}</li>
         <li>{'Which template renders the full view of a folder, and which override wins?'|i18n( 'extension/mcp/dashboard' )}</li>

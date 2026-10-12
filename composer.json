@@ -10,5 +10,9 @@
         "guzzlehttp/psr7": "^2.0",
         "mcp/sdk": "~0.8.1",
         "psr/log": "^1.0 || ^2.0 || ^3.0"
+    },
+    "suggest": {
+        "ext-zip": "dataset export and import: the package is a ZIP",
+        "ext-gd": "dataset export: placeholder images in the original size"
     }
 }
