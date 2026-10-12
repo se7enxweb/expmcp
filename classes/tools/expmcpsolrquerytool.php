@@ -87,8 +87,8 @@ class expMcpSolrQueryTool extends expMcpToolBase
     {
         return 'Runs a read-only query against the Solr core used by ezfind and returns the matching '
              . 'documents. "q" goes to the /select handler, which parses it with edismax (field:value, '
-             . 'AND/OR, phrases, ranges); local params {!...} — including KNN — belong in "fq" (in "q" they are '
-             . 'read as text and find nothing), e.g. '
+             . 'AND/OR, phrases, ranges). Local params are allowed in one form only, a KNN filter in "fq" '
+             . 'exactly like '
              . 'fq=["{!knn f=chunk_vector_4096_dv topK=3}[0.1, ...]"] with q="*:*" (the vector needs the '
              . 'full dimension of the field). Filter queries in "fq", field selection in "fl" (default: a '
              . 'narrow set of id, type, object/node id, name, class, language and URL alias; ["*"] for all '
@@ -100,7 +100,7 @@ class expMcpSolrQueryTool extends expMcpToolBase
              . '{!knn} fq restricted by another fq=id:(...). While [Privacy] RedactPersonalData is on, '
              . 'e-mail addresses are masked, documents of user classes are left out of the query, and the answer '
              . 'carries no relevance: no score or [explain], sort by fields only (index order by default), no '
-             . 'functions, and no local params that read other documents (join, graph, parent, child, frange, ...).';
+             . 'functions.';
     }
 
     public static function inputSchema()
@@ -111,12 +111,12 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 'q' => array(
                     'type'        => 'string',
                     'description' => 'Solr query for the edismax parser, e.g. "*:*", "content_type_s:pdf_page" or '
-                                   . '"meta_class_identifier_ms:file AND Bruch". Local params ({!...}) go in fq.',
+                                   . '"meta_class_identifier_ms:file AND Bruch". No local params here.',
                 ),
                 'fq' => array(
                     'type'        => 'array',
                     'items'       => array( 'type' => 'string' ),
-                    'description' => 'Filter queries; also the place for {!knn ...} and other local params.',
+                    'description' => 'Filter queries; the only place for local params, and only as "{!knn f=<field> topK=<n>}[<numbers>]".',
                 ),
                 'fl' => array(
                     'type'        => 'array',
@@ -168,6 +168,20 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 return array(
                     'error' => 'Refused: the query reaches into another core (' . implode( ', ', $crossCore ) . ').',
                     'hint'  => 'This tool reads the core of this siteaccess only.',
+                );
+            }
+
+            // Local params are not parsed here and second-guessed; they are
+            // allowed in one exact form, a KNN filter. Every other {!...},
+            // _query_ or _val_ -- in whatever spelling Solr would still
+            // read -- is refused.
+            $localParams = self::localParamParts( (string)$q, (string)$sort, $filters );
+            if ( $localParams !== array() )
+            {
+                return array(
+                    'error' => 'Refused local params: ' . implode( ', ', $localParams ) . '.',
+                    'hint'  => 'Local params are allowed only as a KNN filter of exactly this form: '
+                             . 'fq=["{!knn f=<vector field> topK=<n>}[<numbers>]"].',
                 );
             }
 
@@ -533,6 +547,43 @@ class expMcpSolrQueryTool extends expMcpToolBase
         }, $userClasses !== array() ? array_values( $userClasses ) : array( 'user' ) );
 
         return '-meta_class_identifier_ms:(' . implode( ' OR ', $terms ) . ')';
+    }
+
+    /** The one form of local params allowed: a KNN filter on a vector. */
+    const KNN_FILTER = '#^\\{!knn f=[A-Za-z0-9_]+ topK=[1-9][0-9]{0,3}\\}\\[[0-9eE.,+\\- ]*\\]$#D';
+
+    /**
+     * The parts of a request that carry local params other than one KNN
+     * filter (KNN_FILTER, compared with the raw fq). Checked on the
+     * unescaped text, so an escaped or encoded {! counts too; text whose
+     * escapes cannot be resolved is refused.
+     *
+     * @param string[] $filters
+     * @return string[] labels of the refused parts
+     */
+    public static function localParamParts( $q, $sort, array $filters )
+    {
+        $found = array();
+        $parts = array( 'q' => $q, 'sort' => $sort );
+        foreach ( array_values( $filters ) as $i => $filter )
+        {
+            $parts["fq[{$i}]"] = $filter;
+        }
+        foreach ( $parts as $label => $part )
+        {
+            $part = (string)$part;
+            if ( str_starts_with( $label, 'fq[' ) && preg_match( self::KNN_FILTER, $part ) )
+            {
+                continue;
+            }
+            $plain = self::unescapeFully( $part );
+            if ( $plain === null || preg_match( '#\\{!|(?<![\\w.])_(?:query|val)_(?![\\w.])#i', $plain ) )
+            {
+                $found[] = $label;
+            }
+        }
+
+        return $found;
     }
 
     /**

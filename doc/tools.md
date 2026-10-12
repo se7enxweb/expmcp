@@ -489,7 +489,13 @@ refused
 collection in `q`, `fq` or `sort` is refused as well -- `fromIndex=`,
 `shards=`, `collection=`, `zkHost=`, `solrUrl=`, `method=crossCollection` and
 the `xcjf` parser (`Refused: the query reaches into another
-core (...)`): the tool reads the core of this siteaccess only.
+core (...)`): the tool reads the core of this siteaccess only. Local params are
+allowed in exactly one form, a KNN filter in `fq` written as
+`{!knn f=<field> topK=<n>}[<numbers>]` (compared with the raw text); every other
+`{!...}`, `_query_` or `_val_` in `q`, `fq` or `sort` -- escaped or not -- is
+refused (`Refused local params: fq[0]`). The tool does not try to tell a
+harmless parser from one that reads other documents or cores; each attempt to
+do so with patterns was outflanked by another spelling Solr still reads.
 
 Output: `server_uri` (`solr.ini [SolrBase] SearchServerURI`), `query` (the
 parameters sent; `q` and each `fq` cut at 300 characters, since a KNN filter
@@ -517,12 +523,9 @@ Personal data, while `[Privacy] RedactPersonalData` is on (the default):
   `sort` takes only stored fields (`meta_modified_dt desc, meta_id_si asc`),
   and without `sort` the order is the index order (`_docid_ asc`). Relevance
   comes from term statistics over the whole index, user documents included;
-- of the local params only `lucene`, `edismax`, `dismax`, `field`, `term`,
-  `terms`, `prefix`, `raw`, `knn`, `bool` and `complexphrase` are allowed
-  (`join`, `graph`, `parent`, `child`, `mlt`, `frange`, `func` and the rest
-  are not), and no functions in `q`, `fq` or `sort` (`Refused while personal
-  data is redacted: ...`). KNN keeps working: its `topK` hits come back, only
-  without their score.
+- no functions in `q`, `fq` or `sort` (`Refused while personal data is
+  redacted: ...`). KNN keeps working: its `topK` hits come back, only without
+  their score.
 
 Then e-mail addresses in every string become `[redacted email]`, and a
 document that still slips through as one of a user account (with an

@@ -156,7 +156,20 @@ final class ExpMcpSolrQueryTest extends TestCase
     public function testJoinIsRefusedThroughRunWhileRedacting(): void
     {
         $out = $this->tool()->run('*:*', ['{!join from=a to=b}attr_user_account_email_s:a*']);
-        self::assertStringContainsString('{!join}', $out['error'] ?? '');
+        self::assertStringContainsString('Refused local params: fq[0]', $out['error'] ?? '');
+    }
+
+    public function testLocalParamsAreAllowedOnlyAsAKnnFilter(): void
+    {
+        self::assertSame([], expMcpSolrQueryTool::localParamParts('*:*', '', ['{!knn f=chunk_vector_4096_dv topK=3}[0.1, -2.5e-3, 3]', 'content_type_s:pdf_page']));
+        self::assertSame(['q'], expMcpSolrQueryTool::localParamParts('{!knn f=v topK=3}[0.1]', '', []));
+        self::assertSame(['fq[0]'], expMcpSolrQueryTool::localParamParts('*:*', '', ['{!knn f=v topK=3 preFilter=x:y}[0.1]']));
+        self::assertSame(['fq[0]'], expMcpSolrQueryTool::localParamParts('*:*', '', ['{!knn f=v topK=3}[0.1] OR {!join from=a to=b}x']));
+        self::assertSame(['q', 'sort', 'fq[0]', 'fq[1]'], expMcpSolrQueryTool::localParamParts(
+            '_query_:"{!lucene}x"', 'query($q) desc, _val_ asc', ['\\u007B!join from=a to=b}x', '\\{!graph from=a to=b}x']
+        ));
+        self::assertSame(['fq[0]'], expMcpSolrQueryTool::localParamParts('*:*', '', ['_VAL_:"1"']));
+        self::assertSame([], expMcpSolrQueryTool::localParamParts('meta_name_t:query_value AND my_val_s:x', 'meta_id_si asc', []));
     }
 
     public function testUserDocumentsAreFilteredOutOfTheQuery(): void
