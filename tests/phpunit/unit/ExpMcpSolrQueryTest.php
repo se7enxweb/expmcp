@@ -108,14 +108,26 @@ final class ExpMcpSolrQueryTest extends TestCase
         self::assertSame(['{!mlt}'], expMcpSolrQueryTool::unsafeQueryParts(['{!type=mlt qf=ezf_df_text}abc']));
         self::assertSame(['{!join}'], expMcpSolrQueryTool::unsafeQueryParts(['{!tag=\'}\' type=join from=a to=b}x:y']));
         self::assertSame(['{!parent}'], expMcpSolrQueryTool::unsafeQueryParts(['{!bool must=\'{!pa\\u0072ent which=*:*}x\'}']));
-        self::assertSame(['docfreq()', 'ttf()'], expMcpSolrQueryTool::unsafeQueryParts(['{!frange l=1}docfreq(attr_user_account_login_s,\'admin\')', 'ttf(ezf_df_text,\'x\') desc']));
+        self::assertSame(['{!frange}', 'docfreq()', 'ttf()'], expMcpSolrQueryTool::unsafeQueryParts(['{!frange l=1}docfreq(attr_user_account_login_s,\'admin\')', 'ttf(ezf_df_text,\'x\') desc']));
+        self::assertSame(['query()'], expMcpSolrQueryTool::unsafeQueryParts(['_val_:"query({!lucene v=\'ezf_df_text:alice\'})"']));
+    }
+
+    public function testScoresAreWithheldWhileRedacting(): void
+    {
+        self::assertSame(['score', '[explain]'], expMcpSolrQueryTool::scoreFieldEntries(['id,score', '[explain]', 'meta_*']));
+        self::assertTrue(expMcpSolrQueryTool::plainSort('meta_modified_dt desc, meta_id_si asc'));
+        self::assertFalse(expMcpSolrQueryTool::plainSort('score desc'));
+        self::assertFalse(expMcpSolrQueryTool::plainSort('query($q) desc'));
+        self::assertFalse(expMcpSolrQueryTool::plainSort('meta_id_si asc, score desc'));
+        self::assertStringContainsString('score', $this->tool()->run('*:*', null, ['id', 'score'])['error'] ?? '');
+        self::assertStringContainsString('sort', $this->tool()->run('*:*', null, null, 'score desc')['error'] ?? '');
     }
 
     public function testOrdinaryQueriesPassWhileRedacting(): void
     {
         self::assertSame([], expMcpSolrQueryTool::unsafeQueryParts([
             '*:*', 'meta_class_identifier_ms:file AND Bruch', '{!knn f=chunk_vector_4096_dv topK=3}[0.1]',
-            '{!tag=a}content_type_s:pdf_page', '{!cache=false}id:x', '{!frange l=0 u=5}field(meta_page_i_i)',
+            '{!tag=a}content_type_s:pdf_page', '{!cache=false}id:x', 'meta_name_t:(Bruch OR Zahl) AND(x)',
             'meta_type_s:x', 'meta_modified_dt desc', '{!terms f=id}a,b',
         ]));
     }

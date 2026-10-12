@@ -394,10 +394,12 @@ customers, phone numbers, password hashes, session ids and tokens. It applies to
   `q`, `fq` and `sort` on their account or text fields, read back through `num_found` and the order
   of the ids, gave the values away one letter at a time. For the same reason, while redaction is
   on, only local-params parsers that match the documents they return are allowed (`lucene`,
-  `edismax`, `dismax`, `field`, `term`, `terms`, `prefix`, `raw`, `knn`, `frange`, `func`, `boost`,
-  `bool`, `complexphrase`); `join`, `graph`, `parent`, `child`, `mlt` and the rest run an inner query
-  over every document and are refused, as are the index statistics functions (`docfreq`, `ttf`,
-  `totaltermfreq`, `sumtotaltermfreq`, `sttf`, `idf`). Escapes that cannot be resolved are refused,
+  `edismax`, `dismax`, `field`, `term`, `terms`, `prefix`, `raw`, `knn`, `bool`, `complexphrase`);
+  `join`, `graph`, `parent`, `child`, `mlt` and the rest run an inner query over every document and
+  are refused. Relevance is computed from term statistics over the whole index, user documents
+  included, so the answer carries none: no `score` or `[explain]` in `fl`, `sort` only by stored
+  fields (index order when none is given), and no functions (`docfreq`, `ttf`, `idf`, `query()`
+  and the function parsers `frange`, `func`, `boost`). Escapes that cannot be resolved are refused,
   not checked half-resolved. A document that still slips through with
   an `attr_user_account_*` field keeps only its `meta_*`/`main_node_meta_*` fields, `id`,
   `content_type_s`, `timestamp`, `_version_` and `score`; e-mail addresses in every other document

@@ -59,15 +59,22 @@ class expMcpSolrQueryTool extends expMcpToolBase
      * The query parsers ({!type ...}) allowed while personal data is
      * redacted: each of them matches only the documents it returns, so the
      * filter on user documents holds. join, graph, parent, child and the
-     * like run an inner query over every document and are refused.
+     * like run an inner query over every document and are refused; so are
+     * the function parsers (frange, func, boost), whose functions read
+     * scores and index statistics.
      */
     const REDACTED_PARSERS = array(
         'lucene', 'edismax', 'dismax', 'field', 'term', 'terms', 'prefix', 'raw',
-        'knn', 'frange', 'func', 'boost', 'bool', 'complexphrase',
+        'knn', 'bool', 'complexphrase',
     );
 
-    /** Functions over the whole index; their value counts user documents too. */
-    const INDEX_STAT_FUNCTIONS = array( 'docfreq', 'totaltermfreq', 'ttf', 'sumtotaltermfreq', 'sttf', 'idf' );
+    /**
+     * The order while personal data is redacted and no sort is given: index
+     * order. Relevance is computed from term statistics over the whole
+     * index, user documents included, so an order by score would tell how
+     * often a term occurs in them.
+     */
+    const REDACTED_SORT = '_docid_ asc';
 
     public static function description()
     {
@@ -84,7 +91,9 @@ class expMcpSolrQueryTool extends expMcpToolBase
              . '— e.g. whether a document produced pdf_page child documents. For a search as the site '
              . 'runs it use exp_search. Vector fields are not stored in the Solr 10 setup; check one with a '
              . '{!knn} fq restricted by another fq=id:(...). While [Privacy] RedactPersonalData is on, '
-             . 'e-mail addresses are masked and documents of user classes are left out of the query.';
+             . 'e-mail addresses are masked, documents of user classes are left out of the query, and the answer '
+             . 'carries no relevance: no score or [explain], sort by fields only (index order by default), no '
+             . 'functions, and no local params that read other documents (join, graph, parent, child, frange, ...).';
     }
 
     public static function inputSchema()
@@ -163,13 +172,18 @@ class expMcpSolrQueryTool extends expMcpToolBase
             $personal = $this->redacting();
             if ( $personal )
             {
-                $unsafe = self::unsafeQueryParts( $parts );
+                $unsafe = array_merge( self::unsafeQueryParts( $parts ), self::scoreFieldEntries( $fields ) );
+                if ( $sort !== null && $sort !== '' && !self::plainSort( (string)$sort ) )
+                {
+                    $unsafe[] = 'sort ' . $sort;
+                }
                 if ( $unsafe !== array() )
                 {
                     return array(
                         'error' => 'Refused while personal data is redacted: ' . implode( ', ', $unsafe ) . '.',
                         'hint'  => 'Allowed local params: ' . implode( ', ', self::REDACTED_PARSERS )
-                                 . '; no index statistics functions. They would read documents of user classes past the filter.',
+                                 . '; no functions, no score or [explain] in fl, sort only by fields ("meta_modified_dt desc"). '
+                                 . 'Each of them would read documents of user classes past the filter, or the term statistics they feed.',
                     );
                 }
             }
@@ -213,6 +227,10 @@ class expMcpSolrQueryTool extends expMcpToolBase
             if ( $sort !== null && $sort !== '' )
             {
                 $params['sort'] = (string)$sort;
+            }
+            elseif ( $personal )
+            {
+                $params['sort'] = self::REDACTED_SORT;
             }
 
             $solrIni    = eZINI::instance( 'solr.ini' );
@@ -433,8 +451,7 @@ class expMcpSolrQueryTool extends expMcpToolBase
     /**
      * Parts of q, fq or sort that would read documents of user classes past
      * the filter: a local-params parser outside REDACTED_PARSERS (every
-     * {!name and every type=name, at any depth), or an index statistics
-     * function.
+     * {!name and every type=name, at any depth), or a function.
      *
      * @param string[] $parts
      * @return string[]
@@ -466,11 +483,16 @@ class expMcpSolrQueryTool extends expMcpToolBase
                     $found[] = '{!' . $type . '}';
                 }
             }
-            if ( preg_match_all( '#(?<![\w.])(' . implode( '|', self::INDEX_STAT_FUNCTIONS ) . ')\s*\(#i', $part, $m ) )
+            // Any function: query() gives a score, docfreq(), ttf(), idf()
+            // and the like count over the whole index.
+            if ( preg_match_all( '#(?<![\w.])([A-Za-z_]\w*)\s*\(#', $part, $m ) )
             {
                 foreach ( $m[1] as $function )
                 {
-                    $found[] = strtolower( $function ) . '()';
+                    if ( !in_array( strtoupper( $function ), array( 'AND', 'OR', 'NOT' ), true ) )
+                    {
+                        $found[] = strtolower( $function ) . '()';
+                    }
                 }
             }
         }
@@ -490,6 +512,46 @@ class expMcpSolrQueryTool extends expMcpToolBase
         }, $userClasses !== array() ? array_values( $userClasses ) : array( 'user' ) );
 
         return '-meta_class_identifier_ms:(' . implode( ' OR ', $terms ) . ')';
+    }
+
+    /**
+     * The fl entries that carry a score while personal data is redacted.
+     *
+     * @param string[] $fields
+     * @return string[]
+     */
+    public static function scoreFieldEntries( array $fields )
+    {
+        $found = array();
+        foreach ( $fields as $entry )
+        {
+            foreach ( preg_split( '#[\s,]+#', (string)$entry, -1, PREG_SPLIT_NO_EMPTY ) ?: array() as $token )
+            {
+                if ( in_array( strtolower( $token ), array( 'score', '[explain]' ), true ) )
+                {
+                    $found[] = $token;
+                }
+            }
+        }
+
+        return array_values( array_unique( $found ) );
+    }
+
+    /**
+     * Whether a sort spec orders by stored fields only: "field asc|desc",
+     * comma-separated, never score.
+     */
+    public static function plainSort( $sort )
+    {
+        foreach ( explode( ',', (string)$sort ) as $clause )
+        {
+            if ( !preg_match( '#^\s*([A-Za-z_][\w.]*)\s+(?:asc|desc)\s*$#i', $clause, $m ) || strtolower( $m[1] ) === 'score' )
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

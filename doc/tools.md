@@ -508,9 +508,24 @@ too; `0` switches this cap off, the `ResponseMaxBytes` net then still applies); 
 `truncated: true`, `omitted` (documents left out) and a `hint` to narrow `fl`,
 lower `limit` or page on with `offset`.
 
-Personal data, while `[Privacy] RedactPersonalData` is on: e-mail addresses in
-every string become `[redacted email]`, and a document of a user class (a
-class with an `ezuser` attribute, or a document with an
+Personal data, while `[Privacy] RedactPersonalData` is on (the default):
+
+- documents of user classes (classes with an `ezuser` attribute) are left out
+  of the query by an extra `fq` `-meta_class_identifier_ms:(...)`, visible in
+  `query`;
+- the answer carries no relevance: `score` and `[explain]` are refused in `fl`,
+  `sort` takes only stored fields (`meta_modified_dt desc, meta_id_si asc`),
+  and without `sort` the order is the index order (`_docid_ asc`). Relevance
+  comes from term statistics over the whole index, user documents included;
+- of the local params only `lucene`, `edismax`, `dismax`, `field`, `term`,
+  `terms`, `prefix`, `raw`, `knn`, `bool` and `complexphrase` are allowed
+  (`join`, `graph`, `parent`, `child`, `mlt`, `frange`, `func` and the rest
+  are not), and no functions in `q`, `fq` or `sort` (`Refused while personal
+  data is redacted: ...`). KNN keeps working: its `topK` hits come back, only
+  without their score.
+
+Then e-mail addresses in every string become `[redacted email]`, and a
+document that still slips through as one of a user account (with an
 `attr_user_account_*` field) keeps only its `meta_*` / `main_node_meta_*`
 fields and `id`, `content_type_s`, `timestamp`, `_version_`, `score`; every
 other non-empty value is `[redacted]`. To recognise such a document the tool
