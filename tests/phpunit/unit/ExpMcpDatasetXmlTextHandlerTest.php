@@ -75,6 +75,29 @@ XML;
         return preg_match_all( '/\p{L}+|\d+/u', $doc->getElementsByTagName( $element )->item( $index )->textContent );
     }
 
+    public function testUnknownAttributesAreReplacedStructureIsKept(): void
+    {
+        // Default deny for attributes too: only known structure stays.
+        $source = '<?xml version="1.0" encoding="utf-8"?>'
+            . '<section xmlns:image="http://ez.no/namespaces/ezpublish3/image/" '
+            . 'xmlns:xhtml="http://ez.no/namespaces/ezpublish3/xhtml/" '
+            . 'xmlns:custom="http://ez.no/namespaces/ezpublish3/custom/">'
+            . '<paragraph class="highlight" xhtml:id="max-mustermann-hauptstrasse" data-owner="Erika Musterfrau 12345">'
+            . 'Text</paragraph>'
+            . '<custom name="factbox" custom:author="Hans Beispiel" custom:align="left"><paragraph>Box</paragraph></custom>'
+            . '</section>';
+        [ $result ] = $this->anonymizeFixture( null, $source );
+        $xml = (string)$result->serialized();
+
+        foreach ( array( 'mustermann', 'hauptstrasse', 'Erika', 'Musterfrau', '12345', 'Hans', 'Beispiel' ) as $leak )
+        {
+            self::assertStringNotContainsStringIgnoringCase( $leak, $xml, $leak );
+        }
+        self::assertStringContainsString( 'class="highlight"', $xml );
+        self::assertStringContainsString( 'name="factbox"', $xml );
+        self::assertStringContainsString( 'custom:align="left"', $xml );
+    }
+
     public function testLiteralMarkupKeepsItsTags(): void
     {
         [ $result ] = $this->anonymizeFixture();

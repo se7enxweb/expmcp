@@ -55,6 +55,26 @@ class expMcpDatasetXmlTextHandler extends expMcpDatasetHandlerBase
         'colspan', 'rowspan', 'border', 'target', 'style', 'float', 'position', 'type',
     );
 
+    /**
+     * Attributes, in any namespace except the custom one, that carry
+     * structure and are kept as they are. Every other attribute holding
+     * letters or longer digit runs is treated as text and replaced: the
+     * handler keeps what it knows to be structure, not what it does not know
+     * to be text. The link and embed references in this list were already
+     * rewritten or checked by the link pass.
+     */
+    const STRUCTURAL_ATTRIBUTES = array(
+        // references, handled by the link pass
+        'href', 'url', 'url_id', 'object_id', 'node_id', 'object_remote_id', 'node_remote_id',
+        // layout
+        'class', 'align', 'valign', 'textalign', 'level', 'view', 'size', 'width', 'height', 'colspan',
+        'rowspan', 'border', 'target', 'show_path', 'version', 'type', 'offset', 'limit', 'float',
+        'position', 'style', 'scope', 'start', 'numeration',
+    );
+
+    /** Elements whose name/key attribute is an identifier (a custom tag, a template parameter). */
+    const IDENTIFIER_ELEMENTS = array( 'custom', 'eztemplate', 'eztemplateinline', 'ezvalue', 'ezconfig' );
+
     public function datatypes()
     {
         return array( 'ezxmltext', 'ezrichtext' );
@@ -339,8 +359,22 @@ class expMcpDatasetXmlTextHandler extends expMcpDatasetHandlerBase
                 $element->removeAttributeNode( $attribute );
                 continue;
             }
-            $isText = in_array( $local, self::TEXT_ATTRIBUTES, true )
-                || ( $ns === self::NS_CUSTOM && !in_array( $local, self::STRUCTURAL_CUSTOM, true ) );
+            if ( $ns === self::NS_CUSTOM )
+            {
+                $isText = !in_array( $local, self::STRUCTURAL_CUSTOM, true );
+            }
+            elseif ( in_array( $local, self::TEXT_ATTRIBUTES, true ) )
+            {
+                $isText = true;
+            }
+            elseif ( ( $local === 'name' || $local === 'key' ) && in_array( $element->localName, self::IDENTIFIER_ELEMENTS, true ) )
+            {
+                $isText = false;
+            }
+            else
+            {
+                $isText = !in_array( $local, self::STRUCTURAL_ATTRIBUTES, true );
+            }
             if ( !$isText )
             {
                 continue;
