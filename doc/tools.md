@@ -762,7 +762,8 @@ Output:
   `site_language_list`, `show_untranslated`.
 - `object`: `object_id`, `name`, `class_identifier`, `remote_id`,
   `owner_id`, `section` (`id`, `identifier`, `name`), `states`
-  (`group/state` identifiers), `initial_language`, `languages`,
+  (`group/state` identifiers), `initial_language`, `languages` (every
+  language the object exists in, whatever the siteaccess's `SiteLanguageList`),
   `always_available`, `main_node_id`, `current_version`, `published`,
   `modified`.
 - `tags`: with an object, `attributes` (identifier of each eztags attribute

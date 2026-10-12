@@ -189,7 +189,7 @@ class expMcpContentMetaTool extends expMcpToolBase
             ),
             'states'           => $states,
             'initial_language' => (string)$object->initialLanguageCode(),
-            'languages'        => array_values( (array)$object->availableLanguages() ),
+            'languages'        => array_keys( (array)$object->allLanguages() ),
             'always_available' => (bool)$object->attribute( 'always_available' ),
             'main_node_id'     => (int)$object->mainNodeID() ?: null,
             'current_version'  => (int)$object->attribute( 'current_version' ),
