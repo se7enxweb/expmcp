@@ -4,13 +4,17 @@ An MCP server that exposes the running Exponential kernel as tools for an AI
 agent. It reports **runtime state** — resolved configuration, actual content,
 index contents — which is not derivable from reading the source tree.
 
-Built on [`php-mcp/server`](https://github.com/php-mcp/server) 3.3.0 (MIT),
-MCP protocol version `2025-03-26`. Both the stdio and the streamable HTTP
+Built on [`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk) 0.8.1,
+the official PHP SDK of the Model Context Protocol (Apache-2.0). It negotiates
+the MCP protocol versions `2024-11-05`, `2025-03-26`, `2025-06-18` and
+`2025-11-25` through `initialize` (a client gets the version it asks for, an
+unknown one is answered with `2025-11-25`); over HTTP it also serves
+`2026-07-28`, which has no handshake. Both the stdio and the streamable HTTP
 transport serve the same read tools; writes are confined to stdio.
 
 ## Status
 
-Version 0.3.2. **49 native tools** (37 read-only, 12 write tools behind a
+Version 3.0.0. **49 native tools** (37 read-only, 12 write tools behind a
 three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
@@ -66,10 +70,13 @@ Requires PHP 8.1 to 8.5 with `json` and `mbstring`. All commands run from the
 installation's PHP dependencies live:
 
 ```bash
-composer require php-mcp/server:^3.3     # or composer install, when the root composer.json already requires it
+composer require mcp/sdk:~0.8.1     # or composer install, when the root composer.json already requires it
 ```
 
-This pulls `php-mcp/server` 3.3 and ReactPHP. `expmcp` has no dependency on
+This pulls `mcp/sdk` 0.8 with `opis/json-schema`, `symfony/uid`,
+`php-http/discovery` and the PSR interfaces. The HTTP transport also needs a
+PSR-7/PSR-17 implementation; `guzzlehttp/psr7` (already there wherever
+`guzzlehttp/guzzle` is) is found automatically. `expmcp` has no dependency on
 other extensions — `exp_solr_query` needs `ezfind` to be active for the
 siteaccess, but reports that as an error rather than failing to start, so load
 order does not matter here.
@@ -232,9 +239,9 @@ client takes the header depends on the client:
 
 ### The HTTP transport: off by default, gated when on
 
-`php-mcp/server` 3.3.0 by itself authenticates nobody: its transport checks
-no `Host` or `Origin` header and answers with
-`Access-Control-Allow-Origin: *`. A web page open in a browser on the same
+The SDK's streamable HTTP transport by itself authenticates nobody, and its
+default protection admits whatever its defaults allow rather than what this
+installation configures. A web page open in a browser on the same
 machine could drive such an endpoint, and DNS rebinding makes even a
 loopback binding reachable — the scenario the MCP specification tells
 servers to defend against.
@@ -243,13 +250,16 @@ expmcp therefore:
 
 - **does not start the HTTP transport** unless
   `[TransportSettings] AllowHttp=true` (default `false`);
-- puts a gate in front of the SDK's request handler (`expMcpHttpTransport`,
-  a ReactPHP middleware — the one hook the SDK leaves open): the `Host`
-  header, and an `Origin` header when sent, must name a host on
+- puts a gate in front of the SDK's request handling (`expMcpHttpGate`, the
+  PSR-15 middleware of the SDK's `StreamableHttpTransport`, in place of the
+  SDK's default stack): the `Host` header must name a host on
   `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`,
-  `[::1]`), else **403**; with `[TransportSettings] HttpToken` set, every
-  request needs `Authorization: Bearer <token>`, else **401**. Without a
-  token the server starts with a warning on stderr and in the log;
+  `[::1]`), and an `Origin` header, when sent, must be on
+  `[TransportSettings] AllowedOrigins[]` (empty by default), else **403**;
+  with `[TransportSettings] HttpToken` set, every request needs
+  `Authorization: Bearer <token>`, compared in constant time, else **401**.
+  Without a token the server starts with a warning on stderr and in the log.
+  The gate runs before the SDK reads the request, for both protocol eras;
 - answers with `Access-Control-Allow-Origin` set to the checked origin, not
   `*`;
 - binds loopback addresses only (the specification prohibits `0.0.0.0`);
@@ -273,7 +283,6 @@ location /mcp {
     proxy_set_header Host localhost;   # a host on [TransportSettings] AllowedHosts[]
     proxy_set_header Origin "";        # the browser origin was checked above
     proxy_http_version 1.1;
-    proxy_buffering off;               # required if EnableJsonResponse=false
 }
 ```
 
@@ -653,7 +662,7 @@ php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --profile=al
 ```
 
 The probe speaks real MCP over stdio. It keeps stdin open for the exchange; a
-plain shell pipe closes the stream and the event loop shuts down before
+plain shell pipe closes the stream and the server ends its session before
 answering anything. The server runs on the interpreter the probe was started
 with (`PHP_BINARY`), not on whatever `php` is first on the PATH.
 

@@ -176,9 +176,10 @@ hostile caller is the gate and the write account's policies.
 
 ## The HTTP transport
 
-The streamable HTTP transport of `php-mcp/server` 3.3 authenticates nobody
-by itself, checks no `Host` or `Origin` header and answers with
-`Access-Control-Allow-Origin: *`. A web page open in a browser on the same
+The streamable HTTP transport of `mcp/sdk` authenticates nobody by itself,
+and its default protection (a CORS and a DNS-rebinding middleware) follows
+the SDK's defaults, not this installation's settings. A web page open in a
+browser on the same
 machine could therefore POST to `http://127.0.0.1:<port>/mcp` and drive the
 server; DNS rebinding makes even the loopback binding reachable. expmcp
 closes this in three steps:
@@ -190,8 +191,9 @@ closes this in three steps:
    expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and preferably [TransportSettings] HttpToken; it is reachable by every local process and, without the Host/Origin check, by web pages in a browser. The stdio transport needs neither.
    ```
 
-2. **A gate in front of the SDK** (`expMcpHttpTransport`, a middleware
-   before the SDK's request handler) refuses with **403**
+2. **A gate in front of the SDK** (`expMcpHttpGate`, the one and only
+   PSR-15 middleware of the SDK's `StreamableHttpTransport`; it runs before
+   the SDK reads the request, for both protocol eras) refuses with **403**
    - every request whose `Host` header names a host outside
      `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`,
      `[::1]`; DNS rebinding);
@@ -204,7 +206,7 @@ closes this in three steps:
      `Origin` and are not affected;
 
    and, with `[TransportSettings] HttpToken` set, every request without
-   `Authorization: Bearer <token>` with **401** and
+   `Authorization: Bearer <token>` (compared in constant time) with **401** and
    `WWW-Authenticate: Bearer`. A CORS preflight (`OPTIONS`) is answered by
    the gate itself, with **204**, only for a listed origin and without the
    token (browsers send none with a preflight); it never reaches the SDK.
@@ -213,13 +215,17 @@ closes this in three steps:
    Without a token the server starts, but logs and prints a warning: every
    local process can then call the tools.
 
-   The gate reaches into private members of the SDK's transport. Before it
-   starts, expmcp checks with reflection that they are still there and that
-   the SDK starts a transport only through `listen()`; with another
-   `php-mcp/server` version that changed them the server does not start
-   (`The HTTP transport does not fit the installed php-mcp/server ...`)
-   instead of starting without the gate. The extension's `composer.json`
-   pins `php-mcp/server` to `~3.3.0` for the same reason.
+   The gate uses only public interfaces: the SDK's transport takes a list
+   of PSR-15 middleware, and `expMcpHttpTransport::handle()` -- the only
+   place a transport is made -- passes exactly the gate. Nothing of the SDK
+   is reached into by reflection. The listener asks the gate as soon as it
+   has read the head, so a refused client gets neither `100 Continue` nor a
+   reader for its body. A request the listener cannot read (malformed, two
+   `Host` or `Content-Length` headers, head over 64 KiB, body over 4 MiB) is
+   refused with 400, 413 or 431 and never reaches a tool. The whole request
+   has to arrive within 10 seconds (`expMcpHttpTransport::READ_DEADLINE`),
+   else 408: the listener serves one connection at a time, and a client
+   sending a byte now and then must not hold it.
 
 3. **Loopback only.** The server refuses to bind anything but a loopback
    address (`127.0.0.1`, `::1`, `localhost`):
@@ -249,7 +255,6 @@ location /mcp {
     auth_request /mcp-auth;            # or a static bearer check
     proxy_pass http://127.0.0.1:8080/mcp;
     proxy_http_version 1.1;
-    proxy_buffering off;               # required if EnableJsonResponse=false
 }
 ```
 

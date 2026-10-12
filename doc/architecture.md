@@ -2,10 +2,19 @@
 
 expmcp is a long-running PHP process that boots the Exponential kernel once
 for one siteaccess and then answers MCP requests from an AI client. It is
-built on [`php-mcp/server`](https://github.com/php-mcp/server) (MIT), which
-provides JSON-RPC framing, protocol negotiation, sessions and both
-transports on a ReactPHP event loop. expmcp itself only provides the kernel
-binding: boot, output discipline, the security gate and the tools.
+built on [`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk), the
+official PHP SDK of the Model Context Protocol, which provides JSON-RPC
+framing, protocol negotiation, argument validation, sessions and both
+transports. expmcp itself provides the kernel binding: boot, output
+discipline, the security gate, the HTTP listener and the tools, attached
+through the SDK's public extension points (the builder, a reference handler,
+explicit tool handlers, PSR-15 middleware).
+
+Protocol versions: `2024-11-05`, `2025-03-26`, `2025-06-18` and `2025-11-25`
+are negotiated through `initialize` — a client gets the one it asks for, an
+unknown one is answered with `2025-11-25`. `2026-07-28` has no handshake;
+the HTTP transport serves it per request (the SDK routes each request to
+the era it claims), stdio does not.
 
 ## Process model
 
@@ -18,20 +27,23 @@ bin/php/server.php --siteaccess=<sa> [--transport=..] [--allow-write] [--profile
    |-- expMcpBootstrap::boot()      eZScript for <sa>, no session, modules + extensions, output captured
    |-- expMcpSettings::ini()        expmcp.ini (+ legacy ezmcp.ini values): log, transport, security
    |-- expMcpSecurity               allowlist (refuses to start on an unlisted <sa>) + write gate
-   |-- transport                    stdio, or expMcpHttpTransport (only with AllowHttp=true; Host/Origin/token gate)
+   |-- transport                    the SDK's StdioTransport, or expMcpHttpTransport (only with AllowHttp=true;
+   |                                expMcpHttpGate checks Host/Origin/token)
    |-- expMcpToolSelection          the profile ([Tools] Profile or --profile), Enabled[], Disabled[]
    |-- expMcpServerFactory::build() registers from expMcpToolTable the native tools the profile selects,
    |                                whose optional part exists (write tools only if the gate is open)
    |                                and, with [Services] Enabled, one generated tool per expservices
-   |                                service (expMcpServiceCatalog); sets the instructions; installs
-   |                                expMcpDispatcher
-   `-- Server::listen(transport)   event loop until the client closes stdin / the process is stopped
+   |                                service (expMcpServiceCatalog); sets the instructions and
+   |                                expMcpReferenceHandler
+   `-- Server::run(transport)       stdio: until the client closes stdin; HTTP: expMcpHttpTransport::listen()
+                                    runs the server once per request until SIGINT/SIGTERM
 
 per tools/call:
-   expMcpDispatcher -> handler closure -> tool->run()
+   SDK: schema validation -> expMcpReferenceHandler -> handler closure -> tool->run()
      expMcpToolBase::guard()        allowlist again (for the siteaccess the call names), output captured,
                                     limit clamping noted, secrets and personal data redacted
-     expMcpDispatcher::present()    compact JSON, [ToolSettings] ResponseMaxBytes, isError for an error answer
+     expMcpPresenter::present()     compact JSON, [ToolSettings] ResponseMaxBytes, isError for an error answer
+     expMcpReferenceHandler         a thrown exception becomes isError: true, "Tool execution failed: ..." 
 ```
 
 A tool call costs milliseconds, because the kernel is already booted; a
@@ -52,12 +64,16 @@ two servers.
 | `classes/expmcpsettings.php` | Reads `expmcp.ini` and, with `[Compatibility] LegacySettings`, applies values of not yet renamed `ezmcp.ini` files; reports each one |
 | `classes/expmcptoolselection.php` | Tool profiles: which tools a server registers (`[Tools] Profile`, `--profile`, `Enabled[]`, `Disabled[]`), with the reason for each |
 | `classes/expmcpidentity.php` | Runs one call as `[Services] ServiceUserLogin` and switches back; checks `ezjscore/call` |
-| `classes/expmcpservicecatalog.php` | Turns the expservices declarations into tool definitions (names, schemas, required arguments, annotations) and writes the per-signature handler file |
+| `classes/expmcpservicecatalog.php` | Turns the expservices declarations into tool definitions (names, schemas, required arguments, annotations) and caches them |
+| `classes/expmcpservicetoolhandler.php` | `expMcpServiceToolHandler`: the SDK tool handler of one generated service tool; puts the arguments in the order of its parameter list |
 | `classes/expmcpauditbranch.php` | Audit taxonomy branch `system.mcp.*` for the kernel's audit trail |
 | `classes/expmcptooltable.php` | `expMcpToolTable`: the native tools, declared once — tool class, description and schema methods, title, write/destructive/idempotent, the optional part of the installation each needs, enums. Source of the schemas (with the shared `limit`/`offset` bounds) and the MCP annotations |
-| `classes/expmcpserverfactory.php` | Builds the SDK server and registers the tools of the table (and their old `ez_*` names as deprecated aliases with `[Compatibility] LegacyToolNames`); writes the instructions; installs the dispatcher |
-| `classes/expmcpdispatcher.php` | `expMcpDispatcher`: replaces the SDK's dispatcher; how a tool answer reaches the client (compact JSON, size limit, `isError`) |
-| `classes/expmcphttptransport.php` | `expMcpHttpTransport`: the SDK's streamable HTTP transport with a Host/Origin/bearer-token gate in front of its request handler |
+| `classes/expmcpserverfactory.php` | Builds the SDK server and registers the tools of the table (and their old `ez_*` names as deprecated aliases with `[Compatibility] LegacyToolNames`); writes the instructions |
+| `classes/expmcppresenter.php` | `expMcpPresenter`: how a tool answer reaches the client (compact JSON, size limit, `isError`) |
+| `classes/expmcpreferencehandler.php` | `expMcpReferenceHandler`: runs a tool handler for the SDK; an exception becomes an `isError` answer |
+| `classes/expmcpsdklogger.php` | `expMcpSdkLogger`: the SDK's logger; its routine `info` lines (every message in full) become `debug` |
+| `classes/expmcphttpgate.php` | `expMcpHttpGate`: the PSR-15 Host/Origin/bearer-token gate, the only middleware of the SDK's HTTP transport |
+| `classes/expmcphttptransport.php` | `expMcpHttpTransport`: the loopback HTTP listener; runs the SDK's `StreamableHttpTransport` per request with the gate |
 | `classes/expmcpredactor.php` | Redaction of secrets (always) and personal data (`[Privacy] RedactPersonalData`) |
 | `legacy/ezmcp/bin/php/ezmcp_server.php` | Stand-in for the entry point of 0.2.0, to be copied to `extension/ezmcp/bin/php/`; replaces itself with `bin/php/server.php` |
 | `classes/tools/*.php` | One class per tool (or pair of tools); each has static `description()` and `inputSchema()` and an instance `run()` |
@@ -100,8 +116,10 @@ From the table come:
   `write gate closed: …`.
 
 The handlers stay in `expMcpServerFactory`: closures whose parameter names
-mirror the input schema; the SDK maps incoming arguments onto them by name.
-The tool classes therefore have no coupling to the SDK.
+mirror the input schema; the SDK maps incoming arguments onto them by name
+(after validating them against the schema). The tool classes therefore have
+no coupling to the SDK. Each tool is registered with its `title` both in the
+definition and in its annotations.
 
 The admin module, `ext:expmcp:tools` and `ext:expmcp:call` read the same
 table (`expMcpToolCatalog`), so what they show is what a server registers,
@@ -115,21 +133,21 @@ write account) or is read-only (with the reasons, pointing to
 
 The generated service tools are the deliberate exception: one tool per
 expservices service, built from the service declarations by
-`expMcpServiceCatalog` ([services.md](services.md)). The SDK binds arguments by
-parameter name, so their handlers are written once per distinct parameter
-list into a cached PHP file (`var/cache/expmcp-<uid>/handlers-<hash>.php`); the
-catalogue itself is cached as JSON next to it. Building it takes about 80 ms,
-reading it from the cache about 15 ms.
+`expMcpServiceCatalog` ([services.md](services.md)). Each is registered with
+an explicit `Tool` definition and an `expMcpServiceToolHandler`, which the SDK
+hands the arguments as one array; up to 0.3.x a PHP file of generated
+handlers was needed for that. The catalogue is cached as JSON in
+`var/cache/expmcp-<uid>/`. Building it takes about 80 ms, reading it from the
+cache about 15 ms.
 
 ## How an answer reaches the client
 
-`php-mcp/server` 3.3.0 would turn a handler's return value into
-pretty-printed JSON and set `isError` only when the handler throws. The
-tools here report refusals as data (`{"error": …, "hint": …}`), which then
-arrived as successful calls. `expMcpDispatcher` replaces the SDK's
-dispatcher in the server's protocol (`install()`, after `build()`; the SDK
-offers no hook for it) and every native tool's result passes through
-`expMcpDispatcher::present()`:
+Left to itself, the SDK turns a handler's return value into
+pretty-printed JSON plus a `structuredContent` copy and sets `isError` only
+when the handler throws. The tools here report refusals as data
+(`{"error": …, "hint": …}`), which would arrive as successful calls. So
+every handler returns a finished `CallToolResult`, which the SDK sends as it
+is, made by `expMcpPresenter::present()`:
 
 - **compact JSON**: no indentation, slashes and Unicode unescaped;
 - **a size limit**: at most `[ToolSettings] ResponseMaxBytes` bytes (100000;
@@ -144,29 +162,51 @@ offers no hook for it) and every native tool's result passes through
   such as one failed row in a list, is data. The text is the same JSON,
   hints included.
 
-The generated service tools, whose handlers the service catalog builds, get
-the same treatment in the dispatcher when they answer with one JSON text
-item. A call through an old `ez_*` name returns the tool's answer as the
-first content item and a deprecation note as a second one.
+The generated service tools go through the same `present()`. A call
+through an old `ez_*` name returns the tool's answer as the first content
+item and a deprecation note as a second one. A handler that throws is
+answered by `expMcpReferenceHandler` with `isError: true` and
+`Tool execution failed: <message>` (the SDK alone would send a JSON-RPC
+error with a generic message). Invalid arguments and unknown tools are
+refused by the SDK before any handler runs, as JSON-RPC errors (`-32602`).
 
 ## The HTTP transport
 
 `--transport=http` starts only with `[TransportSettings] AllowHttp=true`.
-The SDK's `StreamableHttpServerTransport` checks no `Host` or `Origin` and
-answers `Access-Control-Allow-Origin: *`; its request handler is private.
-`expMcpHttpTransport` therefore re-implements its `listen()` and passes a
-middleware to ReactPHP's `HttpServer` before the SDK's handler. The
-middleware refuses with a JSON-RPC error body:
+The SDK's `StreamableHttpTransport` answers one PSR-7 request per run; it is
+meant for a web server that starts PHP per request. `expMcpHttpTransport` is
+the long-running part instead: it binds a loopback socket, reads one
+HTTP/1.1 request per connection (`Connection: close`, head up to 64 KiB,
+bodies up to 4 MiB, `Content-Length` or chunked, the whole request within
+10 seconds or 408), builds a PSR-7 request (any PSR-17
+implementation `php-http/discovery` finds; `guzzlehttp/psr7` here) and runs
 
-- **403** when the host of the `Host` header, or of the `Origin` header when
-  one is sent, is not on `[TransportSettings] AllowedHosts[]`;
-- **401** when `[TransportSettings] HttpToken` is set and the request has no
-  matching `Authorization: Bearer <token>`.
+    $server->run( new StreamableHttpTransport( $request, …, array( $gate ) ) )
 
-A request that passes gets the checked origin in
-`Access-Control-Allow-Origin` (with `Vary: Origin`) instead of `*`.
-Refusals are logged as warnings. The server still binds loopback only, and
-never registers write tools over HTTP.
+The sessions stay in the server's session store between requests. The
+middleware list is exactly `expMcpHttpGate`; it runs before the SDK reads
+the body or classifies the protocol era, and refuses with a JSON-RPC error
+body:
+
+- **403** when the host of the `Host` header is not on
+  `[TransportSettings] AllowedHosts[]`, or an `Origin` header is sent that
+  is not on `[TransportSettings] AllowedOrigins[]`;
+- **401** (with `WWW-Authenticate: Bearer`) when
+  `[TransportSettings] HttpToken` is set and the request has no matching
+  `Authorization: Bearer <token>` (compared with `hash_equals()`);
+- **404** for any other path than `[TransportSettings] Path`, after the
+  checks above.
+
+The listener asks the gate as soon as the head is read: a refused client
+gets its 401/403 before a byte of its body is read and never a
+`100 Continue`. A CORS preflight from an allowed origin is answered by the
+gate. A request that passes gets the checked origin in
+`Access-Control-Allow-Origin` (with `Vary: Origin`) instead of `*`. A
+request with two `Host` or two `Content-Length` headers, or a chunk not
+closed by CRLF, is refused with 400; a handler that fails is answered with
+500 without details. Refusals are logged as warnings. One request is
+served at a time. The server still binds loopback only, and never registers
+write tools over HTTP.
 
 ## Output discipline
 
@@ -222,7 +262,10 @@ One log, `var/log/expmcp.log` by default:
 ```
 
 Format: `[timestamp] LEVEL message {json context}`. The SDK logs through the
-same logger, so connection and session events appear too. The file is
+same logger (`expMcpSdkLogger`): its warnings and errors as they are, its
+routine `info` lines -- every received message in full, every queued
+answer -- as `debug`, so they appear only with `[LogSettings] LogLevel=debug`.
+The file is
 written by whichever system user starts the server; see
 [troubleshooting.md](troubleshooting.md#the-log-stays-empty-or-is-not-written)
 for what that means when the web server and a shell user both start it.
@@ -230,9 +273,10 @@ for what that means when the web server and a shell user both start it.
 ## Dependencies
 
 expmcp needs `php >= 8.1, < 8.6`, `ext-json`, `ext-mbstring`,
-`php-mcp/server ^3.3` (which brings `php-mcp/schema`, ReactPHP,
-`opis/json-schema` and PSR interfaces) and `psr/log`. In an installation
-whose root `composer.json` requires `php-mcp/server`, they live in the
+`mcp/sdk ~0.8.1` (which brings `opis/json-schema`, `symfony/uid`,
+`php-http/discovery`, `phpdocumentor/reflection-docblock` and PSR
+interfaces), `guzzlehttp/psr7` for the HTTP transport, and `psr/log`. In an
+installation whose root `composer.json` requires `mcp/sdk`, they live in the
 root `vendor/`, like every other PHP dependency; the extension has no
 `vendor/` of its own. The extension's `composer.json` is for a standalone
 installation: there `composer install` in `extension/expmcp/` fills

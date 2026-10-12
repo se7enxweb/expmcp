@@ -41,12 +41,12 @@ The descriptors are cached in `var/cache/expmcp-<uid>/catalogue-<hash>.json`, ke
 modification times of the domain class files, so a server start reads them in a few milliseconds and a
 changed service is picked up at the next start.
 
-The MCP library binds call arguments to the handler's parameter **names**, so each generated tool needs
-a handler with its own parameter names. expmcp writes one handler per distinct parameter list into
-`var/cache/expmcp-<uid>/handlers-<hash>.php` (a few hundred lists for over a thousand services). Only
-names matching `[a-z_][a-z0-9_]*` reach that file; anything else stops the generation. The file is
-rewritten under a new name when the lists change; the cache directory is per system user, since the web
-server, the command line and Velocity may run as different users.
+Each generated tool is registered with an explicit tool definition and one `expMcpServiceToolHandler`,
+to which the SDK hands the call's arguments as an array; the handler passes them on in the order of the
+tool's parameter list, `null` for each one not given. No code is generated (up to 0.3.x a file of
+handlers, `var/cache/expmcp-<uid>/handlers-<hash>.php`, was needed for that; old ones can be deleted).
+Parameter names match `[a-z_][a-z0-9_]*`. The cache directory is per system user, since the web server,
+the command line and Velocity may run as different users.
 
 ## Read or write
 

@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
  * Das Server-Log ist kein Weg an der Schwärzung vorbei (#756).
  *
  * `var/log/ezmcp.log` bekommt, was jeder Aufrufer loggt: die Ausnahme eines
- * gescheiterten Werkzeugs (php-mcp), die abgefangene stdout-Ausgabe des
+ * gescheiterten Werkzeugs (expMcpReferenceHandler), die abgefangene stdout-Ausgabe des
  * Kernels (`expMcpBootstrap::guardOutput()`), Bootstrap-Fehler. Der Logger
  * schwärzt Nachricht und Kontext selbst, bevor er schreibt — und die Datei
  * behält dabei die Rechte aus #574.
@@ -82,7 +82,7 @@ final class ExpMcpLoggerRedactionTest extends TestCase
         $logger->warning('Stray output during tool call', [
             'output' => "JWT_PASSPHRASE=" . self::PHRASE . "\nAuthorization: Bearer " . self::BEARER,
         ]);
-        // Wie php-mcp: die Ausnahme als Kontext.
+        // Like expMcpReferenceHandler: the exception as context.
         $logger->error('Tool execution failed.', [
             'tool'      => 'ez_solr_query',
             'exception' => new RuntimeException('connect https://u:' . self::SOLR_PASS . '@solr.example.org/'),

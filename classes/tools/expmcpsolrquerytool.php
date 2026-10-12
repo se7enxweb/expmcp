@@ -319,7 +319,7 @@ class expMcpSolrQueryTool extends expMcpToolBase
             }
 
             // Unset: DEFAULT_MAX_BYTES. 0 (or less): no cap of this tool, as
-            // with ResponseMaxBytes; the dispatcher's limit still applies.
+            // with ResponseMaxBytes; expMcpPresenter's limit still applies.
             $maxBytes = (int)$this->setting( 'ToolSettings', 'SolrMaxResponseBytes', self::DEFAULT_MAX_BYTES );
             $echo     = $this->echoParams( $params );
             $cut      = 0;

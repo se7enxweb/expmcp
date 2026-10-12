@@ -3,20 +3,17 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=0.3.2
+Version=3.0.0
 
-# Wie lange eine Sitzung gilt, in Sekunden. Vorgabe 30 Tage.
+# How long an idle session of the stdio transport lives, in seconds.
+# Default 30 days.
 #
-# Die Bibliothek (php-mcp/server 3.3.0) laesst eine Sitzung nach einer Stunde
-# verfallen. Beim stdio-Transport ist das sinnlos -- ein Client, eine
-# Prozesslebensdauer -- und es bringt den Server um: nach dem Verfall
-# beantwortet er die naechste Notification ueber einen Fehlerpfad, der keine
-# leere Kennung annimmt, und stirbt an einem TypeError. Nachgemessen am
-# 2026-09-08 in var/log/expmcp.log. Begruendung ausfuehrlich an
-# expMcpServerFactory::sessionTtl().
-#
-# Beim HTTP-Transport melden sich mehrere Clients an; dort ist ein kleinerer
-# Wert richtig (die Vorgabe der Bibliothek waeren 3600).
+# The SDK's own default is one hour. With the stdio transport that makes no
+# sense -- one client for the lifetime of the process, which never
+# initializes again -- and after an idle hour every call would be refused
+# with "Session not found or has expired." See
+# expMcpServerFactory::sessionTtl(). The HTTP transport has its own value,
+# [TransportSettings] HttpSessionTtlSeconds.
 SessionTtlSeconds=2592000
 
 # How many tools one tools/list answer carries. Clients that follow the
@@ -30,8 +27,7 @@ ListPageSize=1000
 DefaultTransport=stdio
 
 # Streamable HTTP transport. Off unless AllowHttp=true: the SDK's HTTP
-# endpoint authenticates nobody by itself and answers every origin. With
-# it on, the server refuses requests whose Host header names another host
+# endpoint authenticates nobody by itself. With it on, the server refuses requests whose Host header names another host
 # than AllowedHosts[] (DNS rebinding), requests with an Origin header that
 # is not on AllowedOrigins[] (web pages in a browser), and with HttpToken
 # set every request without "Authorization: Bearer <token>".
@@ -59,12 +55,10 @@ Host=127.0.0.1
 Port=8080
 Path=/mcp
 
-# true  = plain JSON responses (simplest, proxy-friendly)
-# false = Server-Sent Events (needs "proxy_buffering off" in nginx)
-EnableJsonResponse=true
-
-# true = no server-side session state; every request stands alone.
-Stateless=false
+# How long an idle HTTP session lives, in seconds (at least 60). Several
+# clients initialize over HTTP, each leaving a session in the server's
+# memory; a client whose session expired initializes again.
+HttpSessionTtlSeconds=3600
 
 [Security]
 # Master switch for write-capable tools. BOTH this setting and the

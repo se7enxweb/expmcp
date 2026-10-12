@@ -110,19 +110,21 @@ final class ExpMcpRedactionCoverageTest extends TestCase
             $classOf[$var] = $class;
         }
 
-        // Tools are registered through addTool(), which calls withTool() once
-        // for the name and, with [Compatibility] LegacyToolNames, once more
-        // for the old ez_* name. Its only withTool() calls pass $make(...)
-        // with the identity function and with deprecatedAnswer(), which puts
-        // the unchanged result first and appends a fixed note.
+        // Tools are registered through addTool(), which calls addTool() of
+        // the builder once for the name and, with [Compatibility]
+        // LegacyToolNames, once more for the old ez_* name. Both pass
+        // $make(...) with the identity function or with deprecatedAnswer(),
+        // which puts the unchanged result first and appends a fixed note.
         $addTool = substr($source, (int) strpos($source, 'private function addTool('));
         $addTool = substr($addTool, 0, (int) strpos($addTool, 'private static function deprecatedAnswer('));
-        self::assertSame(2, preg_match_all('/->withTool\s*\(\s*\$make\s*\(/', $addTool), 'addTool() registers something other than $make(...)');
-        // The one other withTool() registers the generated service tools:
-        // its handler may only pass the arguments to invokeRead() or
-        // invokeWrite(), both of which return through guard().
-        self::assertSame(3, preg_match_all('/->withTool\s*\(/', $source), 'withTool() is called outside addTool() and the service registration');
-        self::assertSame(1, preg_match_all('/->withTool\s*\(\s*\$factory\s*\(\s*\$call\s*\)/', $source), 'the service tools are registered with something other than $factory( $call )');
+        self::assertSame(2, preg_match_all('/\$builder->addTool\s*\(\s*\$make\s*\(/', $addTool), 'addTool() registers something other than $make(...)');
+        self::assertSame(2, preg_match_all('/\$builder->addTool\s*\(/', $source), 'the builder\'s addTool() is called outside addTool()');
+        // The generated service tools are registered with Builder::add() and
+        // an expMcpServiceToolHandler around $call, whose handler may only
+        // pass the arguments to invokeRead() or invokeWrite(), both of which
+        // return through guard().
+        self::assertSame(1, preg_match_all('/->add\s*\(/', $source), 'add() is called outside the service registration');
+        self::assertSame(1, preg_match_all('/->add\s*\(\s*\$toolDefinition\s*,\s*new\s+expMcpServiceToolHandler\s*\(\s*\$call\s*,/', $source), 'the service tools are registered with something other than expMcpServiceToolHandler( $call, ... )');
         self::assertMatchesRegularExpression(
             '/\$call\s*=\s*\$definition\[\'write\'\]\s*\?\s*static\s+function\s*\(\s*array\s+\$values\s*\)\s*use\s*\(\s*\$tool\s*,\s*\$definition\s*\)\s*\{\s*return\s+\$tool->invokeWrite\s*\(\s*\$definition\s*,\s*\$values\s*\)\s*;\s*\}\s*:\s*static\s+function\s*\(\s*array\s+\$values\s*\)\s*use\s*\(\s*\$tool\s*,\s*\$definition\s*\)\s*\{\s*return\s+\$tool->invokeRead\s*\(\s*\$definition\s*,\s*\$values\s*\)\s*;\s*\}\s*;/s',
             $source,

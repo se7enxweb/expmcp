@@ -1,7 +1,83 @@
 # Upgrading expmcp
 
+- [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 0.3.2 to 3.0.0
+
+3.0.0 moves expmcp from `php-mcp/server` 3.3.0, which is no longer
+maintained, to [`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk)
+0.8.1, the official PHP SDK of the Model Context Protocol. The version number
+jumps to mark the change of the library underneath; the tools are the same.
+Tool names, arguments, input schemas, profiles, redaction, the write gate,
+the audit lines, `isError` for error answers, `confirmation_required`
+answers and `[ToolSettings] ResponseMaxBytes` are unchanged. The full list
+is in the [changelog](changelog/3.0.0.md).
+
+### Composer
+
+The root project (or, standalone, `extension/expmcp`) needs `mcp/sdk`
+instead of `php-mcp/server`:
+
+```bash
+composer remove php-mcp/server
+composer require mcp/sdk:~0.8.1
+```
+
+`php-mcp/schema`, ReactPHP (`react/*`), `evenement/evenement` and
+`fig/http-message-util` go away with it; `mcp/sdk` brings `symfony/uid`,
+`php-http/discovery` and `psr/event-dispatcher`, and keeps
+`opis/json-schema` and `phpdocumentor/reflection-docblock`. The HTTP
+transport needs a PSR-7/PSR-17 implementation; `guzzlehttp/psr7` (part of
+`guzzlehttp/guzzle`) is found by itself, otherwise
+`composer require guzzlehttp/psr7`. Composer chooses the `symfony/uid`
+release by the PHP version it runs on (8.x needs PHP 8.4); install with the
+PHP the server runs on.
+
+### Protocol versions
+
+| | 0.3.2 | 3.0.0 |
+|---|---|---|
+| Negotiated through `initialize` | `2024-11-05`, `2025-03-26` | `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` |
+| Unknown version asked for | answered with `2025-03-26` | answered with `2025-11-25` |
+| `2026-07-28` (no handshake, version per request) | -- | served over HTTP; not over stdio |
+
+A client that asks for `2025-03-26` still gets `2025-03-26` and works as
+before. The admin console, `ext:expmcp:call` and the
+self-test ask for `2025-11-25`.
+
+### Breaking changes
+
+| What | 0.3.2 | 3.0.0 | What to do |
+|---|---|---|---|
+| Composer dependency | `php-mcp/server ~3.3.0` | `mcp/sdk ~0.8.1` (+ `guzzlehttp/psr7` for HTTP) | See above. |
+| `tools/call` for an unknown tool | JSON-RPC error `-32601` (method not found) | `-32602` (invalid params), as the specification has it | Nothing for clients that treat any JSON-RPC error as a failed call. |
+| `tools/list` | `annotations.title` only | `title` on the tool as well (same text) | Nothing; clients from protocol `2025-06-18` on show it. |
+| `[TransportSettings] EnableJsonResponse`, `Stateless` | switched SSE answers and sessions | gone: answers are plain JSON, sessions are kept per `initialize` | Remove them; a server that finds them logs a notice. A proxy needs no `proxy_buffering off` any more. |
+| HTTP `GET /mcp` (event stream) | opened a Server-Sent Events stream | `405 Method Not Allowed` | Nothing for MCP clients; they fall back to POST. |
+| HTTP connections | ReactPHP event loop, keep-alive, concurrent | one request at a time, `Connection: close`, bodies up to 4 MiB, the whole request within 10 s | Nothing for a local client. Put a reverse proxy in front for many clients. |
+| HTTP: request without session after `initialize`, or with an expired one | 400 / 404 from php-mcp | 400 (`A valid session id is REQUIRED ...`) / 404 (`Session not found or has expired.`) | The client initializes again. |
+| HTTP session lifetime | `[ServerSettings] SessionTtlSeconds` (30 days) | `[TransportSettings] HttpSessionTtlSeconds` (3600) | Raise it if HTTP clients stay idle longer than an hour and do not initialize again. |
+| HTTP port in use | `Failed to start StreamableHttp listener ...` | `Cannot listen on tcp://127.0.0.1:8080: ...` | Wording only. |
+| Log | SDK lifecycle lines at `info` ("Server is up and listening on STDIN", "Client connected") | the SDK's routine lines (each message in full) at `debug`; expmcp's own lines unchanged | Set `[LogSettings] LogLevel=debug` to see the protocol traffic. |
+| `ext:expmcp:status --json` | `sdk.server_version`, `sdk.schema_version`; `transport.json`, `transport.stateless` | `sdk.package` (`mcp/sdk`), `sdk.server_version` (the SDK version); the other three are gone | Adjust a script that reads them. |
+| Generated service tools | handlers generated into `var/cache/expmcp-<uid>/handlers-<hash>.php` | no generated code; the catalogue cache (`catalogue-<hash>.json`) stays | Old `handlers-*.php` files can be deleted. |
+| Classes | `expMcpDispatcher` | `expMcpPresenter`, `expMcpReferenceHandler`, `expMcpServiceToolHandler`, `expMcpSdkLogger`, `expMcpHttpGate`; `expMcpHttpTransport` is now the listener | Regenerate the autoloads (below). Code that called `expMcpDispatcher::present()` calls `expMcpPresenter::present()`, which now returns a `CallToolResult`. |
+
+### Steps
+
+1. Replace the extension directory (or pull), then the Composer change above.
+2. Regenerate the autoloads: `php bin/php/ezpgenerateautoloads.php -e`.
+3. Clear the INI cache and the caches that depend on it
+   (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`).
+4. Remove `[TransportSettings] EnableJsonResponse` and `Stateless` where an
+   override sets them.
+5. Check: `php bin/php/console ext:expmcp:status -s <siteaccess>` shows
+   `SDK  mcp/sdk 0.8.1`, and `php bin/php/console ext:expmcp:selftest -s
+   <siteaccess>` passes.
+6. Reconnect the server in running MCP clients; each keeps its server process
+   with the old code until it restarts.
 
 ## Upgrading from 0.3.1 to 0.3.2
 
@@ -210,7 +286,7 @@ through it. `php bin/php/console ext:ezmcp:ezmcp_server` keeps working the same 
 
    (or copy the vendor directory over from the old copy). The `composer install`
    in the extension directory is for a standalone installation only: where
-   the root `composer.json` already requires `php-mcp/server` (as in
+   the root `composer.json` already requires the SDK (`mcp/sdk` since 3.0.0; as in
    Exponential 6), the dependencies live once in the root `vendor/`, and the
    extension gets no `vendor/` of its own.
 

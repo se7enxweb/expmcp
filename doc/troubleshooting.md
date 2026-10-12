@@ -41,16 +41,22 @@ to connect"; run the same command in a terminal to see the line.
 
 Symptoms: `ext:expmcp:status` shows `SDK  NOT INSTALLED (composer install in extension/expmcp)`;
 the dashboard says "None found. Run composer install in extension/expmcp.";
-the server stops with a class-not-found error for a `PhpMcp\...` class.
+the server stops with a class-not-found error for a `Mcp\...` class (or, on
+an installation not yet upgraded to 3.0.0, a `PhpMcp\...` class -- see
+[upgrading.md](upgrading.md#upgrading-from-032-to-300)).
 
 Fix: the SDK belongs into the installation's root `vendor/`, like every
 other PHP dependency. Require it in the root `composer.json` and install
 there:
 
 ```bash
-composer require php-mcp/server:^3.3
+composer require mcp/sdk:~0.8.1
 composer install
 ```
+
+The HTTP transport additionally needs a PSR-7/PSR-17 implementation
+(`guzzlehttp/psr7`; it comes with `guzzlehttp/guzzle`). Without one,
+`--transport=http` stops with `No PSR-17 ... factories found`.
 
 Only a standalone installation, whose root does not provide the SDK, runs
 `composer install` inside `extension/expmcp` (the messages above still name
@@ -251,16 +257,24 @@ The gate in front of the HTTP endpoint answers with a JSON-RPC error body:
 | Status | Message | Cause |
 |---|---|---|
 | 403 | `Host not allowed.` | The host of the `Host` header is not on `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`, `[::1]`). Behind a proxy: pass a `Host` header that is on the list, or add the name |
-| 403 | `Origin not allowed.` | The request carries an `Origin` header whose host is not on `AllowedHosts[]`, typically a web page in a browser |
+| 403 | `Origin not allowed.` | The request carries an `Origin` header that is not on `[TransportSettings] AllowedOrigins[]` (empty by default), typically a web page in a browser |
 | 401 | `A valid bearer token is required.` | `HttpToken` is set and the request has no `Authorization: Bearer <token>`, or a different one |
+| 404 | `Not found. The MCP endpoint is /mcp.` | The token and host were fine, the path is not `[TransportSettings] Path` |
+| 400 | `More than one Host header.`, `More than one Content-Length header.`, `Malformed ...` | The listener could not read the request; nothing reached a tool |
+| 408 | `Request incomplete.`, `Request body incomplete.` | The request did not arrive completely within 10 seconds |
+| 413 / 431 | `Request body exceeds ...`, `Request headers too large.` | Body over 4 MiB, head over 64 KiB |
 
+Answers of the SDK itself after the gate: **405** for `GET` (the server
+opens no event stream; clients fall back to POST), **400** with
+`Mcp-Session-Id header must be a valid UUID` or a missing session id,
+**404** with `Session not found or has expired.` (see below).
 Each refusal is logged as `HTTP request refused` with status, reason, host
 and origin.
 
 ## HTTP: the port is in use
 
 ```
-expmcp: Failed to start StreamableHttp listener on 127.0.0.1:8080: Failed to listen on "tcp://127.0.0.1:8080": Address already in use (EADDRINUSE)
+expmcp: Cannot listen on tcp://127.0.0.1:8080: Address already in use (48)
 ```
 
 Port 8080 is a common default of other servers (application servers, PHP
@@ -278,6 +292,27 @@ or pass `--port=<n>`. Find the owner of a port with `ss -ltnp | grep :8080`.
 The server binds only `127.0.0.1`, `::1` or `localhost`. That is a security
 decision, not a bug: put a reverse proxy in front (see
 [security.md](security.md#the-http-transport)).
+
+## "Session not found or has expired."
+
+The session of the client is gone: the server was restarted (sessions live
+in its memory), the client sent `DELETE`, or the session sat idle longer
+than its TTL: `[ServerSettings] SessionTtlSeconds` with stdio (default 30
+days; the SDK's own default would be an hour), `[TransportSettings]
+HttpSessionTtlSeconds` over HTTP (default 3600). A well-behaved client initializes again. With
+stdio there is no new session without a new process: reconnect the server
+in the client.
+
+## The handshake answers another protocol version
+
+expmcp 3.0.0 negotiates `2024-11-05`, `2025-03-26`, `2025-06-18` and
+`2025-11-25`, and answers each with the version asked for. A client asking
+for a version the SDK does not know gets `2025-11-25` back and decides
+whether to continue. `2026-07-28` has no `initialize`: a client on that
+version sends the version with every request, which only the HTTP
+transport serves. The admin console and `ext:expmcp:call` ask for
+`2025-11-25` and stop with `The server answered the handshake with protocol
+version "..."` only when the answer is none they know.
 
 ## Results are stale after a change made elsewhere
 

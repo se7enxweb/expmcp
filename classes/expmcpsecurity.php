@@ -11,9 +11,9 @@
  *     command line flag. Two independent switches mean an accidentally
  *     committed INI cannot by itself hand an agent publish rights.
  *
- *  3. Writes are confined to the stdio transport. php-mcp/server's HTTP
- *     transport authenticates nobody and validates no Origin header, so any
- *     web page open in a browser can reach it; granting that surface write
+ *  3. Writes are confined to the stdio transport. Over HTTP the server knows
+ *     no caller identity -- at most a shared token (expMcpHttpGate) -- and
+ *     every local process can reach the port; granting that surface write
  *     access to the CMS is not defensible. See README.md.
  */
 class expMcpSecurity
@@ -46,6 +46,14 @@ class expMcpSecurity
     public function writeEnabled()
     {
         return $this->iniAllowsWrite() && $this->writeFlag && $this->transportAllowsWrite();
+    }
+
+    /**
+     * @return string the transport this server instance runs: stdio, http or bridge
+     */
+    public function transport()
+    {
+        return $this->transport;
     }
 
     public function transportAllowsWrite()

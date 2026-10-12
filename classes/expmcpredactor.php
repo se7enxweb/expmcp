@@ -859,8 +859,8 @@ class expMcpRedactor
     }
 
     /**
-     * Objekte gehen so weiter, wie php-mcp sie ohnehin serialisieren würde:
-     * als JSON. Dadurch sieht die Schwärzung dieselben Felder wie der Client.
+     * Objects are redacted in the form the client receives them: as JSON.
+     * That way redaction sees the same fields the client does.
      */
     private static function toArray( $object )
     {

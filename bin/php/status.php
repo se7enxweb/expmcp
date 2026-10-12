@@ -66,7 +66,7 @@ $l   = $report['log'];
 $cli->output( 'MCP server (' . $t['name'] . ' ' . $t['version'] . '), siteaccess ' . $report['current_siteaccess'] );
 $cli->output();
 $cli->output( 'Server software' );
-$row( 'SDK', $report['sdk']['installed'] ? 'php-mcp/server ' . $report['sdk']['server_version'] . ', php-mcp/schema ' . $report['sdk']['schema_version'] : 'NOT INSTALLED (composer install in the installation root)' );
+$row( 'SDK', $report['sdk']['installed'] ? $report['sdk']['package'] . ' ' . $report['sdk']['server_version'] : 'NOT INSTALLED (composer install in the installation root)' );
 $row( 'Autoloader', $report['sdk']['autoload'] ?: '-' );
 $row( 'Entry point', $report['server_script'] );
 $row( 'PHP binary', $report['php_binary'] ?: 'none found' );
@@ -81,7 +81,7 @@ $cli->output( 'Transport' );
 $row( 'Default', $t['default'] );
 $row( 'HTTP', !$t['allow_http']
     ? 'off ([TransportSettings] AllowHttp=false)'
-    : $t['host'] . ':' . $t['port'] . $t['path'] . ( $t['json'] ? ', plain JSON' : ', SSE' ) . ( $t['stateless'] ? ', stateless' : ', with sessions' )
+    : $t['host'] . ':' . $t['port'] . $t['path'] . ', plain JSON, with sessions'
       . ( $t['http_token'] ? ', bearer token required' : ', NO token' ) );
 $cli->output();
 $c = $report['compatibility'];

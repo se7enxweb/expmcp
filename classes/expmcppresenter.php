@@ -1,42 +1,33 @@
 <?php
 
-use PhpMcp\Schema\Content\Content;
-use PhpMcp\Schema\Content\TextContent;
-use PhpMcp\Schema\Request\CallToolRequest;
-use PhpMcp\Schema\Result\CallToolResult;
-use PhpMcp\Server\Dispatcher;
-use PhpMcp\Server\Protocol;
-use PhpMcp\Server\Server;
+use Mcp\Schema\Content\Content;
+use Mcp\Schema\Content\TextContent;
+use Mcp\Schema\Result\CallToolResult;
 
 /**
  * How a tool's answer reaches the client.
  *
- * php-mcp/server 3.3.0 turns a handler's return value into content itself:
- * pretty-printed JSON, and isError only when the handler throws. Neither fits
- * the tools here. They report refusals as data (array( 'error' => … ), with
- * hints next to it), which then arrived as a successful call, and the pretty
- * printing roughly doubles the size of every answer.
+ * Left to itself, the SDK turns a handler's return value into content:
+ * pretty-printed JSON, a "structuredContent" copy next to it, and isError
+ * only when the handler throws. None of that fits the tools here. They
+ * report refusals as data (array( 'error' => ... ), with hints next to it),
+ * which would arrive as a successful call, and pretty printing plus the copy
+ * roughly triples the size of every answer.
  *
- * So the factory hands every native tool's result to present() instead:
+ * So every tool handler returns what present() makes of its result, a
+ * finished CallToolResult, which the SDK sends as it is:
  *
  *  - compact JSON (no indentation, slashes and Unicode unescaped);
  *  - at most [ToolSettings] ResponseMaxBytes bytes: a larger answer keeps as
  *    many rows of its biggest list as fit and says so under
  *    "response_truncated" (an answer without a list is cut and wrapped);
- *  - an error answer (isErrorResult()) is marked, and this dispatcher, which
- *    replaces the SDK's in the server's protocol (install()), sends it with
- *    isError: true. The text is the same JSON, hints included.
+ *  - an error answer (isErrorResult()) is sent with isError: true. The text
+ *    is the same JSON, hints included.
  *
- * Answers that did not pass through present() -- the generated service
- * tools, whose handlers the service catalog builds -- are given the same
- * treatment here when they consist of one JSON text item.
- *
- * The SDK offers no hook for either; the dispatcher is the class that makes
- * the CallToolResult, and Protocol takes one as a constructor argument but
- * ServerBuilder::build() never passes it. install() sets it afterwards and
- * refuses to start the server when that is no longer possible.
+ * A handler that throws is answered by expMcpReferenceHandler with
+ * failure(), as isError: true, not as a JSON-RPC error.
  */
-class expMcpDispatcher extends Dispatcher
+class expMcpPresenter
 {
     /** Default of [ToolSettings] ResponseMaxBytes. */
     const DEFAULT_MAX_BYTES = 100000;
@@ -48,86 +39,21 @@ class expMcpDispatcher extends Dispatcher
      */
     const DATA_MARKERS = array( 'job_id' );
 
-    /** @var WeakMap|null Content => bool (true: an error answer), for what present() made. */
-    private static $presented = null;
-
     /** @var int */
     private static $maxBytes = self::DEFAULT_MAX_BYTES;
 
     /**
-     * Puts this dispatcher into the server's protocol.
-     *
-     * Protocol keeps its dispatcher in a non-public property; install() sets
-     * it through reflection and fails closed: when the property is gone (an
-     * SDK update) or does not hold this dispatcher afterwards, the server
-     * does not start -- it would otherwise send every refusal as a success
-     * and every answer unlimited.
-     *
-     * @throws RuntimeException
+     * Sets the limit present() applies when it is not given one; the
+     * factory sets [ToolSettings] ResponseMaxBytes here.
      */
-    public static function install( Server $server, int $maxBytes = self::DEFAULT_MAX_BYTES ): void
+    public static function setMaxBytes( int $maxBytes ): void
     {
-        self::$maxBytes = $maxBytes;
-
-        $protocol      = $server->getProtocol();
-        $dispatcher    = self::sdkProperty( Protocol::class, 'dispatcher' );
-        $subscriptions = self::sdkProperty( Protocol::class, 'subscriptionManager' );
-
-        $dispatcher->setValue( $protocol, new expMcpDispatcher(
-            $server->getConfiguration(), $server->getRegistry(), $subscriptions->getValue( $protocol ) ) );
-
-        if ( !$dispatcher->getValue( $protocol ) instanceof expMcpDispatcher )
-        {
-            throw new RuntimeException( 'expmcp could not install its dispatcher into ' . Protocol::class
-                                        . '::$dispatcher (php-mcp/server changed?). Refusing to start.' );
-        }
+        self::$maxBytes = max( 0, $maxBytes );
     }
 
-    /**
-     * A property the class declares (not one added at run time), or a
-     * RuntimeException that says which one is missing.
-     *
-     * @throws RuntimeException
-     */
-    public static function sdkProperty( string $class, string $name ): ReflectionProperty
+    public static function maxBytes(): int
     {
-        if ( !class_exists( $class ) || !( new ReflectionClass( $class ) )->hasProperty( $name ) )
-        {
-            throw new RuntimeException( "expmcp needs the property {$class}::\${$name} of php-mcp/server 3.3; "
-                                        . 'the installed version does not declare it. Refusing to start.' );
-        }
-        $property = new ReflectionProperty( $class, $name );
-        if ( $property->isStatic() )
-        {
-            throw new RuntimeException( "{$class}::\${$name} is static in the installed php-mcp/server. Refusing to start." );
-        }
-
-        return $property;
-    }
-
-    public function handleToolCall( CallToolRequest $request ): CallToolResult
-    {
-        $result = parent::handleToolCall( $request );
-        if ( $result->isError )
-        {
-            return $result;
-        }
-
-        $content = $result->content;
-        if ( !self::wasPresented( $content ) )
-        {
-            $content = self::presentForeign( $content );
-        }
-
-        foreach ( $content as $item )
-        {
-            if ( self::marksError( $item ) )
-            {
-                return new CallToolResult( $content, true );
-            }
-        }
-
-        return $content === $result->content ? $result : new CallToolResult( $content, false );
+        return self::$maxBytes;
     }
 
     /**
@@ -165,24 +91,44 @@ class expMcpDispatcher extends Dispatcher
     }
 
     /**
-     * A tool result as content items: one compact JSON text, marked as error
-     * where isErrorResult() says so. Content items a tool returns itself are
-     * passed on unchanged.
-     *
-     * @return Content[]
+     * A tool result as the call result sent to the client: one compact JSON
+     * text, with isError where isErrorResult() says so. A CallToolResult a
+     * handler made itself is passed on unchanged, a content item is wrapped.
      */
-    public static function present( $result, ?int $maxBytes = null ): array
+    public static function present( $result, ?int $maxBytes = null ): CallToolResult
     {
         $maxBytes = $maxBytes ?? self::$maxBytes;
 
+        if ( $result instanceof CallToolResult )
+        {
+            return $result;
+        }
         if ( $result instanceof Content )
         {
-            return array( self::mark( $result, false ) );
+            return new CallToolResult( array( $result ), false );
         }
 
-        $text = TextContent::make( self::encode( $result, $maxBytes ) );
+        return new CallToolResult( array( new TextContent( self::encode( $result, $maxBytes ) ) ), self::isErrorResult( $result ) );
+    }
 
-        return array( self::mark( $text, self::isErrorResult( $result ) ) );
+    /**
+     * $result with one more text item after its content, isError kept. The
+     * first item stays what the client saw before.
+     */
+    public static function withNote( CallToolResult $result, string $note ): CallToolResult
+    {
+        return new CallToolResult( array_merge( $result->content, array( new TextContent( $note ) ) ), $result->isError );
+    }
+
+    /**
+     * The answer to a handler that threw: isError: true with the message.
+     * The tools redact their messages before they throw
+     * (expMcpToolBase::guard()); the wording is the one clients knew from
+     * 0.3.x.
+     */
+    public static function failure( Throwable $e ): CallToolResult
+    {
+        return new CallToolResult( array( new TextContent( 'Tool execution failed: ' . $e->getMessage() ) ), true );
     }
 
     /**
@@ -380,63 +326,5 @@ class expMcpDispatcher extends Dispatcher
         $data[$key] = $path === array() ? $value : self::pathSet( $data[$key], $path, $value );
 
         return $data;
-    }
-
-    private static function mark( Content $content, bool $isError ): Content
-    {
-        if ( self::$presented === null )
-        {
-            self::$presented = new WeakMap();
-        }
-        self::$presented[$content] = $isError;
-
-        return $content;
-    }
-
-    /**
-     * Whether present() made the answer's first item (a deprecation note
-     * after it does not count).
-     */
-    private static function wasPresented( array $content ): bool
-    {
-        return isset( $content[0] ) && self::$presented !== null && isset( self::$presented[$content[0]] );
-    }
-
-    public static function marksError( $content ): bool
-    {
-        return $content instanceof Content && self::$presented !== null && ( self::$presented[$content] ?? false ) === true;
-    }
-
-    /**
-     * Content a handler returned without present(): one JSON text item is
-     * decoded and presented like a native tool's answer; anything else is
-     * only held to the size limit.
-     *
-     * @param Content[] $content
-     * @return Content[]
-     */
-    private static function presentForeign( array $content ): array
-    {
-        if ( count( $content ) === 1 && $content[0] instanceof TextContent )
-        {
-            $decoded = json_decode( $content[0]->text, true );
-            if ( is_array( $decoded ) )
-            {
-                return self::present( $decoded );
-            }
-        }
-
-        $out = array();
-        foreach ( $content as $item )
-        {
-            if ( $item instanceof TextContent && self::$maxBytes > 0 && strlen( $item->text ) > self::$maxBytes )
-            {
-                $item = TextContent::make( mb_strcut( $item->text, 0, self::$maxBytes, 'UTF-8' )
-                                           . sprintf( "\n[response truncated: [ToolSettings] ResponseMaxBytes is %d]", self::$maxBytes ) );
-            }
-            $out[] = $item;
-        }
-
-        return $out;
     }
 }

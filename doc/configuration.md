@@ -37,8 +37,8 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Name` | `exponential-expmcp` | Server name reported in the MCP `initialize` handshake |
-| `Version` | `0.3.2` | Server version reported in the handshake |
-| `SessionTtlSeconds` | `2592000` (30 days) | How long an MCP session lives. php-mcp/server expires one after an hour, and an expired session made the stdio server die on the next notification; with stdio there is one client per process, so the default never expires in practice. For the HTTP transport, where several clients sign in, use a smaller value (the library default is 3600) |
+| `Version` | `3.0.0` | Server version reported in the handshake |
+| `SessionTtlSeconds` | `2592000` (30 days) | stdio: how long an idle MCP session lives. The SDK's default is an hour, after which every call of the session is refused ("Session not found or has expired."); with stdio there is one client per process that never initializes again, so the default never expires in practice. The HTTP transport uses `[TransportSettings] HttpSessionTtlSeconds` instead |
 | `ListPageSize` | `1000` | Tools per `tools/list` answer. Clients that follow `nextCursor` get every tool either way; some stop after the first page, and the library default (50) is below what the profile `all` registers |
 
 ## [TransportSettings]
@@ -53,8 +53,11 @@ a server reads `expmcp.ini` once, at start.
 | `Host` | `127.0.0.1` | HTTP: address to bind. Only `127.0.0.1`, `::1` and `localhost` are accepted |
 | `Port` | `8080` | HTTP: port. Change it when another server already uses 8080 |
 | `Path` | `/mcp` | HTTP: endpoint path |
-| `EnableJsonResponse` | `true` | HTTP: `true` answers with plain JSON (simplest behind a proxy); `false` uses Server-Sent Events (needs `proxy_buffering off` in nginx) |
-| `Stateless` | `false` | HTTP: `true` keeps no server-side session; every request stands alone |
+| `HttpSessionTtlSeconds` | `3600` | HTTP: how long an idle session lives, in seconds (at least 60). Every client that initializes leaves a session in the server's memory; an expired one is answered with 404 `Session not found or has expired.`, and the client initializes again |
+
+`EnableJsonResponse` and `Stateless` of expmcp 0.3.x are gone: the SDK answers
+in plain JSON and keeps a session per `initialize` (a client on protocol
+`2026-07-28` needs none). A server that still finds them logs a notice.
 
 `--host`, `--port` and `--path` on the command line override these. The
 answer to an allowed request names the checked origin in

@@ -13,6 +13,9 @@ class expMcpAdmin
     /** Directory below the var directory that keeps the module's state. */
     const STATE_DIR = 'var/mcp';
 
+    /** The MCP library expmcp is built on. */
+    const SDK_PACKAGE = 'mcp/sdk';
+
     /**
      * @return string Absolute installation root, without a trailing slash.
      */
@@ -165,23 +168,23 @@ class expMcpAdmin
     }
 
     /**
-     * The SDK: present in the extension's own vendor directory or the root one,
-     * and its installed version.
+     * The SDK (mcp/sdk): present in the extension's own vendor directory or
+     * the root one, and its installed version.
      */
     public static function sdkInfo()
     {
         $root = self::rootDir();
         $info = array(
             'installed'       => false,
+            'package'         => self::SDK_PACKAGE,
             'autoload'        => '',
             'server_version'  => '',
-            'schema_version'  => '',
             'packages'        => 0,
         );
 
         foreach ( array( 'extension/expmcp/vendor', 'vendor' ) as $vendor )
         {
-            if ( !is_file( $root . '/' . $vendor . '/php-mcp/server/composer.json' ) )
+            if ( !is_file( $root . '/' . $vendor . '/' . self::SDK_PACKAGE . '/composer.json' ) )
             {
                 continue;
             }
@@ -197,14 +200,9 @@ class expMcpAdmin
                 $info['packages'] = count( $packages );
                 foreach ( $packages as $package )
                 {
-                    $name = isset( $package['name'] ) ? $package['name'] : '';
-                    if ( $name === 'php-mcp/server' )
+                    if ( ( $package['name'] ?? '' ) === self::SDK_PACKAGE )
                     {
                         $info['server_version'] = ltrim( (string)$package['version'], 'v' );
-                    }
-                    elseif ( $name === 'php-mcp/schema' )
-                    {
-                        $info['schema_version'] = ltrim( (string)$package['version'], 'v' );
                     }
                 }
             }
@@ -311,12 +309,10 @@ class expMcpAdmin
             'host'      => (string)self::setting( 'TransportSettings', 'Host', '127.0.0.1' ),
             'port'      => (int)self::setting( 'TransportSettings', 'Port', 8080 ),
             'path'      => (string)self::setting( 'TransportSettings', 'Path', '/mcp' ),
-            'json'      => self::setting( 'TransportSettings', 'EnableJsonResponse', 'true' ) !== 'false',
-            'stateless' => self::setting( 'TransportSettings', 'Stateless', 'false' ) === 'true',
             'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
             'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.3.2' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '3.0.0' ),
         );
     }
 

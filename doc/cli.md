@@ -61,10 +61,10 @@ php bin/php/console ext:expmcp:status -s <siteaccess> --json
 ```
 
 ```
-MCP server (exponential-expmcp 0.3.2), siteaccess exponential_admin
+MCP server (exponential-expmcp 3.0.0), siteaccess exponential_admin
 
 Server software
-  SDK                    php-mcp/server 3.3.0, php-mcp/schema 1.0.2
+  SDK                    mcp/sdk 0.8.1
   Autoloader             vendor/autoload.php
   Entry point            extension/expmcp/bin/php/server.php
   PHP binary             /usr/bin/php
@@ -423,11 +423,11 @@ php extension/expmcp/bin/php/server.php --siteaccess=<siteaccess> --transport=ht
 curl -s -X POST http://127.0.0.1:8099/mcp \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -H 'Authorization: Bearer <HttpToken>' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
 ```
 
 ```
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"0.3.2"},"instructions":"..."}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"3.0.0"},"instructions":"..."}}
 ```
 
 The `instructions` name the siteaccess, the profile with its tool count and
@@ -436,20 +436,28 @@ siteaccess exponential_admin with the tool profile "core" (22 tools). It is
 read-only: no tool changes anything (...). exp_system_info lists the tools
 left out and why.`
 
-The response carries an `Mcp-Session-Id` header that later requests must
-send back (unless `Stateless=true`). Every request passes a gate first:
+The server answers with the protocol version asked for (`2024-11-05`,
+`2025-03-26`, `2025-06-18` or `2025-11-25`; an unknown one with
+`2025-11-25`). The response carries an `Mcp-Session-Id` header that later
+requests must send back, together with `Mcp-Protocol-Version`. A client on
+protocol `2026-07-28` skips `initialize` and sends the version in each
+request instead. Every request passes a gate first:
 
 | Request | Answer |
 |---|---|
 | `Host` header names a host outside `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`, `[::1]`) | 403 `Host not allowed.` |
-| `Origin` header sent, its host outside `AllowedHosts[]` | 403 `Origin not allowed.` |
+| `Origin` header sent that is not on `[TransportSettings] AllowedOrigins[]` (empty by default) | 403 `Origin not allowed.` |
 | `HttpToken` set, no or a wrong `Authorization: Bearer <token>` | 401 `A valid bearer token is required.` |
+| any path but `[TransportSettings] Path`, after the checks above | 404 |
 
 A refused request is answered with a JSON-RPC error body and logged as a
 warning (`HTTP request refused`). A request that passes gets
 `Access-Control-Allow-Origin` set to the origin it sent (not `*`). Read
 [security.md](security.md) before exposing the endpoint; write tools are
 never available over HTTP.
+
+The server serves one request at a time and closes each connection after
+the answer; SIGINT or SIGTERM stop it after the current request.
 
 Exit codes: 0 after a clean shutdown, 1 for a refused start (siteaccess
 not allowed, HTTP without `AllowHttp=true`, `--allow-write` with HTTP,

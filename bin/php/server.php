@@ -47,7 +47,7 @@ require_once $composerAutoload;
 // instead of the root one -- but only one of the two is used. Loading both
 // would let the root copy win for every class it knows and the extension's
 // fill the gaps, a mix of two SDK versions that nothing reports.
-if ( !class_exists( \PhpMcp\Server\Server::class )
+if ( !class_exists( \Mcp\Server::class )
      && file_exists( $rootDir . '/extension/expmcp/vendor/autoload.php' ) )
 {
     require_once $rootDir . '/extension/expmcp/vendor/autoload.php';
@@ -79,9 +79,18 @@ foreach ( glob( $rootDir . '/extension/expmcp/classes/tools/expmcp*tool.php' ) ?
 {
     require_once $classFile;
 }
-require_once $rootDir . '/extension/expmcp/classes/expmcpdispatcher.php';
-require_once $rootDir . '/extension/expmcp/classes/expmcphttptransport.php';
-require_once $rootDir . '/extension/expmcp/classes/expmcpserverfactory.php';
+foreach ( array(
+    'classes/expmcppresenter.php',
+    'classes/expmcpreferencehandler.php',
+    'classes/expmcpservicetoolhandler.php',
+    'classes/expmcpsdklogger.php',
+    'classes/expmcphttpgate.php',
+    'classes/expmcphttptransport.php',
+    'classes/expmcpserverfactory.php',
+) as $classFile )
+{
+    require_once $rootDir . '/extension/expmcp/' . $classFile;
+}
 
 $options = getopt( '', array(
     'siteaccess:',
@@ -163,7 +172,7 @@ try
     $wantsWrite = isset( $options['allow-write'] );
 
     // The HTTP transport only on request: the SDK's endpoint authenticates
-    // nobody by itself (expMcpHttpTransport puts a Host/Origin/token gate in
+    // nobody by itself (expMcpHttpGate checks Host, Origin and the token in
     // front of it, but an operator has to want the endpoint at all).
     if ( $transportName === 'http' && !expMcpSettings::flag( $ini, 'TransportSettings', 'AllowHttp', false ) )
     {
@@ -193,7 +202,7 @@ try
     $factory = new expMcpServerFactory( $ini, $logger, $security, $siteAccess, $profile );
     $server  = $factory->build();
 
-    $transport = expmcp_make_transport( $transportName, $options, $ini, $logger );
+    $transport = expmcp_make_transport( $transportName, $options, $ini, $logger, $server );
 
     $logger->info( 'Listening', array(
         'transport'  => $transportName,
@@ -202,7 +211,14 @@ try
         'profile'    => $factory->selection()->profile(),
     ) );
 
-    $server->listen( $transport );
+    if ( $transport instanceof expMcpHttpTransport )
+    {
+        $transport->listen();
+    }
+    else
+    {
+        $server->run( $transport );
+    }
 
     expMcpBootstrap::shutdown( 0 );
     exit( 0 );
@@ -221,22 +237,24 @@ catch ( Throwable $e )
 }
 
 /**
- * Builds the transport.
+ * Builds the transport: the SDK's StdioTransport, or for HTTP the
+ * expMcpHttpTransport listener, which runs the SDK's StreamableHttpTransport
+ * per request with expMcpHttpGate as its middleware.
  *
  * HTTP needs [TransportSettings] AllowHttp=true (checked by the caller) and
  * is refused on anything but loopback. The MCP specification prohibits
- * binding 0.0.0.0. expMcpHttpTransport refuses requests whose Host header
+ * binding 0.0.0.0. expMcpHttpGate refuses requests whose Host header
  * names a host outside [TransportSettings] AllowedHosts[], requests with an
  * Origin header not on [TransportSettings] AllowedOrigins[] (empty by
  * default) and, with HttpToken set, requests without that bearer token. Remote access
  * still belongs behind a reverse proxy that terminates TLS. See README.md.
  */
-function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Log\LoggerInterface $logger )
+function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Log\LoggerInterface $logger, Mcp\Server $server )
 {
     switch ( $name )
     {
         case 'stdio':
-            return new PhpMcp\Server\Transports\StdioServerTransport();
+            return new Mcp\Server\Transport\StdioTransport( STDIN, STDOUT, new expMcpSdkLogger( $logger ) );
 
         case 'http':
             $host = isset( $options['host'] )
@@ -266,11 +284,17 @@ function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Lo
                     ? (string)$ini->variable( 'TransportSettings', 'Path' )
                     : '/mcp' );
 
-            $jsonResponse = !$ini->hasVariable( 'TransportSettings', 'EnableJsonResponse' )
-                || $ini->variable( 'TransportSettings', 'EnableJsonResponse' ) !== 'false';
-
-            $stateless = $ini->hasVariable( 'TransportSettings', 'Stateless' )
-                && $ini->variable( 'TransportSettings', 'Stateless' ) === 'true';
+            // Settings of the php-mcp/server transport of expmcp 0.3.x. The
+            // SDK answers in JSON (Server-Sent Events only for requests the
+            // server sends the client, which no tool does) and keeps a
+            // session per initialize; there is nothing left to switch.
+            foreach ( array( 'EnableJsonResponse', 'Stateless' ) as $obsolete )
+            {
+                if ( $ini->hasVariable( 'TransportSettings', $obsolete ) )
+                {
+                    $logger->notice( "[TransportSettings] {$obsolete} has no effect since expmcp 3.0.0 and can be removed." );
+                }
+            }
 
             $allowedHosts = expMcpSettings::listSetting( $ini, 'TransportSettings', 'AllowedHosts' );
             if ( $allowedHosts === array() )
@@ -282,7 +306,6 @@ function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Lo
 
             $logger->info( 'HTTP transport', array(
                 'host' => $host, 'port' => $port, 'path' => $path,
-                'json_response' => $jsonResponse, 'stateless' => $stateless,
                 'allowed_hosts' => implode( ', ', $allowedHosts ), 'allowed_origins' => implode( ', ', $allowedOrigins ),
                 'token' => $token !== '',
             ) );
@@ -292,11 +315,13 @@ function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Lo
                 fwrite( STDERR, "expmcp: warning: HTTP transport without [TransportSettings] HttpToken; every local process can call the tools.\n" );
             }
 
-            // Before the server starts, not only in listen(): an SDK that no
-            // longer fits stops here with the reason.
-            expMcpHttpTransport::assertSdkShape();
+            $requestFactory  = Http\Discovery\Psr17FactoryDiscovery::findServerRequestFactory();
+            $responseFactory = Http\Discovery\Psr17FactoryDiscovery::findResponseFactory();
+            $streamFactory   = Http\Discovery\Psr17FactoryDiscovery::findStreamFactory();
 
-            return new expMcpHttpTransport( $host, $port, $path, $jsonResponse, $stateless, $allowedHosts, $token, $allowedOrigins );
+            $gate = new expMcpHttpGate( $allowedHosts, $token, $allowedOrigins, $path, $responseFactory, $streamFactory, $logger );
+
+            return new expMcpHttpTransport( $server, $gate, $host, $port, $path, $requestFactory, $responseFactory, $streamFactory, $logger );
 
         default:
             throw new RuntimeException( "Unknown transport '{$name}'. Use 'stdio' or 'http'." );

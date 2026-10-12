@@ -9,7 +9,7 @@
 <section aria-labelledby="mcp-overview-title">
 <h2 class="exp-mcp-sr" id="mcp-overview-title">{'Overview'|i18n( 'extension/mcp/dashboard' )}</h2>
 <ul class="exp-mcp-figures">
-    <li class="exp-mcp-figure{if $sdk.installed} is-ok{else} is-bad{/if}"><strong>{if $sdk.installed}{$sdk.server_version|wash}{else}{'Missing'|i18n( 'extension/mcp/dashboard' )}{/if}</strong><span>php-mcp/server</span></li>
+    <li class="exp-mcp-figure{if $sdk.installed} is-ok{else} is-bad{/if}"><strong>{if $sdk.installed}{$sdk.server_version|wash}{else}{'Missing'|i18n( 'extension/mcp/dashboard' )}{/if}</strong><span>{$sdk.package|wash}</span></li>
     <li class="exp-mcp-figure"><strong>{$tool_counts.read}</strong><span>{'Read-only tools'|i18n( 'extension/mcp/dashboard' )}</span></li>
     <li class="exp-mcp-figure"><strong>{$tool_counts.write}</strong><span>{'Write tools (gated)'|i18n( 'extension/mcp/dashboard' )}</span></li>
     <li class="exp-mcp-figure{if $tools.services_enabled|not} is-warn{/if}"><strong>{sum( $tool_counts.generated_read, $tool_counts.generated_write )}</strong><span>{if $tools.services_enabled}{'Generated service tools'|i18n( 'extension/mcp/dashboard' )}{else}{'Generated service tools (off)'|i18n( 'extension/mcp/dashboard' )}{/if}</span></li>
@@ -49,7 +49,7 @@
         {if $sdk.installed}<span class="exp-mcp-badge is-ok">{'Installed'|i18n( 'extension/mcp/dashboard' )}</span>{else}<span class="exp-mcp-badge is-bad">{'Not installed'|i18n( 'extension/mcp/dashboard' )}</span>{/if}</h2>
     <dl class="exp-mcp-facts">
         <dt>{'SDK'|i18n( 'extension/mcp/dashboard' )}</dt>
-        <dd>php-mcp/server {$sdk.server_version|wash}{if $sdk.schema_version}, php-mcp/schema {$sdk.schema_version|wash}{/if}</dd>
+        <dd>{$sdk.package|wash} {$sdk.server_version|wash}</dd>
         <dt>{'Autoloader'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>{if $sdk.autoload}<code>{$sdk.autoload|wash}</code> ({'%count packages'|i18n( 'extension/mcp/dashboard',, hash( '%count', $sdk.packages ) )}){else}{'None found. Run composer install in the installation root.'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
         <dt>{'Server'|i18n( 'extension/mcp/dashboard' )}</dt>
@@ -77,7 +77,7 @@
         <dt>{'HTTP path'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd><code>{$transport.path|wash}</code></dd>
         <dt>{'Responses'|i18n( 'extension/mcp/dashboard' )}</dt>
-        <dd>{if $transport.json}{'Plain JSON'|i18n( 'extension/mcp/dashboard' )}{else}{'Server-Sent Events'|i18n( 'extension/mcp/dashboard' )}{/if}, {if $transport.stateless}{'stateless'|i18n( 'extension/mcp/dashboard' )}{else}{'with sessions'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
+        <dd>{'Plain JSON'|i18n( 'extension/mcp/dashboard' )}, {'with sessions'|i18n( 'extension/mcp/dashboard' )}</dd>
     </dl>
 </section>
 

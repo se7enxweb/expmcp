@@ -7,8 +7,8 @@ use Psr\Log\LogLevel;
  * PSR-3 logger writing to var/log/expmcp.log.
  *
  * Deliberately never writes to stdout: while the stdio transport is active,
- * stdout belongs exclusively to the JSON-RPC stream. php-mcp/server accepts
- * any PSR-3 logger, so this is what gets handed to the builder.
+ * stdout belongs exclusively to the JSON-RPC stream. mcp/sdk accepts any
+ * PSR-3 logger; it gets this one, wrapped in expMcpSdkLogger.
  *
  * Every message and every context goes through expMcpRedactor before it is
  * written (#756). Callers log whatever they have — the SDK the failing tool's

@@ -163,7 +163,7 @@ abstract class expMcpToolBase
         }
         catch ( Throwable $e )
         {
-            // php-mcp/server hands getMessage() to the client verbatim
+            // expMcpReferenceHandler hands getMessage() to the client verbatim
             // ("Tool execution failed: …"). A message that carried a secret
             // is replaced. The server log is protected independently of this:
             // expMcpLogger redacts message and context itself before writing,

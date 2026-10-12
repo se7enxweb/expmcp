@@ -74,17 +74,19 @@ final class ExpMcpSecurityTest extends TestCase
             "/\\\$transportName === 'http' && !expMcpSettings::flag\\( \\\$ini, 'TransportSettings', 'AllowHttp', false \\)/",
             $server
         );
+        // The listener requires the gate by its constructor's type; that
+        // every request passes it is shown by ExpMcpHttpTransportTest and
+        // ExpMcpHttpParserTest.
         self::assertStringContainsString('new expMcpHttpTransport(', $server);
-        self::assertStringNotContainsString('new PhpMcp\\Server\\Transports\\StreamableHttpServerTransport(', $server);
     }
 
     public function testHostOf(): void
     {
         $this->requireSdk();
-        self::assertSame('localhost', expMcpHttpTransport::hostOf('LocalHost:8080'));
-        self::assertSame('[::1]', expMcpHttpTransport::hostOf('[::1]:8080'));
-        self::assertSame('127.0.0.1', expMcpHttpTransport::hostOf('127.0.0.1'));
-        self::assertSame('', expMcpHttpTransport::hostOf(''));
+        self::assertSame('localhost', expMcpHttpGate::hostOf('LocalHost:8080'));
+        self::assertSame('[::1]', expMcpHttpGate::hostOf('[::1]:8080'));
+        self::assertSame('127.0.0.1', expMcpHttpGate::hostOf('127.0.0.1'));
+        self::assertSame('', expMcpHttpGate::hostOf(''));
     }
 
     /**
@@ -122,65 +124,26 @@ final class ExpMcpSecurityTest extends TestCase
                                  array $allowedOrigins, string $method): void
     {
         $this->requireSdk();
-        $refusal = expMcpHttpTransport::refusal($host, $origin, $authorization, ['localhost', '127.0.0.1', '[::1]'], $token, $allowedOrigins, $method);
+        $refusal = expMcpHttpGate::refusal($host, $origin, $authorization, ['localhost', '127.0.0.1', '[::1]'], $token, $allowedOrigins, $method);
         self::assertSame($status, $refusal['status'] ?? null);
     }
 
     public function testNormalizeOrigin(): void
     {
         $this->requireSdk();
-        self::assertSame('http://localhost:3000', expMcpHttpTransport::normalizeOrigin(' HTTP://LocalHost:3000/ '));
-        self::assertSame('https://example.org', expMcpHttpTransport::normalizeOrigin('https://example.org:443'));
-        self::assertSame('http://[::1]:3000', expMcpHttpTransport::normalizeOrigin('http://[::1]:3000'));
-        self::assertSame('', expMcpHttpTransport::normalizeOrigin('null'));
-        self::assertSame('', expMcpHttpTransport::normalizeOrigin('localhost:3000'));
-        self::assertSame('', expMcpHttpTransport::normalizeOrigin('http://localhost:3000/path'));
-        self::assertSame('', expMcpHttpTransport::normalizeOrigin('http://user@localhost:3000'));
-    }
-
-    public function testInstalledSdkHasWhatTheTransportUses(): void
-    {
-        $this->requireSdk();
-        expMcpHttpTransport::assertSdkShape();
-        self::addToAssertionCount(1);
-    }
-
-    public function testTransportRefusesAnSdkWithoutItsMembers(): void
-    {
-        $this->requireSdk();
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('ExpMcpFakeTransport::$listening');
-        expMcpHttpTransport::assertSdkShape(ExpMcpFakeTransport::class);
-    }
-
-    public function testTransportRefusesASecondWayToStart(): void
-    {
-        $this->requireSdk();
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('ExpMcpFakeTransportInterface::start() is new');
-        expMcpHttpTransport::assertSdkShape(PhpMcp\Server\Transports\StreamableHttpServerTransport::class, ExpMcpFakeTransportInterface::class);
+        self::assertSame('http://localhost:3000', expMcpHttpGate::normalizeOrigin(' HTTP://LocalHost:3000/ '));
+        self::assertSame('https://example.org', expMcpHttpGate::normalizeOrigin('https://example.org:443'));
+        self::assertSame('http://[::1]:3000', expMcpHttpGate::normalizeOrigin('http://[::1]:3000'));
+        self::assertSame('', expMcpHttpGate::normalizeOrigin('null'));
+        self::assertSame('', expMcpHttpGate::normalizeOrigin('localhost:3000'));
+        self::assertSame('', expMcpHttpGate::normalizeOrigin('http://localhost:3000/path'));
+        self::assertSame('', expMcpHttpGate::normalizeOrigin('http://user@localhost:3000'));
     }
 
     private function requireSdk(): void
     {
-        if (!class_exists('expMcpHttpTransport', false)) {
-            self::markTestSkipped('php-mcp/server is not loadable here');
+        if (!class_exists('expMcpHttpGate', false)) {
+            self::markTestSkipped('mcp/sdk is not loadable here');
         }
     }
-}
-
-/** A transport class of an SDK that renamed what listen() uses. */
-final class ExpMcpFakeTransport
-{
-    private bool $isListening = false;
-}
-
-/** A transport interface with a second way to start. */
-interface ExpMcpFakeTransportInterface
-{
-    public function listen(): void;
-
-    public function start(): void;
-
-    public function close(): void;
 }

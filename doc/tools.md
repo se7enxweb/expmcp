@@ -1,6 +1,6 @@
 # Tool reference
 
-expmcp 0.3.2 has **49 native tools**: 37 read-only and 12 write tools that exist only when the
+expmcp 3.0.0 has **49 native tools**: 37 read-only and 12 write tools that exist only when the
 write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
 service** (`exp_svc_<domain>_<method>`; 838 read and 305 write services on a full
@@ -60,7 +60,7 @@ permission) is answered as JSON with a top-level `error` key, usually with a
 `hint` or a list of valid values (`available`, `available_blocks`,
 `available_settings`, ...), so the agent can read the message and correct its
 call. Since 0.3.2 such an answer is sent with **`isError: true`**
-(`expMcpDispatcher::isErrorResult()`). The rule, and the whole rule: an answer
+(`expMcpPresenter::isErrorResult()`). The rule, and the whole rule: an answer
 is an error when its top-level `error` is a non-empty string, unless it also
 says `"performed": true` (the work was done; the error reports a part of it)
 or carries `job_id` (a content job record keeps the error it failed with).
@@ -1674,7 +1674,7 @@ How names, schemas and permissions are derived: [services.md](services.md).
 
 Their annotations: `title` `<domain> service: <domain>_<method>`, `readOnlyHint` and `idempotentHint`
 true for read services, `destructiveHint` as the service declares it for write services, `openWorldHint`
-false. Their answers pass through the same dispatcher as the native tools: compact JSON, the
+false. Their answers pass through the same presenter as the native tools: compact JSON, the
 `ResponseMaxBytes` net and `isError: true` for an error answer.
 
 List them:

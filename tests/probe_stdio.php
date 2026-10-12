@@ -16,7 +16,7 @@
  * Speaks real MCP over stdio: initialize, initialized, tools/list, then the
  * cases from tests/acceptance-cases.json. It keeps stdin open across the
  * exchange, which a plain shell pipe does not — a pipe closes immediately and
- * the event loop shuts down before answering anything.
+ * the server ends its session before answering anything.
  *
  * The server is checked against that contract, never against its own
  * tools/list. A registered tool the contract does not name fails the probe
@@ -38,6 +38,11 @@
  */
 
 declare( strict_types=1 );
+
+// The newest protocol version negotiated through initialize; the server must
+// answer with exactly this one. (Older versions are covered by
+// ExpMcpProtocolTest.)
+const PROBE_PROTOCOL_VERSION = '2025-11-25';
 
 $rootDir    = dirname( __FILE__, 4 );
 $options    = getopt( '', array( 'siteaccess:', 'allow-write', 'cases:', 'profile:' ) );
@@ -414,7 +419,7 @@ $init = rpc( $pipes, array(
     'id'      => $nextId,
     'method'  => 'initialize',
     'params'  => array(
-        'protocolVersion' => '2025-03-26',
+        'protocolVersion' => PROBE_PROTOCOL_VERSION,
         'capabilities'    => new stdClass(),
         'clientInfo'      => array( 'name' => 'expmcp-probe', 'version' => '1.0' ),
     ),
@@ -423,6 +428,8 @@ $init = rpc( $pipes, array(
 check( 'initialize returns a result', is_array( $init ) && isset( $init['result'] ) );
 check( 'server identifies itself', isset( $init['result']['serverInfo']['name'] ) );
 check( 'tools capability advertised', isset( $init['result']['capabilities']['tools'] ) );
+check( 'protocol version ' . PROBE_PROTOCOL_VERSION . ' negotiated', ( $init['result']['protocolVersion'] ?? null ) === PROBE_PROTOCOL_VERSION,
+       'answered ' . json_encode( $init['result']['protocolVersion'] ?? null ) );
 
 if ( !is_array( $init ) )
 {

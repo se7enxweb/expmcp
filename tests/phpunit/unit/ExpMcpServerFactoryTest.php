@@ -20,7 +20,7 @@ final class ExpMcpServerFactoryTest extends TestCase
         }
         ExpMcpTestSupport::load();
         if (!class_exists('expMcpServerFactory', false)) {
-            self::markTestSkipped('php-mcp/server is not loadable here');
+            self::markTestSkipped('mcp/sdk is not loadable here');
         }
     }
 
@@ -31,8 +31,8 @@ final class ExpMcpServerFactoryTest extends TestCase
         $factory  = new expMcpServerFactory($ini, new Psr\Log\NullLogger(), $security, 'sa', $profile);
         $server   = $factory->build();
         $tools    = [];
-        foreach ($server->getRegistry()->getTools() as $name => $tool) {
-            $tools[$name] = $tool->toArray();
+        foreach ($factory->registry()->getTools()->references as $name => $tool) {
+            $tools[$name] = json_decode(json_encode($tool, JSON_THROW_ON_ERROR), true);
         }
 
         return [$factory, $tools, $server];
@@ -52,7 +52,7 @@ final class ExpMcpServerFactoryTest extends TestCase
 
     public function testOpenWriteGateRegistersTheWriteToolsWithAnnotations(): void
     {
-        [, $tools] = $this->build(['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w']], true, 'all');
+        [$factory, $tools] = $this->build(['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w']], true, 'all');
 
         self::assertArrayHasKey('exp_trash_write', $tools);
         self::assertArrayHasKey('exp_content_write', $tools);
@@ -63,8 +63,8 @@ final class ExpMcpServerFactoryTest extends TestCase
             self::assertSame(expMcpToolTable::annotations($name), $tool['annotations'] ?? null, "{$name}: annotations");
             self::assertSame(
                 json_encode(expMcpToolTable::schema($name, 25, 200)),
-                json_encode($tool['inputSchema']),
-                "{$name}: the registered schema is the table's"
+                json_encode(json_decode(json_encode($factory->registry()->getTool($name)->tool))->inputSchema),
+                "{$name}: the schema sent is the table's"
             );
         }
     }
@@ -91,67 +91,108 @@ final class ExpMcpServerFactoryTest extends TestCase
         self::assertSame($tools['exp_trash']['inputSchema'], $tools['ez_trash']['inputSchema']);
     }
 
-    public function testDispatcherIsInstalled(): void
+    public function testToolTitleIsTheAnnotationTitle(): void
     {
+        [, $tools] = $this->build([], false, 'all');
+        foreach ($tools as $name => $tool) {
+            self::assertSame(expMcpToolTable::annotations($name)['title'], $tool['title'] ?? null, "{$name}: title");
+        }
+    }
+
+    public function testToolCallsRunThroughTheReferenceHandler(): void
+    {
+        // The SDK's own reference handler would answer a throwing tool with a
+        // JSON-RPC error; through expMcpReferenceHandler it is an isError result.
         [, , $server] = $this->build();
-        $property = new ReflectionProperty(PhpMcp\Server\Protocol::class, 'dispatcher');
-        // A declared property of Protocol, not one install() made up.
-        self::assertSame(PhpMcp\Server\Protocol::class, $property->getDeclaringClass()->getName());
-        self::assertInstanceOf(expMcpDispatcher::class, $property->getValue($server->getProtocol()));
+        $answers = ExpMcpTestSupport::exchange($server, [
+            ExpMcpTestSupport::initialize(1, '2025-11-25'),
+            ExpMcpTestSupport::call(2, 'exp_ini_resolve', ['file' => 'site.ini', 'siteaccess' => 'elsewhere']),
+        ]);
+        self::assertTrue($answers[2]['result']['isError']);
+        self::assertStringStartsWith('Tool execution failed: ', $answers[2]['result']['content'][0]['text']);
+        self::assertFalse(class_exists('expMcpDispatcher'), 'the reflection-installed dispatcher of 0.3.x is gone');
     }
 
-    public function testInstallFailsClosedWhenTheSdkLacksTheProperty(): void
+    public function testSessionTtlDependsOnTheTransport(): void
     {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('ExpMcpFakeProtocol::$dispatcher');
-        expMcpDispatcher::sdkProperty(ExpMcpFakeProtocol::class, 'dispatcher');
-    }
+        $ini = ExpMcpTestSupport::ini(['Security' => ['AllowedSiteAccesses' => ['sa']]]);
+        $ttl = static fn(string $transport, eZINI $ini): int
+            => (new expMcpServerFactory($ini, new Psr\Log\NullLogger(), new expMcpSecurity($ini, false, $transport), 'sa'))->sessionTtl();
 
-    public function testInstallDoesNotAcceptADynamicProperty(): void
-    {
-        $fake = new ExpMcpFakeProtocol();
-        $fake->{'dispatcher'} = 'set at run time';
-        $this->expectException(RuntimeException::class);
-        expMcpDispatcher::sdkProperty(ExpMcpFakeProtocol::class, 'dispatcher');
-    }
-
-    public function testInstallFindsTheSdkProperties(): void
-    {
-        self::assertSame('dispatcher', expMcpDispatcher::sdkProperty(PhpMcp\Server\Protocol::class, 'dispatcher')->getName());
-        self::assertSame('subscriptionManager', expMcpDispatcher::sdkProperty(PhpMcp\Server\Protocol::class, 'subscriptionManager')->getName());
+        self::assertSame(2592000, $ttl('stdio', $ini));
+        self::assertSame(3600, $ttl('http', $ini));
+        self::assertSame(600, $ttl('http', ExpMcpTestSupport::ini(['TransportSettings' => ['HttpSessionTtlSeconds' => '600']])));
+        self::assertSame(60, $ttl('http', ExpMcpTestSupport::ini(['TransportSettings' => ['HttpSessionTtlSeconds' => '5']])));
     }
 
     public function testErrorRule(): void
     {
-        self::assertTrue(expMcpDispatcher::isErrorResult(['error' => 'No such class.', 'hint' => 'list them']));
-        self::assertFalse(expMcpDispatcher::isErrorResult(['error' => '']));
-        self::assertFalse(expMcpDispatcher::isErrorResult(['error' => null, 'items' => []]));
-        self::assertFalse(expMcpDispatcher::isErrorResult(['performed' => true, 'error' => 'one batch failed']));
-        self::assertFalse(expMcpDispatcher::isErrorResult(['job_id' => 'x', 'state' => 'failed', 'error' => 'disk full']));
-        self::assertFalse(expMcpDispatcher::isErrorResult(['items' => [['error' => 'row level']]]));
-        self::assertTrue(expMcpDispatcher::isErrorResult(['performed' => false, 'error' => 'Refused: the write account itself.']));
+        self::assertTrue(expMcpPresenter::isErrorResult(['error' => 'No such class.', 'hint' => 'list them']));
+        self::assertFalse(expMcpPresenter::isErrorResult(['error' => '']));
+        self::assertFalse(expMcpPresenter::isErrorResult(['error' => null, 'items' => []]));
+        self::assertFalse(expMcpPresenter::isErrorResult(['performed' => true, 'error' => 'one batch failed']));
+        self::assertFalse(expMcpPresenter::isErrorResult(['job_id' => 'x', 'state' => 'failed', 'error' => 'disk full']));
+        self::assertFalse(expMcpPresenter::isErrorResult(['items' => [['error' => 'row level']]]));
+        self::assertTrue(expMcpPresenter::isErrorResult(['performed' => false, 'error' => 'Refused: the write account itself.']));
         // A lookup that found nothing but says why is an error, "found" or not.
-        self::assertTrue(expMcpDispatcher::isErrorResult(['found' => false, 'error' => 'No such alias.']));
+        self::assertTrue(expMcpPresenter::isErrorResult(['found' => false, 'error' => 'No such alias.']));
         // A confirmation request is data: no "error" key.
-        self::assertFalse(expMcpDispatcher::isErrorResult(['performed' => false, 'confirmation_required' => true,
+        self::assertFalse(expMcpPresenter::isErrorResult(['performed' => false, 'confirmation_required' => true,
                                                            'message' => 'Repeat the call with "confirm": true.']));
     }
 
     public function testPresentIsCompactAndMarksErrors(): void
     {
-        $ok = expMcpDispatcher::present(['path' => 'a/b', 'name' => 'Grüße'], 0);
-        self::assertSame('{"path":"a/b","name":"Grüße"}', $ok[0]->text);
-        self::assertFalse(expMcpDispatcher::marksError($ok[0]));
+        $ok = expMcpPresenter::present(['path' => 'a/b', 'name' => 'Grüße'], 0);
+        self::assertSame('{"path":"a/b","name":"Grüße"}', $ok->content[0]->text);
+        self::assertFalse($ok->isError);
+        self::assertNull($ok->structuredContent);
 
-        $error = expMcpDispatcher::present(['error' => 'Nope.', 'hint' => 'Try x.'], 0);
-        self::assertSame('{"error":"Nope.","hint":"Try x."}', $error[0]->text);
-        self::assertTrue(expMcpDispatcher::marksError($error[0]));
+        $error = expMcpPresenter::present(['error' => 'Nope.', 'hint' => 'Try x.'], 0);
+        self::assertSame('{"error":"Nope.","hint":"Try x."}', $error->content[0]->text);
+        self::assertTrue($error->isError);
+
+        $confirm = expMcpPresenter::present(['performed' => false, 'confirmation_required' => true, 'message' => 'Repeat with "confirm": true.'], 0);
+        self::assertFalse($confirm->isError, 'a confirmation request is data');
+        self::assertTrue(json_decode($confirm->content[0]->text, true)['confirmation_required']);
+    }
+
+    public function testNoteKeepsTheAnswerFirstAndTheErrorFlag(): void
+    {
+        $noted = expMcpPresenter::withNote(expMcpPresenter::present(['error' => 'Nope.'], 0), 'Deprecated tool name.');
+        self::assertCount(2, $noted->content);
+        self::assertSame('{"error":"Nope."}', $noted->content[0]->text);
+        self::assertSame('Deprecated tool name.', $noted->content[1]->text);
+        self::assertTrue($noted->isError);
+    }
+
+    public function testFailureIsAnErrorWithTheMessage(): void
+    {
+        $failure = expMcpPresenter::failure(new RuntimeException('Siteaccess x is not permitted.'));
+        self::assertTrue($failure->isError);
+        self::assertSame('Tool execution failed: Siteaccess x is not permitted.', $failure->content[0]->text);
+    }
+
+    public function testServiceToolHandlerPassesValuesInParameterOrder(): void
+    {
+        $seen    = null;
+        $handler = new expMcpServiceToolHandler(static function (array $values) use (&$seen) {
+            $seen = $values;
+            return ['error' => 'refused'];
+        }, ['node_id', 'language', 'post']);
+        $gateway = new Mcp\Server\ClientGateway(new Mcp\Server\Session\Session(new Mcp\Server\Session\InMemorySessionStore()));
+
+        $result = $handler->execute(['post' => ['a' => 1], 'node_id' => 2, 'unknown' => 'x'], $gateway);
+
+        self::assertSame([2, null, ['a' => 1]], $seen);
+        self::assertTrue($result->isError);
+        self::assertSame('{"error":"refused"}', $result->content[0]->text);
     }
 
     public function testLargeAnswerKeepsRowsThatFit(): void
     {
         $rows   = array_fill(0, 500, ['name' => str_repeat('x', 100)]);
-        $text   = expMcpDispatcher::encode(['total' => 500, 'items' => $rows], 5000);
+        $text   = expMcpPresenter::encode(['total' => 500, 'items' => $rows], 5000);
         $answer = json_decode($text, true);
 
         self::assertLessThanOrEqual(5000, strlen($text));
@@ -165,7 +206,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     public function testCutPageSaysHowToContinue(): void
     {
         $rows   = array_fill(0, 200, ['name' => str_repeat('x', 100)]);
-        $text   = expMcpDispatcher::encode(['total' => 900, 'offset' => 100, 'returned' => 200, 'has_more' => false, 'items' => $rows], 5000);
+        $text   = expMcpPresenter::encode(['total' => 900, 'offset' => 100, 'returned' => 200, 'has_more' => false, 'items' => $rows], 5000);
         $answer = json_decode($text, true);
 
         $kept = count($answer['items']);
@@ -184,7 +225,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     public function testCutNestedPageAdjustsItsOwnContainer(): void
     {
         $rows   = array_fill(0, 200, ['name' => str_repeat('x', 100)]);
-        $text   = expMcpDispatcher::encode(['query' => 'q', 'result' => ['returned' => 200, 'has_more' => false, 'rows' => $rows]], 5000);
+        $text   = expMcpPresenter::encode(['query' => 'q', 'result' => ['returned' => 200, 'has_more' => false, 'rows' => $rows]], 5000);
         $answer = json_decode($text, true);
 
         self::assertSame(count($answer['result']['rows']), $answer['result']['returned']);
@@ -196,7 +237,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     public function testCutListThatIsNoPageKeepsTheRest(): void
     {
         $rows   = array_fill(0, 200, ['name' => str_repeat('x', 100)]);
-        $answer = json_decode(expMcpDispatcher::encode(['name' => 'n', 'attributes' => $rows], 5000), true);
+        $answer = json_decode(expMcpPresenter::encode(['name' => 'n', 'attributes' => $rows], 5000), true);
 
         self::assertArrayNotHasKey('has_more', $answer);
         self::assertArrayNotHasKey('returned', $answer);
@@ -204,7 +245,7 @@ final class ExpMcpServerFactoryTest extends TestCase
 
     public function testLargeAnswerWithoutListIsWrapped(): void
     {
-        $text   = expMcpDispatcher::encode(['body' => str_repeat('ä', 10000)], 4000);
+        $text   = expMcpPresenter::encode(['body' => str_repeat('ä', 10000)], 4000);
         $answer = json_decode($text, true);
 
         self::assertIsArray($answer);
@@ -216,15 +257,9 @@ final class ExpMcpServerFactoryTest extends TestCase
     public function testInstructionsNameProfileAndWriteState(): void
     {
         [, , $server] = $this->build([], false, 'core');
-        $instructions = (string) $server->getConfiguration()->instructions;
+        $answers      = ExpMcpTestSupport::exchange($server, [ExpMcpTestSupport::initialize(1, '2025-11-25')]);
+        $instructions = (string) ($answers[1]['result']['instructions'] ?? '');
         self::assertStringContainsString('tool profile "core"', $instructions);
         self::assertStringContainsString('read-only', $instructions);
     }
-}
-
-/** A protocol class of an SDK that no longer declares $dispatcher. */
-#[AllowDynamicProperties]
-final class ExpMcpFakeProtocol
-{
-    public $transport = null;
 }

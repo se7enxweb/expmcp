@@ -40,8 +40,8 @@ class expMcpSystemInfoTool extends expMcpToolBase
     }
 
     /**
-     * @return array Structured report; php-mcp/server JSON-encodes it into a
-     *               single TextContent item.
+     * @return array Structured report; expMcpPresenter encodes it into a
+     *               single text content item.
      */
     public function run()
     {

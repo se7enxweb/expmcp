@@ -1,383 +1,542 @@
 <?php
 
-use PhpMcp\Server\Contracts\ServerTransportInterface;
-use PhpMcp\Server\Exception\TransportException;
-use PhpMcp\Server\Transports\StreamableHttpServerTransport;
+use Mcp\Server;
+use Mcp\Server\Transport\StreamableHttpTransport;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestFactoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use React\Http\HttpServer;
-use React\Http\Message\Response as HttpResponse;
-use React\Socket\SocketServer;
+use Psr\Http\Message\StreamFactoryInterface;
 
 /**
- * The SDK's streamable HTTP transport with a gate in front of it.
+ * The HTTP listener of `server.php --transport=http`.
  *
- * php-mcp/server 3.3.0 answers every request that reaches its port: it
- * checks no Host or Origin header and sends "Access-Control-Allow-Origin: *".
- * A web page open in a browser on the same machine could therefore call the
- * tools (DNS rebinding makes even the loopback binding reachable). The
- * transport's request handler is private, so this class puts a middleware
- * in front of it -- the one place the SDK leaves open is ReactPHP's
- * HttpServer, which takes middlewares before the handler. listen() is the
- * SDK's own, with that one addition; it reaches the parent's private state
- * through a closure bound to the parent class.
+ * mcp/sdk's StreamableHttpTransport answers one PSR-7 request per run; it is
+ * written for a web server that starts PHP for every request. expmcp boots
+ * the kernel once and keeps it, so this class is the long-running part the
+ * SDK leaves to the application: it listens on a loopback socket, reads one
+ * HTTP/1.1 request per connection, hands it to
  *
- * The gate (refusal()):
- *   - Host header: its host part must be on [TransportSettings] AllowedHosts[]
- *     (default localhost, 127.0.0.1, [::1]);
- *   - Origin header, when sent: the whole origin (scheme, host, port) must be
- *     on [TransportSettings] AllowedOrigins[]. That list is empty by default,
- *     so every request with an Origin -- every request a browser makes from a
- *     web page -- is refused. MCP clients outside a browser send none;
- *   - with [TransportSettings] HttpToken set: "Authorization: Bearer <token>"
- *     (a refusal for it says "WWW-Authenticate: Bearer");
- *   - a CORS preflight (OPTIONS) is answered by the gate itself, without a
- *     token, and only for an allowed origin; it never reaches the SDK.
- * The CORS header of the answer names the checked origin instead of "*".
+ *     $server->run( new StreamableHttpTransport( $request, ..., array( $gate ) ) )
  *
- * listen() reaches into the parent's private members. assertSdkShape()
- * checks before that they are still there, so an SDK update that renames
- * one stops the server instead of starting it without the gate.
+ * and writes the answer back. The sessions live in the server's session
+ * store between requests.
+ *
+ * The middleware list of every transport is exactly the expMcpHttpGate this
+ * listener was constructed with; there is no other way in (handle() is the
+ * only place a transport is made). The gate checks Host, Origin and the
+ * bearer token before the SDK sees the request. What this class answers
+ * itself, before the gate, are only requests it cannot read (400, 408,
+ * 413, 431); none of them reaches a tool.
+ *
+ * One request is served at a time, each on a connection of its own
+ * ("Connection: close"). That is enough for a local MCP client; a reverse
+ * proxy in front can keep connections to its clients open.
  */
-class expMcpHttpTransport extends StreamableHttpServerTransport
+class expMcpHttpTransport
 {
-    /**
-     * The members of StreamableHttpServerTransport listen() uses, by name.
-     * Methods of the event emitter (emit, on) and close() are public.
-     */
-    const SDK_PROPERTIES = array( 'listening', 'closing', 'host', 'port', 'sslContext', 'socket', 'http', 'loop', 'logger', 'mcpPath' );
-    const SDK_METHODS    = array( 'createRequestHandler', 'close', 'emit', 'listen' );
+    /** Request bodies above this are refused with 413, as the SDK does. */
+    const MAX_BODY_BYTES = StreamableHttpTransport::DEFAULT_MAX_BODY_BYTES;
+
+    /** Request line and headers together. */
+    const MAX_HEADER_BYTES = 65536;
 
     /**
-     * What a transport is asked to do by the SDK: Server::listen() starts it
-     * with listen(), the protocol sends with sendMessage() and stops with
-     * close(). A further method on the interface could be a second way to
-     * start one that the gate does not cover.
+     * Seconds a client may take to send its whole request, head and body
+     * together. The listener serves one connection at a time; without an
+     * overall deadline a client sending a byte now and then would hold it
+     * indefinitely, before any check of the gate.
      */
-    const SDK_TRANSPORT_METHODS = array( 'listen', 'sendMessage', 'close' );
+    const READ_DEADLINE = 10;
 
-    /** @var string[] lower case */
-    private $allowedHosts;
+    /** @var Server */
+    private $server;
 
-    /** @var string[] normalised by normalizeOrigin() */
-    private $allowedOrigins;
+    /** @var expMcpHttpGate */
+    private $gate;
 
     /** @var string */
-    private $token;
+    private $host;
 
-    public function __construct( string $host, int $port, string $mcpPath, bool $enableJsonResponse, bool $stateless,
-                                 array $allowedHosts, string $token, array $allowedOrigins = array() )
+    /** @var int */
+    private $port;
+
+    /** @var string */
+    private $path;
+
+    /** @var ServerRequestFactoryInterface */
+    private $requestFactory;
+
+    /** @var ResponseFactoryInterface */
+    private $responseFactory;
+
+    /** @var StreamFactoryInterface */
+    private $streamFactory;
+
+    /** @var Psr\Log\LoggerInterface */
+    private $logger;
+
+    /** @var bool Set by SIGINT/SIGTERM; the loop ends after the current request. */
+    private $stopping = false;
+
+    /** @var float Seconds for reading one request (READ_DEADLINE). */
+    private $readDeadline;
+
+    /** @var float microtime( true ) by which the current request must have arrived. */
+    private $deadline = 0.0;
+
+    /** @var bool Whether the answer of the current connection has started. */
+    private $responseStarted = false;
+
+    /**
+     * @param float $readDeadline seconds for reading one request; READ_DEADLINE
+     *                            unless a test needs a shorter one
+     */
+    public function __construct( Server $server, expMcpHttpGate $gate, string $host, int $port, string $path,
+                                 ServerRequestFactoryInterface $requestFactory, ResponseFactoryInterface $responseFactory,
+                                 StreamFactoryInterface $streamFactory, Psr\Log\LoggerInterface $logger,
+                                 float $readDeadline = self::READ_DEADLINE )
     {
-        parent::__construct(
-            host: $host,
-            port: $port,
-            mcpPath: $mcpPath,
-            enableJsonResponse: $enableJsonResponse,
-            stateless: $stateless
-        );
-        $this->allowedHosts = array_values( array_filter( array_map(
-            static function ( $h ) { return strtolower( trim( (string)$h ) ); }, $allowedHosts ), 'strlen' ) );
-        $this->allowedOrigins = array_values( array_filter( array_map(
-            static function ( $o ) { return self::normalizeOrigin( (string)$o ); }, $allowedOrigins ), 'strlen' ) );
-        $this->token = $token;
+        $this->readDeadline    = max( 0.01, $readDeadline );
+        $this->server          = $server;
+        $this->gate            = $gate;
+        $this->host            = $host;
+        $this->port            = $port;
+        $this->path            = $path;
+        $this->requestFactory  = $requestFactory;
+        $this->responseFactory = $responseFactory;
+        $this->streamFactory   = $streamFactory;
+        $this->logger          = $logger;
     }
 
     /**
-     * Why a request is refused, or null when it may pass.
-     *
-     * @param string|null $hostHeader     the Host header ("localhost:8080")
-     * @param string|null $originHeader   the Origin header, null when not sent
-     * @param string|null $authorization  the Authorization header
-     * @param string[]    $allowedHosts   host names, lower case, IPv6 in brackets
-     * @param string      $token          '' when no token is required
-     * @param string[]    $allowedOrigins full origins ("http://localhost:3000")
-     * @param string      $method         the HTTP method; OPTIONS is a preflight
-     * @return array|null status (int), message (string)
+     * Answers one request: the gate first, then the SDK.
      */
-    public static function refusal( ?string $hostHeader, ?string $originHeader, ?string $authorization, array $allowedHosts, string $token,
-                                    array $allowedOrigins = array(), string $method = 'POST' ): ?array
+    public function handle( ServerRequestInterface $request ): ResponseInterface
     {
-        $host = self::hostOf( (string)$hostHeader );
-        if ( $host === '' || !in_array( $host, $allowedHosts, true ) )
+        $transport = new StreamableHttpTransport(
+            $request,
+            $this->responseFactory,
+            $this->streamFactory,
+            new expMcpSdkLogger( $this->logger ),
+            array( $this->gate ),
+            self::MAX_BODY_BYTES
+        );
+
+        return $this->server->run( $transport );
+    }
+
+    /**
+     * Binds the socket and serves until SIGINT or SIGTERM.
+     *
+     * @throws RuntimeException when the address cannot be bound
+     */
+    public function listen(): void
+    {
+        $address = 'tcp://' . ( str_contains( $this->host, ':' ) ? '[' . $this->host . ']' : $this->host ) . ':' . $this->port;
+        $socket  = @stream_socket_server( $address, $errno, $errstr );
+        if ( $socket === false )
         {
-            return array( 'status' => 403, 'message' => 'Host not allowed.' );
+            throw new RuntimeException( "Cannot listen on {$address}: {$errstr} ({$errno})" );
         }
 
-        $preflight = strtoupper( $method ) === 'OPTIONS';
-        if ( $originHeader !== null && $originHeader !== '' )
+        if ( function_exists( 'pcntl_async_signals' ) )
         {
-            $origin  = self::normalizeOrigin( $originHeader );
-            $allowed = array_map( array( self::class, 'normalizeOrigin' ), $allowedOrigins );
-            if ( $origin === '' || !in_array( $origin, $allowed, true ) )
-            {
-                return array( 'status' => 403, 'message' => 'Origin not allowed. Add it to [TransportSettings] AllowedOrigins[] to admit browser requests from it.' );
-            }
-        }
-        elseif ( $preflight )
-        {
-            return array( 'status' => 403, 'message' => 'A preflight request needs an allowed Origin.' );
+            pcntl_async_signals( true );
+            $stop = function () { $this->stopping = true; };
+            pcntl_signal( SIGINT, $stop );
+            pcntl_signal( SIGTERM, $stop );
         }
 
-        if ( $token !== '' && !$preflight )
+        $this->logger->info( 'HTTP transport listening', array( 'url' => 'http://' . $this->host . ':' . $this->port . $this->path ) );
+
+        while ( !$this->stopping )
         {
-            $given = '';
-            if ( preg_match( '/^\s*Bearer\s+(\S+)\s*$/i', (string)$authorization, $m ) )
+            $connection = @stream_socket_accept( $socket, 1.0, $peer );
+            if ( $connection === false )
             {
-                $given = $m[1];
+                continue;
             }
-            if ( $given === '' || !hash_equals( $token, $given ) )
+            try
             {
-                return array( 'status' => 401, 'message' => 'A valid bearer token is required.' );
+                $this->serve( $connection, (string)$peer );
             }
+            catch ( Throwable $e )
+            {
+                $this->logger->error( 'HTTP request failed', array( 'exception' => $e ) );
+                // The client gets an answer, without details; those are in the log.
+                if ( !$this->responseStarted && is_resource( $connection ) )
+                {
+                    try
+                    {
+                        $this->writeResponse( $connection, $this->plainError( 500, 'Internal server error.' ) );
+                    }
+                    catch ( Throwable $ignored )
+                    {
+                    }
+                }
+            }
+            finally
+            {
+                if ( is_resource( $connection ) )
+                {
+                    @fclose( $connection );
+                }
+            }
+        }
+
+        fclose( $socket );
+        $this->logger->info( 'HTTP transport stopped' );
+    }
+
+    /**
+     * @param resource $connection
+     */
+    private function serve( $connection, string $peer ): void
+    {
+        $this->responseStarted = false;
+        // The deadline is checked with stream_select(); PHP's own read buffer
+        // would hold data select() does not see.
+        stream_set_read_buffer( $connection, 0 );
+        stream_set_timeout( $connection, self::READ_DEADLINE );
+
+        $request  = $this->readRequest( $connection, $peer );
+        $response = $request instanceof ResponseInterface ? $request : $this->handle( $request );
+
+        $this->writeResponse( $connection, $response );
+    }
+
+    /**
+     * Reads from $connection until $buffer holds $needed bytes or $marker,
+     * at most until the deadline of the request.
+     *
+     * @param resource $connection
+     * @return string|null null when done; "limit" when $buffer grew past
+     *                     $limit, "timeout" at the deadline, "closed" when
+     *                     the client stopped sending
+     */
+    private function fill( $connection, string &$buffer, ?int $needed, ?string $marker, int $limit ): ?string
+    {
+        while ( ( $needed !== null && strlen( $buffer ) < $needed ) || ( $marker !== null && !str_contains( $buffer, $marker ) ) )
+        {
+            if ( strlen( $buffer ) > $limit )
+            {
+                return 'limit';
+            }
+            $remaining = $this->deadline - microtime( true );
+            if ( $remaining <= 0 )
+            {
+                return 'timeout';
+            }
+            $read   = array( $connection );
+            $write  = null;
+            $except = null;
+            $ready  = @stream_select( $read, $write, $except, (int)$remaining, (int)( ( $remaining - (int)$remaining ) * 1000000 ) );
+            if ( $ready === false )
+            {
+                return 'closed';
+            }
+            if ( $ready === 0 )
+            {
+                return 'timeout';
+            }
+            $chunk = fread( $connection, 65536 );
+            if ( $chunk === false || $chunk === '' )
+            {
+                if ( feof( $connection ) )
+                {
+                    return 'closed';
+                }
+                continue;
+            }
+            $buffer .= $chunk;
         }
 
         return null;
     }
 
     /**
-     * An origin as "scheme://host[:port]", lower case, the scheme's default
-     * port left out and an IPv6 address in brackets; '' when it is none
-     * (an opaque "null", a path, a missing scheme).
-     */
-    public static function normalizeOrigin( string $origin ): string
-    {
-        $origin = trim( $origin );
-        if ( !preg_match( '#^[a-z][a-z0-9+.-]*://[^/?\#]+/?$#i', $origin ) )
-        {
-            return '';
-        }
-        $parts  = parse_url( rtrim( $origin, '/' ) );
-        $scheme = strtolower( (string)( $parts['scheme'] ?? '' ) );
-        $host   = strtolower( (string)( $parts['host'] ?? '' ) );
-        if ( $scheme === '' || $host === '' || isset( $parts['user'] ) || isset( $parts['pass'] ) )
-        {
-            return '';
-        }
-        if ( str_contains( $host, ':' ) && $host[0] !== '[' )
-        {
-            $host = '[' . $host . ']';
-        }
-        $port = isset( $parts['port'] ) ? (int)$parts['port'] : null;
-        if ( ( $scheme === 'http' && $port === 80 ) || ( $scheme === 'https' && $port === 443 ) )
-        {
-            $port = null;
-        }
-
-        return $scheme . '://' . $host . ( $port === null ? '' : ':' . $port );
-    }
-
-    /**
-     * The host part of a Host header, lower case; an IPv6 address keeps its
-     * brackets ("[::1]:8080" -> "[::1]").
-     */
-    public static function hostOf( string $hostHeader ): string
-    {
-        $hostHeader = strtolower( trim( $hostHeader ) );
-        if ( $hostHeader === '' )
-        {
-            return '';
-        }
-        if ( $hostHeader[0] === '[' )
-        {
-            $end = strpos( $hostHeader, ']' );
-            return $end === false ? '' : substr( $hostHeader, 0, $end + 1 );
-        }
-
-        return explode( ':', $hostHeader, 2 )[0];
-    }
-
-    /**
-     * The middleware: refuses with a JSON-RPC error body, answers an
-     * allowed preflight itself, or passes the request on and puts the
-     * checked origin into the CORS header.
-     */
-    public function gate(): Closure
-    {
-        $allowed = $this->allowedHosts;
-        $origins = $this->allowedOrigins;
-        $token   = $this->token;
-        $logger  = $this->logger;
-
-        return static function ( ServerRequestInterface $request, callable $next ) use ( $allowed, $origins, $token, $logger ) {
-            $origin  = $request->getHeaderLine( 'Origin' );
-            $method  = strtoupper( $request->getMethod() );
-            $refusal = self::refusal(
-                $request->getHeaderLine( 'Host' ),
-                $origin === '' ? null : $origin,
-                $request->getHeaderLine( 'Authorization' ),
-                $allowed,
-                $token,
-                $origins,
-                $method
-            );
-            if ( $refusal !== null )
-            {
-                $logger->warning( 'HTTP request refused', array(
-                    'status' => $refusal['status'],
-                    'reason' => $refusal['message'],
-                    'method' => $method,
-                    'host'   => $request->getHeaderLine( 'Host' ),
-                    'origin' => $origin,
-                ) );
-
-                $headers = array( 'Content-Type' => 'application/json' );
-                if ( $refusal['status'] === 401 )
-                {
-                    $headers['WWW-Authenticate'] = 'Bearer';
-                }
-
-                return new HttpResponse(
-                    $refusal['status'],
-                    $headers,
-                    json_encode( array( 'jsonrpc' => '2.0', 'id' => null,
-                                        'error' => array( 'code' => -32600, 'message' => $refusal['message'] ) ) )
-                );
-            }
-
-            if ( $method === 'OPTIONS' )
-            {
-                return new HttpResponse( 204, array(
-                    'Access-Control-Allow-Origin'  => $origin,
-                    'Access-Control-Allow-Methods' => 'GET, POST, DELETE, OPTIONS',
-                    'Access-Control-Allow-Headers' => 'Content-Type, Mcp-Session-Id, Last-Event-ID, Authorization',
-                    'Access-Control-Max-Age'       => '600',
-                    'Vary'                         => 'Origin',
-                ) );
-            }
-
-            $cors = static function ( $response ) use ( $origin ) {
-                if ( !$response instanceof ResponseInterface )
-                {
-                    return $response;
-                }
-                $response = $response->withoutHeader( 'Access-Control-Allow-Origin' );
-
-                return $origin === '' ? $response : $response->withHeader( 'Access-Control-Allow-Origin', $origin )->withAddedHeader( 'Vary', 'Origin' );
-            };
-
-            return React\Promise\resolve( $next( $request ) )->then( $cors );
-        };
-    }
-
-    /**
-     * Throws unless the SDK still has what listen() relies on: the parent's
-     * members of SDK_PROPERTIES and SDK_METHODS, and a transport interface
-     * that starts a transport only through listen().
+     * The request on $connection, or the error answer when it cannot be read
+     * or the gate refuses it.
      *
-     * @param string $parentClass   the transport class whose members listen() uses
-     * @param string $interfaceName the SDK's transport interface
-     * @throws RuntimeException
+     * Order: the head (at most MAX_HEADER_BYTES), its syntax, one Host and at
+     * most one Content-Length, then the gate (Host, Origin, token) -- and
+     * only for a request the gate admits "100 Continue" and the body. All of
+     * it within READ_DEADLINE.
+     *
+     * @param resource $connection
+     * @return ServerRequestInterface|ResponseInterface
      */
-    public static function assertSdkShape( string $parentClass = StreamableHttpServerTransport::class,
-                                           string $interfaceName = ServerTransportInterface::class ): void
+    private function readRequest( $connection, string $peer )
     {
-        $problems = array();
-        if ( !class_exists( $parentClass ) )
+        $this->deadline = microtime( true ) + $this->readDeadline;
+
+        $buffer  = '';
+        $problem = $this->fill( $connection, $buffer, null, "\r\n\r\n", self::MAX_HEADER_BYTES );
+        $end     = strpos( $buffer, "\r\n\r\n" );
+        if ( $problem === 'limit' || ( $end !== false && $end > self::MAX_HEADER_BYTES ) )
         {
-            $problems[] = "class {$parentClass} is missing";
+            return $this->plainError( 431, 'Request headers too large.' );
         }
-        else
+        if ( $problem !== null )
         {
-            $class = new ReflectionClass( $parentClass );
-            foreach ( self::SDK_PROPERTIES as $name )
+            return $this->plainError( 408, 'Request incomplete.' );
+        }
+        $head = substr( $buffer, 0, $end );
+        $body = substr( $buffer, $end + 4 );
+
+        $lines = explode( "\r\n", $head );
+        if ( !preg_match( '#^([A-Z]+) (\S+) HTTP/1\.[01]$#', (string)array_shift( $lines ), $m ) )
+        {
+            return $this->plainError( 400, 'Malformed request line.' );
+        }
+        $method = $m[1];
+        $target = $m[2];
+
+        $headers = array();
+        $counts  = array();
+        foreach ( $lines as $line )
+        {
+            if ( !preg_match( '/^([!#$%&\'*+.^_`|~0-9A-Za-z-]+):[ \t]*(.*?)[ \t]*$/', $line, $h ) )
             {
-                if ( !$class->hasProperty( $name ) || $class->getProperty( $name )->isStatic() )
+                return $this->plainError( 400, 'Malformed header line.' );
+            }
+            $headers[] = array( $h[1], $h[2] );
+            $key = strtolower( $h[1] );
+            $counts[$key] = ( $counts[$key] ?? 0 ) + 1;
+        }
+        $header = static function ( $name ) use ( $headers ) {
+            foreach ( $headers as $pair )
+            {
+                if ( strcasecmp( $pair[0], $name ) === 0 )
                 {
-                    $problems[] = "property {$parentClass}::\${$name} is missing";
+                    return $pair[1];
                 }
             }
-            foreach ( self::SDK_METHODS as $name )
+            return null;
+        };
+
+        // One Host header (RFC 9112 3.2): the gate decides by it, so a second
+        // one must not be able to stand next to it. Two Content-Length
+        // headers make the end of the body ambiguous.
+        if ( ( $counts['host'] ?? 0 ) > 1 )
+        {
+            return $this->plainError( 400, 'More than one Host header.' );
+        }
+        if ( ( $counts['content-length'] ?? 0 ) > 1 )
+        {
+            return $this->plainError( 400, 'More than one Content-Length header.' );
+        }
+
+        $hostHeader = (string)$header( 'Host' );
+        $uri        = str_starts_with( $target, '/' )
+            ? 'http://' . ( $hostHeader !== '' ? $hostHeader : $this->host . ':' . $this->port ) . $target
+            : $target;
+        $colon      = strrpos( $peer, ':' );
+
+        try
+        {
+            $request = $this->requestFactory->createServerRequest( $method, $uri, array(
+                'REMOTE_ADDR'     => $colon === false ? $peer : substr( $peer, 0, $colon ),
+                'REQUEST_METHOD'  => $method,
+                'SERVER_PROTOCOL' => 'HTTP/1.1',
+            ) );
+            foreach ( $headers as $pair )
             {
-                if ( !$class->hasMethod( $name ) )
-                {
-                    $problems[] = "method {$parentClass}::{$name}() is missing";
-                }
+                // The factory derives a Host header from the URI; the one
+                // the client sent replaces it rather than joining it.
+                $request = strcasecmp( $pair[0], 'Host' ) === 0
+                    ? $request->withHeader( $pair[0], $pair[1] )
+                    : $request->withAddedHeader( $pair[0], $pair[1] );
+            }
+            if ( $hostHeader === '' )
+            {
+                // No Host header: the gate refuses the request, as before.
+                $request = $request->withoutHeader( 'Host' );
+            }
+        }
+        catch ( InvalidArgumentException $e )
+        {
+            return $this->plainError( 400, 'Malformed request.' );
+        }
+
+        // The gate before a single byte of the body is read: a refused
+        // client gets neither "100 Continue" nor a reader for 4 MiB. It runs
+        // once more as the SDK transport's middleware (handle()).
+        $refusal = $this->gate->check( $request );
+        if ( $refusal !== null )
+        {
+            return $refusal;
+        }
+
+        $chunked = stripos( (string)$header( 'Transfer-Encoding' ), 'chunked' ) !== false;
+        $length  = null;
+        if ( !$chunked )
+        {
+            $length = $header( 'Content-Length' );
+            $length = $length === null ? 0 : ( ctype_digit( $length ) ? (int)$length : -1 );
+            if ( $length < 0 )
+            {
+                return $this->plainError( 400, 'Malformed Content-Length.' );
+            }
+            if ( $length > self::MAX_BODY_BYTES )
+            {
+                return $this->plainError( 413, sprintf( 'Request body exceeds the maximum allowed size of %d bytes.', self::MAX_BODY_BYTES ) );
             }
         }
 
-        if ( !interface_exists( $interfaceName ) )
+        if ( strcasecmp( (string)$header( 'Expect' ), '100-continue' ) === 0 )
         {
-            $problems[] = "interface {$interfaceName} is missing";
+            fwrite( $connection, "HTTP/1.1 100 Continue\r\n\r\n" );
+        }
+
+        if ( $chunked )
+        {
+            $body = $this->readChunked( $connection, $body );
+            if ( $body instanceof ResponseInterface )
+            {
+                return $body;
+            }
         }
         else
         {
-            $interface = new ReflectionClass( $interfaceName );
-            $inherited = array();
-            foreach ( $interface->getInterfaces() as $parent )
+            if ( $this->fill( $connection, $body, $length, null, self::MAX_BODY_BYTES ) !== null )
             {
-                foreach ( $parent->getMethods() as $method )
-                {
-                    $inherited[] = $method->getName();
-                }
+                return $this->plainError( 408, 'Request body incomplete.' );
             }
-            foreach ( $interface->getMethods() as $method )
-            {
-                $name = $method->getName();
-                if ( !in_array( $name, self::SDK_TRANSPORT_METHODS, true ) && !in_array( $name, $inherited, true ) )
-                {
-                    $problems[] = "{$interfaceName}::{$name}() is new; it may start a transport without the gate";
-                }
-            }
-            if ( !$interface->hasMethod( 'listen' ) )
-            {
-                $problems[] = "{$interfaceName}::listen() is missing";
-            }
+            $body = substr( $body, 0, $length );
         }
 
-        if ( $problems !== array() )
+        return $request->withBody( $this->streamFactory->createStream( $body ) );
+    }
+
+    /**
+     * A chunked body, at most MAX_BODY_BYTES, or the error answer.
+     *
+     * @param resource $connection
+     * @return string|ResponseInterface
+     */
+    private function readChunked( $connection, string $buffer )
+    {
+        $body = '';
+        while ( true )
         {
-            throw new RuntimeException(
-                'The HTTP transport does not fit the installed php-mcp/server (written for 3.3.0): '
-                . implode( '; ', $problems ) . '. Refusing to start without the Host/Origin/token gate.'
-            );
+            $problem = $this->fill( $connection, $buffer, null, "\r\n", 1024 );
+            if ( $problem === 'limit' )
+            {
+                return $this->plainError( 400, 'Malformed chunked body.' );
+            }
+            if ( $problem !== null )
+            {
+                return $this->plainError( 408, 'Request body incomplete.' );
+            }
+            list( $sizeLine, $buffer ) = explode( "\r\n", $buffer, 2 );
+            $sizeText = trim( explode( ';', $sizeLine, 2 )[0] );
+            if ( !ctype_xdigit( $sizeText ) || strlen( $sizeText ) > 8 )
+            {
+                return $this->plainError( 400, 'Malformed chunked body.' );
+            }
+            $size = (int)hexdec( $sizeText );
+            if ( strlen( $body ) + $size > self::MAX_BODY_BYTES )
+            {
+                return $this->plainError( 413, sprintf( 'Request body exceeds the maximum allowed size of %d bytes.', self::MAX_BODY_BYTES ) );
+            }
+            if ( $size === 0 )
+            {
+                // Trailers are not used; the rest of the request is ignored.
+                return $body;
+            }
+            if ( $this->fill( $connection, $buffer, $size + 2, null, self::MAX_BODY_BYTES + 1024 ) !== null )
+            {
+                return $this->plainError( 408, 'Request body incomplete.' );
+            }
+            if ( substr( $buffer, $size, 2 ) !== "\r\n" )
+            {
+                return $this->plainError( 400, 'Malformed chunked body: a chunk does not end with CRLF.' );
+            }
+            $body  .= substr( $buffer, 0, $size );
+            $buffer = substr( $buffer, $size + 2 );
         }
     }
 
     /**
-     * StreamableHttpServerTransport::listen() of 3.3.0, with the gate
-     * passed to the HttpServer before the SDK's handler.
+     * @param resource $connection
      */
-    public function listen(): void
+    private function writeResponse( $connection, ResponseInterface $response ): void
     {
-        self::assertSdkShape();
-        $gate = $this->gate();
-
-        Closure::bind( function () use ( $gate ) {
-            if ( $this->listening )
+        $this->responseStarted = true;
+        $stream = $response->getBody();
+        $size   = $stream->getSize();
+        $status = $response->getStatusCode();
+        // No body and no Content-Length for these (RFC 9110 8.6).
+        $bodyless = $status === 204 || $status === 304 || ( $status >= 100 && $status < 200 );
+        if ( $bodyless )
+        {
+            $size = 0;
+        }
+        $head   = sprintf( "HTTP/1.1 %d %s\r\n", $response->getStatusCode(), $response->getReasonPhrase() );
+        foreach ( $response->withoutHeader( 'Connection' )->withoutHeader( 'Content-Length' )->getHeaders() as $name => $values )
+        {
+            foreach ( $values as $value )
             {
-                throw new TransportException( 'StreamableHttp transport is already listening.' );
+                $head .= $name . ': ' . str_replace( array( "\r", "\n" ), '', $value ) . "\r\n";
             }
-            if ( $this->closing )
+        }
+        if ( $size !== null && !$bodyless )
+        {
+            $head .= 'Content-Length: ' . $size . "\r\n";
+        }
+        $head .= "Connection: close\r\n\r\n";
+        fwrite( $connection, $head );
+
+        if ( $bodyless )
+        {
+            return;
+        }
+        if ( $size !== null )
+        {
+            if ( $stream->isSeekable() )
             {
-                throw new TransportException( 'Cannot listen, transport is closing/closed.' );
+                $stream->rewind();
             }
-
-            $listenAddress = "{$this->host}:{$this->port}";
-            $protocol      = $this->sslContext ? 'https' : 'http';
-
-            try
+            while ( !$stream->eof() )
             {
-                $this->socket = new SocketServer( $listenAddress, $this->sslContext ?? array(), $this->loop );
-                $this->http   = new HttpServer( $this->loop, $gate, $this->createRequestHandler() );
-                $this->http->listen( $this->socket );
-
-                $this->socket->on( 'error', function ( Throwable $error ) {
-                    $this->logger->error( 'Socket server error (StreamableHttp).', array( 'error' => $error->getMessage() ) );
-                    $this->emit( 'error', array( new TransportException( "Socket server error: {$error->getMessage()}", 0, $error ) ) );
-                    $this->close();
-                } );
-
-                $this->logger->info( "Server is listening on {$protocol}://{$listenAddress}{$this->mcpPath}" );
-
-                $this->listening = true;
-                $this->closing   = false;
-                $this->emit( 'ready' );
+                $chunk = $stream->read( 65536 );
+                if ( $chunk === '' )
+                {
+                    break;
+                }
+                fwrite( $connection, $chunk );
             }
-            catch ( Throwable $e )
+            return;
+        }
+
+        // A streamed answer (Server-Sent Events): the SDK writes it with echo
+        // and flush() while the stream is read. Its output goes to the
+        // connection, never to stdout.
+        ob_start( static function ( $buffer ) use ( $connection ) {
+            if ( $buffer !== '' && is_resource( $connection ) )
             {
-                $this->logger->error( "Failed to start StreamableHttp listener on {$listenAddress}", array( 'exception' => $e ) );
-                throw new TransportException( "Failed to start StreamableHttp listener on {$listenAddress}: {$e->getMessage()}", 0, $e );
+                fwrite( $connection, $buffer );
             }
-        }, $this, StreamableHttpServerTransport::class )();
+            return '';
+        }, 1 );
+        try
+        {
+            $stream->getContents();
+        }
+        finally
+        {
+            ob_end_flush();
+        }
+    }
+
+    private function plainError( int $status, string $message ): ResponseInterface
+    {
+        $body = json_encode( array( 'jsonrpc' => '2.0', 'id' => null, 'error' => array( 'code' => -32600, 'message' => $message ) ) );
+
+        return $this->responseFactory->createResponse( $status )
+            ->withHeader( 'Content-Type', 'application/json' )
+            ->withBody( $this->streamFactory->createStream( (string)$body ) );
     }
 }

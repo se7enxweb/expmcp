@@ -58,11 +58,10 @@ Sections:
 
 - **Overview** — the counts that matter: tools, allowed siteaccesses, the
   state of the write gate, the last self-test.
-- **Server software** — `php-mcp/server` and `php-mcp/schema` versions and
+- **Server software** — the `mcp/sdk` version and
   the autoloader they come from, the entry point, the PHP binary the module
   starts it with (`[AdminSettings] PhpBinary`).
-- **Transport** — default transport, HTTP host, port, path, JSON or SSE,
-  sessions or stateless.
+- **Transport** — default transport, HTTP host, port and path.
 - **Siteaccesses** — the siteaccesses where expmcp is active (globally or as
   an access extension) or that are on the allowlist, with both facts per
   row. Siteaccesses that are neither are left out.

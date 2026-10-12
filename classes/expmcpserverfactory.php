@@ -1,7 +1,11 @@
 <?php
 
-use PhpMcp\Schema\ServerCapabilities;
-use PhpMcp\Server\Server;
+use Mcp\Capability\Registry;
+use Mcp\Schema\ServerCapabilities;
+use Mcp\Schema\Tool;
+use Mcp\Schema\ToolAnnotations;
+use Mcp\Server;
+use Mcp\Server\Session\InMemorySessionStore;
 
 /**
  * Assembles the MCP server: reads configuration, wires the logger and the
@@ -12,9 +16,15 @@ use PhpMcp\Server\Server;
  * agent — a generated schema drifts silently, and the description text is what
  * decides whether the right tool gets picked at all.
  *
- * Handlers are closures on purpose: php-mcp/server treats a closure as a
+ * Handlers are closures on purpose: mcp/sdk treats a closure as a
  * ReflectionFunction and, given an explicit name, description and inputSchema,
- * infers nothing. That keeps the eZ-style classes free of SDK coupling.
+ * infers nothing. That keeps the eZ-style classes free of SDK coupling. The
+ * generated service tools are registered with an explicit Tool definition
+ * and an expMcpServiceToolHandler instead (registerServiceTools()).
+ *
+ * Every handler answers with a finished CallToolResult (expMcpPresenter),
+ * and expMcpReferenceHandler turns an exception into one. Nothing of the
+ * SDK is replaced or reached into: both are its public extension points.
  */
 class expMcpServerFactory
 {
@@ -85,24 +95,43 @@ class expMcpServerFactory
         return $this->selection;
     }
 
+    /** @var Registry|null The registry of the last build(), for the tests and the tool report. */
+    private $registry = null;
+
     /**
-     * @return Server Ready to be handed a transport.
+     * @return Server Ready to be run with a transport.
      */
     public function build()
     {
         $this->selection->assertValid();
 
-        $builder = Server::make()
-            ->withServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                              $this->setting( 'ServerSettings', 'Version', '0.3.2' ) )
-            ->withCapabilities( ServerCapabilities::make(
+        // Compact JSON, a size limit and isError for error answers; see
+        // expMcpPresenter.
+        expMcpPresenter::setMaxBytes( $this->responseMaxBytes() );
+
+        $sdkLogger = new expMcpSdkLogger( $this->logger );
+
+        // A registry of our own, so the tools are registered (and a broken
+        // definition fails) while the server is built, not at the first
+        // tools/list -- and so the registered set can be read back.
+        $this->registry = new Registry( null, $sdkLogger );
+
+        $builder = Server::builder()
+            ->setServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
+                             $this->setting( 'ServerSettings', 'Version', '3.0.0' ) )
+            ->setCapabilities( new ServerCapabilities(
                 tools: true,
+                toolsListChanged: false,
                 resources: false,
-                prompts: false
+                prompts: false,
+                logging: false,
+                completions: false
             ) )
-            ->withLogger( $this->logger )
-            ->withSession( 'array', $this->sessionTtl() )
-            ->withPaginationLimit( max( 10, (int)$this->setting( 'ServerSettings', 'ListPageSize', '1000' ) ) );
+            ->setLogger( $sdkLogger )
+            ->setRegistry( $this->registry )
+            ->setReferenceHandler( new expMcpReferenceHandler( $this->logger ) )
+            ->setSession( new InMemorySessionStore( $this->sessionTtl() ) )
+            ->setPaginationLimit( max( 10, (int)$this->setting( 'ServerSettings', 'ListPageSize', '1000' ) ) );
 
         $this->registerReadOnlyTools( $builder );
 
@@ -124,7 +153,7 @@ class expMcpServerFactory
 
         // After the registration: the instructions name the profile and how
         // many tools it came to.
-        $builder->withInstructions( $this->instructions() );
+        $builder->setInstructions( $this->instructions() );
 
         $this->logger->info( 'Tools registered', array(
             'profile'         => $this->selection->profile() . ' (' . $this->selection->source() . ')',
@@ -141,13 +170,17 @@ class expMcpServerFactory
             ) );
         }
 
-        $server = $builder->build();
+        return $builder->build();
+    }
 
-        // Compact JSON, a size limit and isError for error answers; see
-        // expMcpDispatcher.
-        expMcpDispatcher::install( $server, $this->responseMaxBytes() );
-
-        return $server;
+    /**
+     * The tool registry of the last build(): what tools/list answers.
+     *
+     * @return Registry|null null before build()
+     */
+    public function registry()
+    {
+        return $this->registry;
     }
 
     /**
@@ -156,7 +189,7 @@ class expMcpServerFactory
      */
     public function responseMaxBytes()
     {
-        return max( 0, (int)$this->setting( 'ToolSettings', 'ResponseMaxBytes', (string)expMcpDispatcher::DEFAULT_MAX_BYTES ) );
+        return max( 0, (int)$this->setting( 'ToolSettings', 'ResponseMaxBytes', (string)expMcpPresenter::DEFAULT_MAX_BYTES ) );
     }
 
     /**
@@ -188,11 +221,14 @@ class expMcpServerFactory
      * exp_system_info names it under not_registered with the reason.
      *
      * $make builds the handler. It is called once per registered name with
-     * the function the tool's result is passed through: expMcpDispatcher::
+     * the function the tool's result is passed through: expMcpPresenter::
      * present() (compact JSON, size limit, isError) for the current name, the
      * same plus a deprecation note for the old one. The SDK binds arguments
      * to the handler's parameter names, so the alias has to be the same
      * closure with the same signature, not a wrapper around it.
+     *
+     * The tool's title goes into the definition as well as into its
+     * annotations: clients from protocol 2025-06-18 on show the former.
      */
     private function addTool( $builder, Closure $make, string $name )
     {
@@ -214,11 +250,12 @@ class expMcpServerFactory
         $description = expMcpToolTable::description( $name );
         $inputSchema = expMcpToolTable::schema( $name, $this->defaultLimit(), $this->maxLimit() );
         $maxBytes    = $this->responseMaxBytes();
-        $present     = static function ( $result ) use ( $maxBytes ) { return expMcpDispatcher::present( $result, $maxBytes ); };
+        $present     = static function ( $result ) use ( $maxBytes ) { return expMcpPresenter::present( $result, $maxBytes ); };
 
-        $builder->withTool(
+        $builder->addTool(
             $make( $present ),
             name: $name,
+            title: $entry['title'],
             description: $description,
             annotations: self::annotations( $name ),
             inputSchema: $inputSchema
@@ -232,9 +269,10 @@ class expMcpServerFactory
         }
 
         $legacy = expMcpToolSelection::legacyName( $name );
-        $builder->withTool(
+        $builder->addTool(
             $make( self::deprecatedAnswer( $legacy, $name, $this->logger, $present ) ),
             name: $legacy,
+            title: $entry['title'] . ' (deprecated name)',
             description: "Deprecated: the old name of {$name}. Call {$name} instead; this name is removed "
                        . "once [Compatibility] LegacyToolNames is disabled. " . $description,
             annotations: self::annotations( $name, $entry['title'] . ' (deprecated name)' ),
@@ -255,22 +293,19 @@ class expMcpServerFactory
         return static function ( $result ) use ( $legacy, $name, $logger, $present ) {
             $logger->warning( 'Deprecated tool name called', array( 'tool' => $legacy, 'renamed_to' => $name ) );
 
-            return array_merge( $present( $result ), array(
-                PhpMcp\Schema\Content\TextContent::make(
-                    "Deprecated tool name: {$legacy} was renamed to {$name}. Call {$name} instead."
-                ),
-            ) );
+            return expMcpPresenter::withNote( $present( $result ),
+                                              "Deprecated tool name: {$legacy} was renamed to {$name}. Call {$name} instead." );
         };
     }
 
     /**
      * The SDK form of expMcpToolTable::annotations().
      */
-    private static function annotations( string $name, ?string $title = null ): PhpMcp\Schema\ToolAnnotations
+    private static function annotations( string $name, ?string $title = null ): ToolAnnotations
     {
         $hints = expMcpToolTable::annotations( $name );
 
-        return PhpMcp\Schema\ToolAnnotations::make(
+        return new ToolAnnotations(
             title: $title ?? $hints['title'],
             readOnlyHint: $hints['readOnlyHint'],
             destructiveHint: $hints['destructiveHint'],
@@ -329,17 +364,6 @@ class expMcpServerFactory
             return;
         }
 
-        try
-        {
-            $factories = expMcpServiceCatalog::handlerFactories( $chosen );
-        }
-        catch ( Throwable $e )
-        {
-            $this->serviceCounts['error'] = $e->getMessage();
-            $this->logger->error( 'Generated service tools not registered', array( 'error' => $e->getMessage() ) );
-            return;
-        }
-
         $reader = new expMcpServiceTool( $this->security, $this->logger, $this->siteAccess, $this->ini );
         $writer = $this->security->writeEnabled()
             ? new expMcpServiceWriteTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() )
@@ -347,12 +371,6 @@ class expMcpServerFactory
 
         foreach ( $chosen as $name => $definition )
         {
-            $factory = $factories[expMcpServiceCatalog::signature( $definition )] ?? null;
-            if ( !$factory instanceof Closure )
-            {
-                $this->serviceCounts['skipped']++;
-                continue;
-            }
             $tool = $definition['write'] ? $writer : $reader;
             if ( $tool === null )
             {
@@ -362,58 +380,60 @@ class expMcpServerFactory
                 ? static function ( array $values ) use ( $tool, $definition ) { return $tool->invokeWrite( $definition, $values ); }
                 : static function ( array $values ) use ( $tool, $definition ) { return $tool->invokeRead( $definition, $values ); };
 
-            $builder->withTool(
-                $factory( $call ),
-                name: $name,
-                description: $definition['description'],
-                annotations: PhpMcp\Schema\ToolAnnotations::make(
-                    title: ( $definition['domain'] ?? '' ) !== '' ? $definition['domain'] . ' service: ' . substr( $name, strlen( 'exp_svc_' ) ) : null,
-                    readOnlyHint: !$definition['write'],
-                    destructiveHint: $definition['write'] ? (bool)$definition['destructive'] : false,
-                    idempotentHint: !$definition['write'],
-                    openWorldHint: false
-                ),
-                inputSchema: $definition['schema']
-            );
+            $title = ( $definition['domain'] ?? '' ) !== '' ? $definition['domain'] . ' service: ' . substr( $name, strlen( 'exp_svc_' ) ) : null;
+            try
+            {
+                $toolDefinition = new Tool(
+                    name: $name,
+                    title: $title,
+                    inputSchema: $definition['schema'],
+                    description: $definition['description'],
+                    annotations: new ToolAnnotations(
+                        title: $title,
+                        readOnlyHint: !$definition['write'],
+                        destructiveHint: $definition['write'] ? (bool)$definition['destructive'] : false,
+                        idempotentHint: !$definition['write'],
+                        openWorldHint: false
+                    )
+                );
+            }
+            catch ( Throwable $e )
+            {
+                $this->serviceCounts['skipped']++;
+                $this->logger->error( 'Generated service tool not registered', array( 'tool' => $name, 'error' => $e->getMessage() ) );
+                continue;
+            }
+
+            $builder->add( $toolDefinition, new expMcpServiceToolHandler( $call, array_column( $definition['params'], 'param' ) ) );
             $this->registered[$name] = $definition['decision'];
             $this->serviceCounts[$definition['write'] ? 'write' : 'read']++;
         }
     }
 
     /**
-     * Wie lange eine Sitzung gilt, in Sekunden.
+     * How long an idle session lives, in seconds.
      *
-     * **Warum das ueberhaupt gesetzt wird.** `php-mcp/server` 3.3.0 laesst eine
-     * Sitzung nach **einer Stunde** verfallen (`ServerBuilder::$sessionTtl`).
-     * Fuer den stdio-Transport ist das sinnlos: es gibt genau einen Client fuer
-     * die Lebensdauer des Prozesses, und niemand meldet sich neu an. Es ist
-     * ausserdem toedlich -- wortwoertlich:
+     * stdio: [ServerSettings] SessionTtlSeconds, default 30 days. The SDK's
+     * in-memory session store expires a session after an hour without a
+     * message. For the stdio transport that makes no sense: there is exactly
+     * one client for the lifetime of the process, and it does not initialize
+     * again -- after an idle hour every call would be answered with "Session
+     * not found or has expired." (With php-mcp/server, which expmcp used up
+     * to 0.3.x, the expiry even killed the process; measured on 2026-09-08.)
      *
-     *   1. Nach dem Verfall findet `Protocol::processMessage()` keine Sitzung
-     *      mehr (`$session === null`, Protocol.php:122).
-     *   2. Es will darauf mit `Error::forInvalidRequest( …, $message->id )`
-     *      antworten.
-     *   3. Kam die Nachricht als **Notification**, ist `$message->id` `null`.
-     *   4. `Error::forInvalidRequest( string $message, string|int $id = '' )`
-     *      ist nicht nullable -- `TypeError`, die Event-Loop stirbt, der Server
-     *      ist weg.
-     *
-     * Gemessen am 2026-09-08, 09:02:29 in `var/log/expmcp.log`: genau diese
-     * Kette hat den Server mitten in einer Sitzung beendet. Fuer den Client
-     * sieht das aus, als gaebe es die Werkzeuge nicht mehr.
-     *
-     * Der Fehler liegt in der Bibliothek und gehoert dorthin gemeldet (JSON-RPC
-     * verlangt fuer eine ungueltige Anfrage ohne Kennung ausdruecklich
-     * `"id": null`). Bis dahin nehmen wir ihm den Ausloeser: eine Sitzung, die
-     * nicht verfaellt, wird nie `null`.
-     *
-     * **Fuer den HTTP-Transport gilt das nicht** -- dort melden sich mehrere
-     * Clients an, und eine Sitzung, die nie verfaellt, ist ein Leck. Deshalb
-     * eine Einstellung und keine Konstante.
+     * HTTP: [TransportSettings] HttpSessionTtlSeconds, default 3600. Several
+     * clients initialize there, each leaving a session in the server's
+     * memory; one that never expires is a leak. A client whose session
+     * expired initializes again.
      */
-    private function sessionTtl()
+    public function sessionTtl()
     {
-        return (int) $this->setting( 'ServerSettings', 'SessionTtlSeconds', '2592000' );
+        if ( $this->security->transport() === 'http' )
+        {
+            return max( 60, (int)$this->setting( 'TransportSettings', 'HttpSessionTtlSeconds', '3600' ) );
+        }
+
+        return (int)$this->setting( 'ServerSettings', 'SessionTtlSeconds', '2592000' );
     }
 
     /**

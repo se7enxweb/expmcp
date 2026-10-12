@@ -9,7 +9,8 @@
  * Ohne Kernel und ohne MCP-Bibliothek: die Werkzeugklassen werden eingebunden,
  * was sie aus der Installation lesen würden, stellen die Attrappen in
  * support/ nach. Die Server-Fabrik wird nicht geladen, sondern gelesen
- * (ExpMcpRedactionCoverageTest) — sie braucht php-mcp/server.
+ * (ExpMcpRedactionCoverageTest); the tests that build it load it through
+ * ExpMcpTestSupport::load() when mcp/sdk is installed.
  *
  * Das Protokoll gegen eine laufende Installation prüft weiterhin
  * tests/probe_stdio.php mit tests/acceptance-cases.json.

@@ -32,18 +32,22 @@ PHP dependencies live **once**, in the installation's root `vendor/`. Add
 the MCP SDK to the root project:
 
 ```bash
-composer require php-mcp/server:^3.3
+composer require mcp/sdk:~0.8.1
 ```
 
-This installs `php-mcp/server` 3.3 with ReactPHP, `php-mcp/schema` and
-`opis/json-schema` into the root `vendor/`. An installation whose root
-`composer.json` already requires `php-mcp/server` needs only
-`composer install`. The server loads the root `vendor/autoload.php` and finds
-the SDK there.
+This installs `mcp/sdk` 0.8 (the official PHP SDK of the Model Context
+Protocol) with `opis/json-schema`, `symfony/uid`, `php-http/discovery` and
+the PSR interfaces into the root `vendor/`. The HTTP transport needs a
+PSR-7/PSR-17 implementation besides; `guzzlehttp/psr7` is found
+automatically (it comes with `guzzlehttp/guzzle`; otherwise `composer require
+guzzlehttp/psr7`). An installation whose root `composer.json` already
+requires `mcp/sdk` needs only `composer install`. The server loads the root
+`vendor/autoload.php` and finds the SDK there. Upgrading from expmcp 0.3.x,
+which used `php-mcp/server`: see [doc/upgrading.md](doc/upgrading.md).
 
 **Standalone variant.** The extension's own `composer.json` (type `library`:
-PHP `>=8.1 <8.6`, `ext-json`, `ext-mbstring`, `php-mcp/server` `^3.3`,
-`psr/log`) exists for an installation whose root project cannot take the
+PHP `>=8.1 <8.6`, `ext-json`, `ext-mbstring`, `mcp/sdk` `~0.8.1`,
+`guzzlehttp/psr7`, `psr/log`) exists for an installation whose root project cannot take the
 dependency. Then run `composer install` inside `extension/expmcp`; the
 dependencies land in `extension/expmcp/vendor/` (not committed). The server
 loads that autoloader only when the root one does not provide the SDK, so

@@ -13,7 +13,15 @@
  */
 class expMcpStdioClient
 {
-    const PROTOCOL_VERSION = '2025-03-26';
+    /**
+     * The protocol version asked for in the handshake: the newest one that is
+     * negotiated through initialize (2025-11-25). A server may answer with an
+     * older one it supports; SUPPORTED_PROTOCOL_VERSIONS are those this
+     * client can continue with (it uses nothing a later version added).
+     */
+    const PROTOCOL_VERSION = '2025-11-25';
+
+    const SUPPORTED_PROTOCOL_VERSIONS = array( '2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25' );
 
     /** @var string */
     private $siteAccess;
@@ -130,6 +138,11 @@ class expMcpStdioClient
                 'version'         => (string)( $init['result']['serverInfo']['version'] ?? '' ),
                 'protocolVersion' => (string)( $init['result']['protocolVersion'] ?? '' ),
             );
+            if ( !in_array( $report['server']['protocolVersion'], self::SUPPORTED_PROTOCOL_VERSIONS, true ) )
+            {
+                throw new RuntimeException( sprintf( 'The server answered the handshake with protocol version "%s", which this client does not speak (it asked for %s).',
+                                                     $report['server']['protocolVersion'], self::PROTOCOL_VERSION ) );
+            }
 
             $this->notify( 'notifications/initialized' );
 
