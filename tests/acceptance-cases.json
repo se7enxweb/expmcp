@@ -3,83 +3,198 @@
     "about": "Tool contract for tests/probe_stdio.php. The server is checked against this file, never against its own tools/list: a tool missing here, or present here but not registered, fails the probe. Every tool needs at least one positive case in each mode it is registered in, unless it is listed under exclusions with a reason. '{siteaccess}' in a value is replaced by the siteaccess the probe runs against.",
 
     "tools": {
-        "ez_system_info":      { "mode": "read_only", "required": [] },
-        "ez_ini_resolve":      { "mode": "read_only", "required": [ "file" ] },
-        "ez_template_resolve": { "mode": "read_only", "required": [ "template" ] },
-        "ez_class_list":       { "mode": "read_only", "required": [] },
-        "ez_class_describe":   { "mode": "read_only", "required": [] },
-        "ez_content_query":    { "mode": "read_only", "required": [] },
-        "ez_content_get":      { "mode": "read_only", "required": [] },
-        "ez_fetch":            { "mode": "read_only", "required": [] },
-        "ez_solr_query":       { "mode": "read_only", "required": [ "q" ] },
-        "ez_log_tail":         { "mode": "read_only", "required": [] },
-        "ez_role_describe":    { "mode": "read_only", "required": [] },
-        "ez_trash":            { "mode": "read_only", "required": [] },
-        "ez_user_get":         { "mode": "read_only", "required": [] },
+        "exp_system_info":      { "mode": "read_only", "required": [], "alias": true },
+        "exp_ini_resolve":      { "mode": "read_only", "required": [ "file" ], "alias": true },
+        "exp_template_resolve": { "mode": "read_only", "required": [ "template" ], "alias": true },
+        "exp_class_list":       { "mode": "read_only", "required": [], "alias": true },
+        "exp_class_describe":   { "mode": "read_only", "required": [], "alias": true },
+        "exp_content_query":    { "mode": "read_only", "required": [], "alias": true },
+        "exp_content_get":      { "mode": "read_only", "required": [], "alias": true },
+        "exp_fetch":            { "mode": "read_only", "required": [], "alias": true },
+        "exp_solr_query":       { "mode": "read_only", "required": [ "q" ], "alias": true },
+        "exp_log_tail":         { "mode": "read_only", "required": [], "alias": true },
+        "exp_role_describe":    { "mode": "read_only", "required": [], "alias": true },
+        "exp_trash":            { "mode": "read_only", "required": [], "alias": true },
+        "exp_user_get":         { "mode": "read_only", "required": [], "alias": true },
 
-        "ez_content_write":    { "mode": "write", "required": [ "action" ] },
-        "ez_cache_clear":      { "mode": "write", "required": [] },
-        "ez_autoload_regen":   { "mode": "write", "required": [] },
-        "ez_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ] },
-        "ez_user_write":       { "mode": "write", "required": [ "action" ] }
+        "exp_content_write":    { "mode": "write", "required": [ "action" ], "alias": true },
+        "exp_cache_clear":      { "mode": "write", "required": [], "alias": true },
+        "exp_autoload_regen":   { "mode": "write", "required": [], "alias": true },
+        "exp_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ], "alias": true },
+        "exp_user_write":       { "mode": "write", "required": [ "action" ], "alias": true },
+
+        "exp_service":          { "mode": "read_only", "required": [] },
+        "exp_service_write":    { "mode": "write", "required": [ "domain", "method" ] },
+        "exp_content_versions": { "mode": "read_only", "required": [] },
+        "exp_content_relations": { "mode": "read_only", "required": [] },
+        "exp_url": { "mode": "read_only", "required": [] },
+        "exp_content_meta": { "mode": "read_only", "required": [] },
+        "exp_siteaccess": { "mode": "read_only", "required": [] },
+        "exp_access_check": { "mode": "read_only", "required": [] },
+        "exp_module": { "mode": "read_only", "required": [] },
+        "exp_extension": { "mode": "read_only", "required": [] },
+        "exp_cache_info": { "mode": "read_only", "required": [] },
+        "exp_search": { "mode": "read_only", "required": ["text"] },
+        "exp_workflow": { "mode": "read_only", "required": [] },
+        "exp_cronjob": { "mode": "read_only", "required": [] },
+        "exp_catalog": { "mode": "read_only", "required": [] },
+        "exp_template_inspect": { "mode": "read_only", "required": [] },
+        "exp_render": { "mode": "read_only", "required": [] },
+        "exp_db_schema": { "mode": "read_only", "required": [] },
+        "exp_system_check": { "mode": "read_only", "required": [] },
+        "exp_audit": { "mode": "read_only", "required": [] },
+        "exp_media": { "mode": "read_only", "required": [] },
+        "exp_commerce": { "mode": "read_only", "required": [] },
+        "exp_info_collection": { "mode": "read_only", "required": [] },
+        "exp_inventory": { "mode": "read_only", "required": [] },
+        "exp_content_job": { "mode": "read_only", "required": [] },
+        "exp_location_write": { "mode": "write", "required": ["action"] },
+        "exp_content_meta_write": { "mode": "write", "required": ["action"] },
+        "exp_url_write": { "mode": "write", "required": ["action"] },
+        "exp_role_write": { "mode": "write", "required": ["action"] }
     },
 
     "exclusions": {
-        "ez_content_write":  "Every successful call creates, changes or deletes content in the database the probe runs against. Only refusals are tested.",
-        "ez_class_write":    "Every successful call changes a content class, and with it every object of that class. Only refusals are tested.",
-        "ez_user_write":     "Every successful call creates or changes an account. Only refusals are tested.",
-        "ez_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless."
+        "exp_content_write":  "Every successful call creates, changes or deletes content in the database the probe runs against. Only refusals are tested.",
+        "exp_class_write":    "Every successful call changes a content class, and with it every object of that class. Only refusals are tested.",
+        "exp_user_write":     "Every successful call creates or changes an account. Only refusals are tested.",
+        "exp_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless.",
+        "exp_service_write": "Every successful call runs a write service of expservices. Only refusals are tested here; the allowlisted call is tested on objects the test creates itself.",
+        "exp_location_write": "Every successful call moves, copies, hides or reorders content in the database the probe runs against. Only refusals are tested.",
+        "exp_content_meta_write": "Every successful call changes sections, states, translations, relations or versions of content. Only refusals are tested.",
+        "exp_url_write": "Every successful call adds or removes URL aliases or wildcards visitors are routed by. Only refusals are tested.",
+        "exp_role_write": "Every successful call changes who may do what, and the tool is off unless [Security] AllowRoleWrite=true. Only refusals are tested."
+    },
+
+    "generated": {
+        "about": "Generic probe of the generated service tools (exp_svc_<domain>_<method>), checked when expservices is active and [Services] Enabled is true: the count the server reports, names and schemas, five read services, and no generated write tool on a read-only server.",
+        "min_read": 100,
+        "cases": [
+            {
+                "name": "node get returns the root node",
+                "tool": "exp_svc_node_get",
+                "arguments": {
+                    "node_id": 2
+                },
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_present": [
+                    "data.object"
+                ]
+            },
+            {
+                "name": "node children are paged",
+                "tool": "exp_svc_node_children",
+                "arguments": {
+                    "node_id": 2,
+                    "limit": 2
+                },
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_max_items": {
+                    "data": 2
+                },
+                "expect_present": [
+                    "meta.total"
+                ]
+            },
+            {
+                "name": "class identifiers are listed",
+                "tool": "exp_svc_class_identifiers",
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_nonempty": [
+                    "data"
+                ]
+            },
+            {
+                "name": "class list answers",
+                "tool": "exp_svc_class_list",
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_nonempty": [
+                    "data"
+                ]
+            },
+            {
+                "name": "services version answers",
+                "tool": "exp_svc_services_version",
+                "expect_subset": {
+                    "ok": true
+                },
+                "expect_present": [
+                    "data.expservices"
+                ]
+            },
+            {
+                "name": "a missing node is an error envelope",
+                "tool": "exp_svc_node_get",
+                "arguments": {
+                    "node_id": 999999999
+                },
+                "expect_subset": {
+                    "ok": false,
+                    "error": {
+                        "code": 404
+                    }
+                }
+            }
+        ]
     },
 
     "cases": [
         {
             "name": "system info reports the booted siteaccess",
-            "tool": "ez_system_info",
+            "tool": "exp_system_info",
             "expect_subset": { "active_siteaccess": "{siteaccess}" }
         },
         {
             "name": "system info reports the write gate closed",
-            "tool": "ez_system_info",
+            "tool": "exp_system_info",
             "modes": [ "read_only" ],
             "expect_subset": { "write_enabled": false }
         },
         {
             "name": "system info reports the write gate open",
-            "tool": "ez_system_info",
+            "tool": "exp_system_info",
             "modes": [ "write" ],
             "expect_subset": { "write_enabled": true }
         },
 
         {
             "name": "ini resolves a scalar with provenance",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "block": "SiteSettings", "setting": "SiteName" },
             "expect_present": [ "value" ],
             "expect_nonempty": [ "defined_in" ]
         },
         {
             "name": "ini resolves an array from several files",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "block": "ExtensionSettings", "setting": "ActiveExtensions" },
             "expect_subset": { "is_array": true },
             "expect_min_items": { "defined_in_files": 2 }
         },
         {
             "name": "ini reports an undefined block as data",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "block": "NoSuchBlockXyz" },
             "error_contains": "is not defined in site.ini"
         },
         {
             "name": "ini refuses a siteaccess outside the allowlist",
-            "tool": "ez_ini_resolve",
+            "tool": "exp_ini_resolve",
             "arguments": { "file": "site.ini", "siteaccess": "no_such_siteaccess_xyz" },
             "error_contains": "no_such_siteaccess_xyz"
         },
 
         {
             "name": "template resolves with override conditions",
-            "tool": "ez_template_resolve",
+            "tool": "exp_template_resolve",
             "arguments": { "template": "node/view/full.tpl", "conditions": { "class_identifier": "folder" } },
             "expect_subset": { "found": true },
             "expect_nonempty": [ "design_base", "effective_template" ]
@@ -87,7 +202,7 @@
 
         {
             "name": "class list honours the limit",
-            "tool": "ez_class_list",
+            "tool": "exp_class_list",
             "arguments": { "limit": 5 },
             "expect_nonempty": [ "classes", "total" ],
             "expect_max_items": { "classes": 5 }
@@ -95,25 +210,25 @@
 
         {
             "name": "class describe reports attributes with datatypes",
-            "tool": "ez_class_describe",
+            "tool": "exp_class_describe",
             "arguments": { "identifier": "folder" },
             "expect_nonempty": [ "attributes", "attributes.0.datatype" ]
         },
         {
             "name": "class describe reports an unknown class as data",
-            "tool": "ez_class_describe",
+            "tool": "exp_class_describe",
             "arguments": { "identifier": "no_such_class_xyz" },
             "error_contains": "no_such_class_xyz"
         },
         {
             "name": "class describe requires an identifier",
-            "tool": "ez_class_describe",
+            "tool": "exp_class_describe",
             "error_contains": "Provide either"
         },
 
         {
             "name": "content query separates total from returned",
-            "tool": "ez_content_query",
+            "tool": "exp_content_query",
             "arguments": { "parent_node_id": 2, "limit": 3 },
             "expect_present": [ "nodes", "total", "returned" ],
             "expect_max_items": { "nodes": 3 }
@@ -121,7 +236,7 @@
 
         {
             "name": "content get returns the root node's data map",
-            "tool": "ez_content_get",
+            "tool": "exp_content_get",
             "arguments": { "node_id": 2, "max_value_length": 100 },
             "expect_subset": { "node_id": 2 },
             "expect_nonempty": [ "attributes" ]
@@ -129,13 +244,13 @@
 
         {
             "name": "fetch describes a fetch function",
-            "tool": "ez_fetch",
+            "tool": "exp_fetch",
             "arguments": { "module": "content", "function": "list" },
             "expect_nonempty": [ "parameters", "operation_types" ]
         },
         {
             "name": "fetch executes a read-only fetch",
-            "tool": "ez_fetch",
+            "tool": "exp_fetch",
             "arguments": { "module": "content", "function": "list", "execute": true, "parameters": { "parent_node_id": 2 }, "limit": 2 },
             "expect_present": [ "result.items" ],
             "expect_max_items": { "result.items": 2 }
@@ -143,7 +258,7 @@
 
         {
             "name": "solr answers or states why it cannot",
-            "tool": "ez_solr_query",
+            "tool": "exp_solr_query",
             "arguments": { "q": "*:*", "limit": 1 },
             "expect_one_of": [ "num_found", "error" ],
             "note": "Solr may be down on a development machine. The contract is that this is reported, not thrown; the probe prints which of the two it got."
@@ -151,30 +266,30 @@
 
         {
             "name": "log tail lists log files",
-            "tool": "ez_log_tail",
+            "tool": "exp_log_tail",
             "expect_nonempty": [ "files" ]
         },
         {
             "name": "log tail refuses paths outside var/log",
-            "tool": "ez_log_tail",
+            "tool": "exp_log_tail",
             "arguments": { "file": "../../settings/override/site.ini.append.php" },
             "error_contains": "is not a readable file inside var/log"
         },
 
         {
             "name": "role describe lists roles",
-            "tool": "ez_role_describe",
+            "tool": "exp_role_describe",
             "expect_nonempty": [ "roles" ]
         },
         {
             "name": "role describe spells out wildcard grants",
-            "tool": "ez_role_describe",
+            "tool": "exp_role_describe",
             "arguments": { "role": "Administrator" },
             "expect_nonempty": [ "policies", "policies.0.grants" ]
         },
         {
             "name": "role describe reports effective access for a user",
-            "tool": "ez_role_describe",
+            "tool": "exp_role_describe",
             "arguments": { "login": "anonymous", "module": "content", "function": "create" },
             "expect_present": [ "roles" ],
             "expect_in": { "access": [ "yes", "no", "limited" ] }
@@ -182,12 +297,12 @@
 
         {
             "name": "trash lists its content",
-            "tool": "ez_trash",
+            "tool": "exp_trash",
             "expect_present": [ "total", "items" ]
         },
         {
             "name": "trash refuses restore on a read-only server",
-            "tool": "ez_trash",
+            "tool": "exp_trash",
             "modes": [ "read_only" ],
             "arguments": { "action": "restore", "object_id": 1 },
             "error_contains": "write access"
@@ -195,7 +310,7 @@
 
         {
             "name": "user get resolves a login",
-            "tool": "ez_user_get",
+            "tool": "exp_user_get",
             "arguments": { "login": "admin" },
             "expect_subset": { "login": "admin" },
             "expect_nonempty": [ "user_id", "hash_type", "groups.0.node_id" ],
@@ -204,26 +319,26 @@
         },
         {
             "name": "user get reports an unknown login as data",
-            "tool": "ez_user_get",
+            "tool": "exp_user_get",
             "arguments": { "login": "no_such_login_xyz" },
             "error_contains": "no_such_login_xyz"
         },
         {
             "name": "user get requires an identifier",
-            "tool": "ez_user_get",
+            "tool": "exp_user_get",
             "error_contains": ""
         },
 
         {
             "name": "cache clear without arguments only lists the caches",
-            "tool": "ez_cache_clear",
+            "tool": "exp_cache_clear",
             "modes": [ "write" ],
             "expect_subset": { "cleared": false },
             "expect_nonempty": [ "available_caches" ]
         },
         {
             "name": "cache clear refuses unknown cache ids",
-            "tool": "ez_cache_clear",
+            "tool": "exp_cache_clear",
             "modes": [ "write" ],
             "arguments": { "cache_id": [ "no_such_cache_xyz" ] },
             "expect_subset": { "cleared": false },
@@ -231,31 +346,1208 @@
         },
         {
             "name": "content write refuses an action outside its schema",
-            "tool": "ez_content_write",
+            "tool": "exp_content_write",
             "modes": [ "write" ],
             "arguments": { "action": "no_such_action" },
             "error_contains": "Value must be one of the allowed values"
         },
         {
             "name": "content write delete requires a node",
-            "tool": "ez_content_write",
+            "tool": "exp_content_write",
             "modes": [ "write" ],
             "arguments": { "action": "delete" },
             "error_contains": "delete requires \"node_id\""
         },
         {
             "name": "class write refuses an unknown class",
-            "tool": "ez_class_write",
+            "tool": "exp_class_write",
             "modes": [ "write" ],
             "arguments": { "action": "set_field", "class_identifier": "no_such_class_xyz", "field": "is_container", "value": "1" },
             "error_contains": "no_such_class_xyz"
         },
         {
             "name": "user write refuses an action outside its schema",
-            "tool": "ez_user_write",
+            "tool": "exp_user_write",
             "modes": [ "write" ],
             "arguments": { "action": "no_such_action" },
             "error_contains": "Value must be one of the allowed values"
+        },
+
+        {
+            "name": "service domains are listed, or the bridge says why not",
+            "tool": "exp_service",
+            "expect_one_of": [
+                "domains",
+                "error"
+            ]
+        },
+        {
+            "name": "service describe refuses an unknown domain",
+            "tool": "exp_service",
+            "arguments": {
+                "action": "describe",
+                "domain": "no_such_domain_xyz"
+            },
+            "error_contains": "no_such_domain_xyz"
+        },
+        {
+            "name": "service call refuses a write service",
+            "tool": "exp_service",
+            "arguments": {
+                "action": "call",
+                "domain": "node",
+                "method": "remove",
+                "args": {
+                    "node_id": 2
+                }
+            },
+            "error_contains": "service"
+        },
+        {
+            "name": "service write refuses a service off the allowlist",
+            "tool": "exp_service_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "domain": "node",
+                "method": "remove",
+                "args": {
+                    "node_id": 2
+                }
+            },
+            "error_contains": "AllowedWriteServices"
+        },
+        {
+            "name": "service write refuses a read service",
+            "tool": "exp_service_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "domain": "node",
+                "method": "get",
+                "args": {
+                    "node_id": 2
+                }
+            },
+            "error_contains": "service"
+        },
+
+        {
+            "name": "versions of the root node's object, with status names",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "action": "list",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "versions",
+                "versions.0.status_name",
+                "current_version"
+            ]
+        },
+        {
+            "name": "the current version's values",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "action": "get",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "attributes",
+                "language"
+            ]
+        },
+        {
+            "name": "drafts across the installation are paged",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "action": "drafts",
+                "limit": 2
+            },
+            "expect_present": [
+                "total",
+                "items"
+            ],
+            "expect_max_items": {
+                "items": 2
+            }
+        },
+        {
+            "name": "a missing object is reported as data",
+            "tool": "exp_content_versions",
+            "arguments": {
+                "object_id": 999999999
+            },
+            "error_contains": "999999999"
+        },
+        {
+            "name": "the root node is the main location of its object",
+            "tool": "exp_content_relations",
+            "arguments": {
+                "action": "locations",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "locations"
+            ],
+            "expect_in": {
+                "locations.0.is_main": [
+                    true
+                ]
+            }
+        },
+        {
+            "name": "reverse relations report a total",
+            "tool": "exp_content_relations",
+            "arguments": {
+                "action": "reverse",
+                "node_id": 2
+            },
+            "expect_present": [
+                "total",
+                "items",
+                "has_more"
+            ]
+        },
+        {
+            "name": "an unknown relation type is refused",
+            "tool": "exp_content_relations",
+            "arguments": {
+                "action": "relations",
+                "node_id": 2,
+                "relation_type": "no_such_type"
+            },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "the index page resolves",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "resolve",
+                "path": "/"
+            },
+            "expect_present": [
+                "found",
+                "system_url",
+                "node_id"
+            ]
+        },
+        {
+            "name": "an unknown path is not found",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "resolve",
+                "path": "/no-such-path-xyz-expmcp"
+            },
+            "expect_subset": {
+                "found": false
+            }
+        },
+        {
+            "name": "wildcards are listed with a total",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "wildcards"
+            },
+            "expect_present": [
+                "total",
+                "items"
+            ]
+        },
+        {
+            "name": "resolve without a path is refused",
+            "tool": "exp_url",
+            "arguments": {
+                "action": "resolve"
+            },
+            "error_contains": "path"
+        },
+        {
+            "name": "sections are listed",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "sections"
+            },
+            "expect_nonempty": [
+                "items",
+                "items.0.id"
+            ]
+        },
+        {
+            "name": "languages are listed",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "languages"
+            },
+            "expect_nonempty": [
+                "languages",
+                "languages.0.locale"
+            ]
+        },
+        {
+            "name": "an object's section and states",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "object",
+                "node_id": 2
+            },
+            "expect_nonempty": [
+                "section.id",
+                "languages"
+            ]
+        },
+        {
+            "name": "an unknown action is refused",
+            "tool": "exp_content_meta",
+            "arguments": {
+                "action": "no_such_action"
+            },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "siteaccesses are listed with the allowlist",
+            "tool": "exp_siteaccess",
+            "arguments": {
+                "action": "list"
+            },
+            "expect_nonempty": [
+                "siteaccesses"
+            ],
+            "expect_subset": {
+                "current": "{siteaccess}"
+            }
+        },
+        {
+            "name": "the booted siteaccess is described",
+            "tool": "exp_siteaccess",
+            "arguments": {
+                "action": "describe"
+            },
+            "expect_subset": {
+                "siteaccess": "{siteaccess}"
+            }
+        },
+        {
+            "name": "describe refuses a siteaccess outside the allowlist",
+            "tool": "exp_siteaccess",
+            "arguments": {
+                "action": "describe",
+                "siteaccess": "no_such_siteaccess_xyz"
+            },
+            "error_contains": "no_such_siteaccess_xyz"
+        },
+        {
+            "name": "the anonymous user's read access to the root node",
+            "tool": "exp_access_check",
+            "arguments": {
+                "node_id": 2
+            },
+            "expect_present": [
+                "allowed",
+                "refused_by"
+            ],
+            "expect_subset": {
+                "function": "read"
+            }
+        },
+        {
+            "name": "an unknown function is refused",
+            "tool": "exp_access_check",
+            "arguments": {
+                "node_id": 2,
+                "function": "no_such_function"
+            },
+            "error_contains": "no_such_function"
+        },
+        {
+            "name": "the content module has views and policy functions",
+            "tool": "exp_module",
+            "arguments": {
+                "action": "describe",
+                "module": "content"
+            },
+            "expect_nonempty": [
+                "views",
+                "policy_functions"
+            ]
+        },
+        {
+            "name": "an unknown module is reported as data",
+            "tool": "exp_module",
+            "arguments": {
+                "action": "describe",
+                "module": "no_such_module_xyz"
+            },
+            "error_contains": "no_such_module_xyz"
+        },
+        {
+            "name": "active extensions in load order",
+            "tool": "exp_extension",
+            "arguments": {
+                "action": "list"
+            },
+            "expect_nonempty": [
+                "extensions",
+                "extensions.0.position"
+            ]
+        },
+        {
+            "name": "expmcp describes itself",
+            "tool": "exp_extension",
+            "arguments": {
+                "action": "info",
+                "name": "expmcp"
+            },
+            "expect_subset": {
+                "active": true
+            }
+        },
+        {
+            "name": "an unknown extension is reported as data",
+            "tool": "exp_extension",
+            "arguments": {
+                "action": "info",
+                "name": "no_such_extension_xyz"
+            },
+            "error_contains": "no_such_extension_xyz"
+        },
+        {
+            "name": "the caches are listed on a read-only server",
+            "tool": "exp_cache_info",
+            "arguments": {
+                "action": "list"
+            },
+            "expect_nonempty": [
+                "caches",
+                "caches.0.id"
+            ],
+            "expect_present": [
+                "runtime"
+            ]
+        },
+        {
+            "name": "one cache is measured",
+            "tool": "exp_cache_info",
+            "arguments": {
+                "action": "describe",
+                "cache_id": "template"
+            },
+            "expect_present": [
+                "caches.0.files",
+                "caches.0.bytes",
+                "caches.0.truncated"
+            ]
+        },
+        {
+            "name": "an unknown cache is reported as data",
+            "tool": "exp_cache_info",
+            "arguments": {
+                "action": "describe",
+                "cache_id": "no_such_cache_xyz"
+            },
+            "error_contains": "no_such_cache_xyz"
+        },
+        {
+            "name": "the search answers with the engine and a total",
+            "tool": "exp_search",
+            "arguments": {
+                "text": "a",
+                "limit": 3
+            },
+            "expect_one_of": [
+                "total",
+                "error"
+            ]
+        },
+        {
+            "name": "an unknown class identifier is refused",
+            "tool": "exp_search",
+            "arguments": {
+                "text": "a",
+                "class_identifier": [
+                    "no_such_class_xyz"
+                ]
+            },
+            "error_contains": "no_such_class_xyz"
+        },
+        {
+            "name": "content query sorts and counts children",
+            "tool": "exp_content_query",
+            "arguments": {
+                "parent_node_id": 2,
+                "depth": 1,
+                "limit": 3,
+                "sort_by": "published desc",
+                "with_child_count": true,
+                "main_node_only": true
+            },
+            "expect_present": [
+                "nodes",
+                "total"
+            ],
+            "expect_max_items": {
+                "nodes": 3
+            }
+        },
+        {
+            "name": "content query refuses an unknown sort field",
+            "tool": "exp_content_query",
+            "arguments": {
+                "parent_node_id": 2,
+                "sort_by": "no_such_field"
+            },
+            "error_contains": "no_such_field"
+        },
+
+        {
+            "name": "workflows are listed with paging",
+            "tool": "exp_workflow",
+            "arguments": {
+                "action": "workflows"
+            },
+            "expect_present": [
+                "items",
+                "total",
+                "returned",
+                "has_more"
+            ]
+        },
+        {
+            "name": "triggers are listed",
+            "tool": "exp_workflow",
+            "arguments": {
+                "action": "triggers"
+            },
+            "expect_present": [
+                "triggers",
+                "total"
+            ]
+        },
+        {
+            "name": "processes report counts per status",
+            "tool": "exp_workflow",
+            "arguments": {
+                "action": "processes",
+                "limit": 5
+            },
+            "expect_present": [
+                "by_status",
+                "items"
+            ],
+            "expect_max_items": {
+                "items": 5
+            }
+        },
+        {
+            "name": "the publishing queue answers or says it is missing",
+            "tool": "exp_workflow",
+            "arguments": {
+                "action": "publishing_queue",
+                "limit": 3
+            },
+            "expect_one_of": [
+                "items",
+                "error"
+            ]
+        },
+        {
+            "name": "workflow needs workflow_id",
+            "tool": "exp_workflow",
+            "arguments": {
+                "action": "workflow"
+            },
+            "error_contains": "needs workflow_id"
+        },
+        {
+            "name": "cronjob parts are listed",
+            "tool": "exp_cronjob",
+            "arguments": {
+                "action": "parts"
+            },
+            "expect_nonempty": [
+                "parts",
+                "parts.0.name"
+            ]
+        },
+        {
+            "name": "cronjob status answers",
+            "tool": "exp_cronjob",
+            "arguments": {
+                "action": "status"
+            },
+            "expect_present": [
+                "logs",
+                "max_script_execution_time"
+            ]
+        },
+        {
+            "name": "an unknown cronjob part is reported as data",
+            "tool": "exp_cronjob",
+            "arguments": {
+                "action": "part",
+                "part": "no_such_part_xyz"
+            },
+            "error_contains": "no_such_part_xyz"
+        },
+        {
+            "name": "datatypes are listed",
+            "tool": "exp_catalog",
+            "arguments": {
+                "action": "datatypes"
+            },
+            "expect_nonempty": [
+                "items",
+                "items.0.name"
+            ],
+            "expect_min_items": {
+                "items": 5
+            }
+        },
+        {
+            "name": "template operators are listed with their class",
+            "tool": "exp_catalog",
+            "arguments": {
+                "action": "template_operators",
+                "filter": "ezurl"
+            },
+            "expect_nonempty": [
+                "items",
+                "items.0.class"
+            ]
+        },
+        {
+            "name": "policy functions of content have limitations",
+            "tool": "exp_catalog",
+            "arguments": {
+                "action": "policy_limitations",
+                "module": "content"
+            },
+            "expect_nonempty": [
+                "items"
+            ]
+        },
+        {
+            "name": "policy_limitations needs a module",
+            "tool": "exp_catalog",
+            "arguments": {
+                "action": "policy_limitations"
+            },
+            "error_contains": "needs module"
+        },
+        {
+            "name": "override rules are listed",
+            "tool": "exp_template_inspect",
+            "arguments": {
+                "action": "overrides",
+                "limit": 5
+            },
+            "expect_present": [
+                "items",
+                "total",
+                "design_bases"
+            ],
+            "expect_max_items": {
+                "items": 5
+            }
+        },
+        {
+            "name": "a template file is checked without compiling",
+            "tool": "exp_template_inspect",
+            "arguments": {
+                "action": "check",
+                "file": "design/standard/templates/pagelayout.tpl"
+            },
+            "expect_present": [
+                "valid",
+                "errors",
+                "warnings"
+            ]
+        },
+        {
+            "name": "check refuses a path with ..",
+            "tool": "exp_template_inspect",
+            "arguments": {
+                "action": "check",
+                "file": "../etc/x.tpl"
+            },
+            "error_contains": "without \"..\""
+        },
+        {
+            "name": "render shows the root node in line view",
+            "tool": "exp_render",
+            "arguments": {
+                "action": "node",
+                "node_id": 2,
+                "view_mode": "line"
+            },
+            "expect_present": [
+                "html",
+                "bytes",
+                "truncated",
+                "rendered_as"
+            ]
+        },
+        {
+            "name": "render reports a missing node as data",
+            "tool": "exp_render",
+            "arguments": {
+                "action": "node",
+                "node_id": 999999999
+            },
+            "error_contains": "does not exist"
+        },
+        {
+            "name": "tables are listed",
+            "tool": "exp_db_schema",
+            "arguments": {
+                "action": "tables",
+                "filter": "ezcontentobject",
+                "limit": 5
+            },
+            "expect_nonempty": [
+                "items",
+                "engine"
+            ]
+        },
+        {
+            "name": "one table with its DDL as text",
+            "tool": "exp_db_schema",
+            "arguments": {
+                "action": "table",
+                "table": "ezcontentobject"
+            },
+            "expect_nonempty": [
+                "fields",
+                "ddl"
+            ]
+        },
+        {
+            "name": "an unknown table is reported as data",
+            "tool": "exp_db_schema",
+            "arguments": {
+                "action": "table",
+                "table": "no_such_table_xyz"
+            },
+            "error_contains": "no_such_table_xyz"
+        },
+        {
+            "name": "php report",
+            "tool": "exp_system_check",
+            "arguments": {
+                "action": "php"
+            },
+            "expect_nonempty": [
+                "version",
+                "extensions"
+            ]
+        },
+        {
+            "name": "read-only setup tests run and the writing ones are skipped",
+            "tool": "exp_system_check",
+            "arguments": {
+                "action": "setup_tests"
+            },
+            "expect_nonempty": [
+                "tests",
+                "skipped"
+            ]
+        },
+        {
+            "name": "an unknown check is reported as data",
+            "tool": "exp_system_check",
+            "arguments": {
+                "action": "no_such_check"
+            },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "recent audit events with logins and IPs redacted",
+            "tool": "exp_audit",
+            "arguments": {
+                "action": "recent",
+                "limit": 5
+            },
+            "expect_one_of": [
+                "items",
+                "error"
+            ],
+            "expect_in": {
+                "items.0.ip": [
+                    "[redacted]",
+                    "",
+                    null
+                ],
+                "items.0.login": [
+                    "[redacted]",
+                    "",
+                    null
+                ],
+                "items.0.actor": [
+                    "[redacted]",
+                    "-",
+                    "",
+                    null
+                ]
+            },
+            "expect_absent_text": [
+                "\"login\": \"admin\"",
+                "\"ip\": \"1",
+                "\"ip\": \"2",
+                "\"ip\": \"3",
+                "\"ip\": \"4",
+                "\"ip\": \"5",
+                "\"ip\": \"6",
+                "\"ip\": \"7",
+                "\"ip\": \"8",
+                "\"ip\": \"9"
+            ]
+        },
+        {
+            "name": "access events carry no raw IP",
+            "tool": "exp_audit",
+            "arguments": {
+                "action": "recent",
+                "channel": "access",
+                "limit": 10
+            },
+            "expect_one_of": [
+                "items",
+                "error"
+            ],
+            "expect_absent_text": [
+                "\"ip\": \"1",
+                "\"ip\": \"2",
+                "\"ip\": \"3",
+                "\"ip\": \"4",
+                "\"ip\": \"5",
+                "\"ip\": \"6",
+                "\"ip\": \"7",
+                "\"ip\": \"8",
+                "\"ip\": \"9",
+                "\"login\": \"admin\""
+            ]
+        },
+        {
+            "name": "a malformed event id is reported as data",
+            "tool": "exp_audit",
+            "arguments": {
+                "action": "event",
+                "id": "not-an-id"
+            },
+            "error_contains": "audit"
+        },
+        {
+            "name": "image attributes of the root node",
+            "tool": "exp_media",
+            "arguments": {
+                "action": "image",
+                "node_id": 2
+            },
+            "expect_present": [
+                "object_id",
+                "image_attributes"
+            ]
+        },
+        {
+            "name": "a bounded scan for missing binary files",
+            "tool": "exp_media",
+            "arguments": {
+                "action": "missing",
+                "kind": "binary",
+                "limit": 3
+            },
+            "expect_present": [
+                "stored",
+                "scanned",
+                "missing"
+            ],
+            "expect_max_items": {
+                "missing": 3
+            }
+        },
+        {
+            "name": "an unknown kind is reported as data",
+            "tool": "exp_media",
+            "arguments": {
+                "action": "missing",
+                "kind": "nope"
+            },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "orders with customer data redacted",
+            "tool": "exp_commerce",
+            "arguments": {
+                "action": "orders",
+                "limit": 5
+            },
+            "expect_one_of": [
+                "items",
+                "error"
+            ],
+            "expect_in": {
+                "items.0.email": [
+                    "[redacted]",
+                    "",
+                    null
+                ],
+                "items.0.account_name": [
+                    "[redacted]",
+                    "",
+                    null
+                ]
+            }
+        },
+        {
+            "name": "VAT types",
+            "tool": "exp_commerce",
+            "arguments": {
+                "action": "vat"
+            },
+            "expect_one_of": [
+                "vat_types",
+                "error"
+            ]
+        },
+        {
+            "name": "a missing order is reported as data",
+            "tool": "exp_commerce",
+            "arguments": {
+                "action": "order",
+                "order_id": 999999999
+            },
+            "error_contains": "999999999"
+        },
+        {
+            "name": "objects with submissions are listed",
+            "tool": "exp_info_collection",
+            "arguments": {
+                "action": "objects"
+            },
+            "expect_present": [
+                "items",
+                "total"
+            ]
+        },
+        {
+            "name": "counts needs an object",
+            "tool": "exp_info_collection",
+            "arguments": {
+                "action": "counts"
+            },
+            "error_contains": "needs object_id"
+        },
+        {
+            "name": "packages are listed",
+            "tool": "exp_inventory",
+            "arguments": {
+                "action": "packages"
+            },
+            "expect_present": [
+                "items",
+                "total"
+            ]
+        },
+        {
+            "name": "sessions are a count only",
+            "tool": "exp_inventory",
+            "arguments": {
+                "action": "sessions"
+            },
+            "expect_present": [
+                "active",
+                "note"
+            ]
+        },
+        {
+            "name": "an unknown package is reported as data",
+            "tool": "exp_inventory",
+            "arguments": {
+                "action": "package",
+                "name": "no_such_package_xyz"
+            },
+            "error_contains": "no_such_package_xyz"
+        },
+
+        {
+            "name": "content job list answers with the paging fields",
+            "tool": "exp_content_job",
+            "arguments": {
+                "action": "list",
+                "limit": 5
+            },
+            "expect_present": [
+                "total",
+                "items",
+                "synchronous_limit"
+            ],
+            "expect_max_items": {
+                "items": 5
+            }
+        },
+        {
+            "name": "content job status of an unknown job is reported as data",
+            "tool": "exp_content_job",
+            "arguments": {
+                "action": "status",
+                "job_id": "nosuchjob357"
+            },
+            "error_contains": "no job"
+        },
+        {
+            "name": "content job cancel is refused on a read-only server",
+            "tool": "exp_content_job",
+            "modes": [
+                "read_only"
+            ],
+            "arguments": {
+                "action": "cancel",
+                "job_id": "nosuchjob357"
+            },
+            "error_contains": "needs write access"
+        },
+        {
+            "name": "content job cancel of an unknown job is reported as data",
+            "tool": "exp_content_job",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "cancel",
+                "job_id": "nosuchjob357"
+            },
+            "error_contains": "no job"
+        },
+        {
+            "name": "location move without a target is refused",
+            "tool": "exp_location_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "move",
+                "node_id": 2
+            },
+            "error_contains": "target_node_id"
+        },
+        {
+            "name": "location write on a missing node is refused",
+            "tool": "exp_location_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "hide",
+                "node_id": 999999999
+            },
+            "error_contains": "does not exist"
+        },
+        {
+            "name": "location set_sort with an unknown field is refused",
+            "tool": "exp_location_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "set_sort",
+                "node_id": 2
+            },
+            "error_contains": "sort_field"
+        },
+        {
+            "name": "set_section without a node is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "set_section",
+                "object_id": 1,
+                "section_id": 1
+            },
+            "error_contains": "needs \"node_id\""
+        },
+        {
+            "name": "content meta write without an object is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "reindex"
+            },
+            "error_contains": "Provide one of"
+        },
+        {
+            "name": "remove_translation of an unknown language is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "remove_translation",
+                "node_id": 2,
+                "language": "xxx-XX"
+            },
+            "error_contains": "not configured"
+        },
+        {
+            "name": "url alias add on a path that is a node's generated URL is refused",
+            "tool": "exp_url_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "alias_add",
+                "path": "Media",
+                "node_id": 2
+            },
+            "error_contains": "generated"
+        },
+        {
+            "name": "url wildcard without a star is refused",
+            "tool": "exp_url_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "wildcard_add",
+                "source": "no-star-357",
+                "destination": "content/view/full/2"
+            },
+            "error_contains": "at least one *"
+        },
+        {
+            "name": "url alias remove of an unknown path is refused",
+            "tool": "exp_url_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "alias_remove",
+                "path": "no-such-alias-357"
+            },
+            "error_contains": "no URL alias"
+        },
+        {
+            "name": "role write is refused while AllowRoleWrite is off",
+            "tool": "exp_role_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "create_role",
+                "role": "probe role 357",
+                "confirm": true
+            },
+            "error_contains": "AllowRoleWrite"
+        },
+        {
+            "name": "cache clear with an unknown tag is refused",
+            "tool": "exp_cache_clear",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "tag": [
+                    "no_such_tag_357"
+                ]
+            },
+            "error_contains": "Unknown cache tags"
+        },
+        {
+            "name": "cache clear for a missing node is refused",
+            "tool": "exp_cache_clear",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "node_id": 999999999
+            },
+            "error_contains": "does not exist"
+        },
+        {
+            "name": "user unlock without confirm reports and changes nothing",
+            "tool": "exp_user_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "unlock",
+                "login": "anonymous"
+            },
+            "error_contains": "confirm"
+        },
+        {
+            "name": "trash purge_all with a count that cannot match is refused or reports an empty trash",
+            "tool": "exp_trash",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "purge_all",
+                "confirm_objects": -1
+            },
+            "expect_one_of": [
+                "trashed_objects"
+            ]
+        },
+        {
+            "name": "trash purge_all is refused on a read-only server",
+            "tool": "exp_trash",
+            "modes": [
+                "read_only"
+            ],
+            "arguments": {
+                "action": "purge_all",
+                "confirm_objects": 1
+            },
+            "error_contains": "needs write access"
         }
-    ]
+    ],
+
+    "bridge": {
+        "about": "In-process bridge contract for tests/bridge_inprocess.php (not used by the stdio probe). The test creates a user 'restricted' whose only role reads one subtree ({allowed_node_id}) and compares him with 'admin' on a second subtree ({forbidden_node_id}). Expectations: error (true: an answer with an error key; false: none), error_contains, equals (key => value), min (key => number), max (key => number), rows_readable (the list key whose every row the restricted user may read), rows_outside_forbidden (the list key none of whose rows lies in the forbidden subtree).",
+        "safe": [ "exp_access_check", "exp_class_describe", "exp_class_list", "exp_content_get", "exp_content_meta", "exp_content_query", "exp_content_relations", "exp_content_versions", "exp_search", "exp_url" ],
+        "cases": [
+            { "name": "query below the forbidden subtree is empty for the restricted user", "tool": "exp_content_query", "user": "restricted", "arguments": { "parent_node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "total": 0, "returned": 0 } } },
+            { "name": "query below the forbidden subtree has rows for admin", "tool": "exp_content_query", "user": "admin", "arguments": { "parent_node_id": "{forbidden_node_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "query below the allowed subtree has rows for the restricted user", "tool": "exp_content_query", "user": "restricted", "arguments": { "parent_node_id": "{allowed_node_id}" }, "expect": { "error": false, "min": { "total": 1 }, "rows_readable": "nodes" } },
+            { "name": "query of the whole tree leaves the forbidden subtree out", "tool": "exp_content_query", "user": "restricted", "arguments": { "parent_node_id": 2, "depth": 3, "limit": 200 }, "expect": { "error": false, "rows_readable": "nodes", "rows_outside_forbidden": "nodes" } },
+            { "name": "get of the forbidden node reads like a miss", "tool": "exp_content_get", "user": "restricted", "arguments": { "node_id": "{forbidden_node_id}" }, "expect": { "error": true, "error_contains": "may not read it" } },
+            { "name": "get of the forbidden object reads like a miss", "tool": "exp_content_get", "user": "restricted", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "get of a missing node reads the same", "tool": "exp_content_get", "user": "restricted", "arguments": { "node_id": 999999999 }, "expect": { "error": true, "error_contains": "may not read it" } },
+            { "name": "admin gets the forbidden node", "tool": "exp_content_get", "user": "admin", "arguments": { "node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "node_id": "{forbidden_node_id}" } } },
+            { "name": "the restricted user gets the allowed node", "tool": "exp_content_get", "user": "restricted", "arguments": { "node_id": "{allowed_node_id}" }, "expect": { "error": false } },
+            { "name": "search hits are all readable for the restricted user", "tool": "exp_search", "user": "restricted", "arguments": { "text": "{forbidden_child_word}", "limit": 50 }, "expect": { "error": false, "equals": { "as_user": "(current user)" }, "rows_readable": "items", "rows_outside_forbidden": "items" } },
+            { "name": "search answers admin", "tool": "exp_search", "user": "admin", "arguments": { "text": "{forbidden_child_word}", "limit": 50 }, "expect": { "error": false } },
+            { "name": "locations of the forbidden object are refused", "tool": "exp_content_relations", "user": "restricted", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "admin reads the locations of the forbidden object", "tool": "exp_content_relations", "user": "admin", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "relations of an allowed object list only readable objects", "tool": "exp_content_relations", "user": "restricted", "arguments": { "action": "relations", "object_id": "{allowed_related_object_id}", "limit": 200 }, "expect": { "error": false, "rows_readable": "items" } },
+            { "name": "reverse relations of an allowed object list only readable objects", "tool": "exp_content_relations", "user": "restricted", "arguments": { "action": "reverse", "object_id": "{allowed_related_object_id}", "limit": 200 }, "expect": { "error": false, "rows_readable": "items" } },
+            { "name": "versions of the forbidden object are refused", "tool": "exp_content_versions", "user": "restricted", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "admin lists the versions of the forbidden object", "tool": "exp_content_versions", "user": "admin", "arguments": { "object_id": "{forbidden_object_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "versions of the allowed object are listed", "tool": "exp_content_versions", "user": "restricted", "arguments": { "node_id": "{allowed_node_id}" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "a version of the forbidden object cannot be read", "tool": "exp_content_versions", "user": "restricted", "arguments": { "action": "get", "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "drafts list only readable objects", "tool": "exp_content_versions", "user": "restricted", "arguments": { "action": "drafts", "limit": 200 }, "expect": { "error": false, "rows_readable": "items" } },
+            { "name": "metadata of the forbidden object is refused", "tool": "exp_content_meta", "user": "restricted", "arguments": { "action": "object", "object_id": "{forbidden_object_id}" }, "expect": { "error": true } },
+            { "name": "sections are vocabulary", "tool": "exp_content_meta", "user": "restricted", "arguments": { "action": "sections" }, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "admin reads the metadata of the forbidden object", "tool": "exp_content_meta", "user": "admin", "arguments": { "action": "object", "object_id": "{forbidden_object_id}" }, "expect": { "error": false } },
+            { "name": "aliases of the forbidden node are refused", "tool": "exp_url", "user": "restricted", "arguments": { "action": "node", "node_id": "{forbidden_node_id}" }, "expect": { "error": true } },
+            { "name": "the forbidden path resolves to nothing", "tool": "exp_url", "user": "restricted", "arguments": { "action": "resolve", "path": "{forbidden_path}" }, "expect": { "error": false, "equals": { "found": false, "node_id": null } } },
+            { "name": "admin resolves the forbidden path", "tool": "exp_url", "user": "admin", "arguments": { "action": "resolve", "path": "{forbidden_path}" }, "expect": { "error": false, "equals": { "found": true, "node_id": "{forbidden_node_id}" } } },
+            { "name": "the restricted user resolves the allowed path", "tool": "exp_url", "user": "restricted", "arguments": { "action": "resolve", "path": "{allowed_path}" }, "expect": { "error": false, "equals": { "found": true, "node_id": "{allowed_node_id}" } } },
+            { "name": "the link list needs the url module", "tool": "exp_url", "user": "restricted", "arguments": { "action": "links" }, "expect": { "error": true } },
+            { "name": "the wildcard rules need content/urltranslator", "tool": "exp_url", "user": "restricted", "arguments": { "action": "wildcards" }, "expect": { "error": true } },
+            { "name": "admin reads the link list", "tool": "exp_url", "user": "admin", "arguments": { "action": "links", "limit": 1 }, "expect": { "error": false } },
+            { "name": "the restricted user may not read the forbidden node", "tool": "exp_access_check", "user": "restricted", "arguments": { "node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "allowed": false, "user_id": "{restricted_user_id}" } } },
+            { "name": "the restricted user may read the allowed node", "tool": "exp_access_check", "user": "restricted", "arguments": { "node_id": "{allowed_node_id}" }, "expect": { "error": false, "equals": { "allowed": true } } },
+            { "name": "the restricted user cannot check another user", "tool": "exp_access_check", "user": "restricted", "arguments": { "login": "admin", "node_id": "{allowed_node_id}" }, "expect": { "error": true } },
+            { "name": "admin checks the restricted user", "tool": "exp_access_check", "user": "admin", "arguments": { "user_id": "{restricted_user_id}", "node_id": "{forbidden_node_id}" }, "expect": { "error": false, "equals": { "allowed": false } } },
+            { "name": "class list for the restricted user", "tool": "exp_class_list", "user": "restricted", "arguments": {}, "expect": { "error": false, "min": { "total": 1 } } },
+            { "name": "class describe for the restricted user", "tool": "exp_class_describe", "user": "restricted", "arguments": { "identifier": "folder" }, "expect": { "error": false } }
+        ]
+    }
 }

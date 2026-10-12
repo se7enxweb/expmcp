@@ -1,0 +1,326 @@
+<?php
+/**
+ * exp_fetch — introspects and runs template fetch functions.
+ *
+ * Fetch definitions are spread across function_definition.php files in every
+ * module of the kernel and of each active extension, which makes "what can I
+ * fetch, and with which parameters" an annoying question to answer by reading.
+ *
+ * Execution is restricted to functions whose declared operation_types are
+ * read-only. That is the module author's own classification, and honouring it
+ * keeps this tool inside the read-only half of expmcp.
+ */
+class expMcpFetchTool extends expMcpToolBase
+{
+    public static function description()
+    {
+        return 'Introspects and executes Exponential template fetch functions. Without "function", '
+             . 'lists the fetches a module offers; with it, reports the parameter definition; with '
+             . '"execute" set, runs the fetch and returns the result. Only fetches declared read-only '
+             . 'may be executed. Use this to check what a fetch really returns instead of guessing '
+             . 'from template code.';
+    }
+
+    public static function inputSchema()
+    {
+        return array(
+            'type'       => 'object',
+            'properties' => array(
+                'module' => array(
+                    'type'        => 'string',
+                    'description' => 'Module name, e.g. "content", "user", "ezfind". Omit to list modules '
+                                   . 'that define fetch functions.',
+                ),
+                'function' => array(
+                    'type'        => 'string',
+                    'description' => 'Fetch function name, e.g. "list", "node", "object".',
+                ),
+                'execute' => array(
+                    'type'        => 'boolean',
+                    'description' => 'Run the fetch instead of only describing it. Requires "parameters".',
+                ),
+                'parameters' => array(
+                    'type'                 => 'object',
+                    'description'          => 'Parameters for execution, keyed by parameter name.',
+                    'additionalProperties' => true,
+                ),
+                'limit' => array( 'type' => 'integer', 'description' => 'Maximum result rows to return.' ),
+            ),
+            'additionalProperties' => false,
+        );
+    }
+
+    public function run( $module = null, $function = null, $execute = null, $parameters = null, $limit = null )
+    {
+        return $this->guard( function () use ( $module, $function, $execute, $parameters, $limit ) {
+            $limit = $this->clampLimit( $limit );
+
+            if ( $module === null )
+            {
+                return array(
+                    'modules' => $this->modulesWithFetches(),
+                    'hint'    => 'Pass "module" to list its fetch functions.',
+                );
+            }
+
+            $definitions = $this->loadDefinitions( (string)$module );
+            if ( $definitions === null )
+            {
+                return array(
+                    'error'   => "Module '{$module}' defines no fetch functions.",
+                    'modules' => $this->modulesWithFetches(),
+                );
+            }
+
+            if ( $function === null )
+            {
+                $summary = array();
+                foreach ( $definitions as $name => $definition )
+                {
+                    $summary[] = array(
+                        'name'            => (string)$name,
+                        'operation_types' => $definition['operation_types'] ?? array(),
+                        'parameters'      => array_map(
+                            static function ( $p ) { return $p['name'] ?? '?'; },
+                            $definition['parameters'] ?? array()
+                        ),
+                    );
+                }
+
+                return array( 'module' => $module, 'functions' => $summary );
+            }
+
+            if ( !isset( $definitions[$function] ) )
+            {
+                return array(
+                    'error'     => "Module '{$module}' has no fetch function '{$function}'.",
+                    'available' => array_keys( $definitions ),
+                );
+            }
+
+            $definition = $definitions[$function];
+
+            $described = array(
+                'module'          => $module,
+                'function'        => $function,
+                'operation_types' => $definition['operation_types'] ?? array(),
+                'call_method'     => $definition['call_method'] ?? null,
+                'parameters'      => $definition['parameters'] ?? array(),
+            );
+
+            if ( !$execute )
+            {
+                return $described;
+            }
+
+            if ( !$this->isReadOnly( $definition ) )
+            {
+                return $described + array(
+                    'error' => "Refusing to execute '{$module}/{$function}': its declared operation_types "
+                             . 'are not read-only. expmcp only executes fetches the module itself marks as reads.',
+                );
+            }
+
+            $missing = $this->missingRequiredParameters( $definition, (array)$parameters );
+            if ( $missing !== array() )
+            {
+                return $described + array(
+                    'error' => 'Missing required parameters: ' . implode( ', ', $missing ),
+                );
+            }
+
+            try
+            {
+                $result = eZFunctionHandler::execute( (string)$module, (string)$function, (array)$parameters );
+            }
+            catch ( Throwable $e )
+            {
+                return $described + array( 'error' => 'Fetch failed: ' . $e->getMessage() );
+            }
+
+            return array(
+                'module'   => $module,
+                'function' => $function,
+                'result'   => $this->summariseResult( $result, $limit ),
+            );
+        } );
+    }
+
+    /**
+     * Reduces fetch results to something an agent can read. Persistent objects
+     * are rendered as their attribute names plus a few identifying values
+     * rather than dumped whole, which would be unusable and enormous.
+     */
+    private function summariseResult( $result, $limit )
+    {
+        if ( is_array( $result ) )
+        {
+            $total = count( $result );
+            $rows  = array();
+
+            foreach ( array_slice( $result, 0, $limit, true ) as $key => $item )
+            {
+                $rows[$key] = $this->summariseItem( $item );
+            }
+
+            return array(
+                'type'      => 'array',
+                'total'     => $total,
+                'returned'  => count( $rows ),
+                'truncated' => $total > $limit,
+                'items'     => $rows,
+            );
+        }
+
+        return array( 'type' => gettype( $result ), 'value' => $this->summariseItem( $result ) );
+    }
+
+    private function summariseItem( $item )
+    {
+        if ( $item instanceof eZContentObjectTreeNode )
+        {
+            return array(
+                'node_id'          => (int)$item->attribute( 'node_id' ),
+                'object_id'        => (int)$item->attribute( 'contentobject_id' ),
+                'name'             => (string)$item->attribute( 'name' ),
+                'class_identifier' => (string)$item->attribute( 'class_identifier' ),
+            );
+        }
+
+        if ( $item instanceof eZContentObject )
+        {
+            return array(
+                'object_id'        => (int)$item->attribute( 'id' ),
+                'name'             => (string)$item->attribute( 'name' ),
+                'class_identifier' => (string)$item->attribute( 'class_identifier' ),
+            );
+        }
+
+        if ( is_object( $item ) )
+        {
+            $described = array( 'class' => get_class( $item ) );
+            if ( method_exists( $item, 'attributes' ) )
+            {
+                $described['attributes'] = $item->attributes();
+            }
+
+            return $described;
+        }
+
+        if ( is_array( $item ) )
+        {
+            return array_map( function ( $v ) {
+                return is_scalar( $v ) || $v === null ? $v : $this->summariseItem( $v );
+            }, $item );
+        }
+
+        return is_scalar( $item ) || $item === null ? $item : gettype( $item );
+    }
+
+    private function isReadOnly( array $definition )
+    {
+        $types = $definition['operation_types'] ?? array();
+        if ( !is_array( $types ) || $types === array() )
+        {
+            // Undeclared means unknown, and unknown is not read-only.
+            return false;
+        }
+
+        foreach ( $types as $type )
+        {
+            if ( $type !== 'read' )
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function missingRequiredParameters( array $definition, array $supplied )
+    {
+        $missing = array();
+        foreach ( $definition['parameters'] ?? array() as $parameter )
+        {
+            $name = $parameter['name'] ?? null;
+            if ( $name === null )
+            {
+                continue;
+            }
+
+            if ( !empty( $parameter['required'] ) && !array_key_exists( $name, $supplied ) )
+            {
+                $missing[] = $name;
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @return array|null Fetch definitions keyed by name, or null when the
+     *                    module defines none.
+     */
+    private function loadDefinitions( $module )
+    {
+        $path = $this->definitionPath( $module );
+        if ( $path === null )
+        {
+            return null;
+        }
+
+        // function_definition.php files populate $FunctionList by inclusion.
+        $FunctionList = array();
+        include $path;
+
+        return is_array( $FunctionList ) && $FunctionList !== array() ? $FunctionList : null;
+    }
+
+    private function definitionPath( $module )
+    {
+        $module = basename( (string)$module );
+        $root   = expMcpBootstrap::rootDir();
+
+        $candidates = array( $root . '/kernel/' . $module . '/function_definition.php' );
+
+        foreach ( eZExtension::activeExtensions() as $extension )
+        {
+            $candidates[] = $root . '/extension/' . $extension . '/modules/' . $module . '/function_definition.php';
+        }
+
+        foreach ( $candidates as $candidate )
+        {
+            if ( file_exists( $candidate ) )
+            {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private function modulesWithFetches()
+    {
+        $root    = expMcpBootstrap::rootDir();
+        $modules = array();
+
+        foreach ( glob( $root . '/kernel/*/function_definition.php' ) ?: array() as $path )
+        {
+            $modules[] = basename( dirname( $path ) );
+        }
+
+        foreach ( eZExtension::activeExtensions() as $extension )
+        {
+            $pattern = $root . '/extension/' . $extension . '/modules/*/function_definition.php';
+            foreach ( glob( $pattern ) ?: array() as $path )
+            {
+                $modules[] = basename( dirname( $path ) );
+            }
+        }
+
+        $modules = array_values( array_unique( $modules ) );
+        sort( $modules );
+
+        return $modules;
+    }
+}

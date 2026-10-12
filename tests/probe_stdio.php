@@ -2,8 +2,16 @@
 /**
  * Protocol and tool probe for the stdio transport.
  *
- *   php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
- *   php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
+ *   php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential
+ *   php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --allow-write
+ *   php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --profile=all
+ *
+ * --profile starts the server with that tool profile. A contract tool the
+ * server reports as left out by its selection (exp_system_info, tools.
+ * not_registered: profile, [Tools] Disabled[]) is skipped with the reason,
+ * not failed; a registered tool the contract does not name still fails.
+ * The generated service tools (exp_svc_*) are checked by the "generated"
+ * section of the contract: a count, sample calls and a refused write.
  *
  * Speaks real MCP over stdio: initialize, initialized, tools/list, then the
  * cases from tests/acceptance-cases.json. It keeps stdin open across the
@@ -32,7 +40,8 @@
 declare( strict_types=1 );
 
 $rootDir    = dirname( __FILE__, 4 );
-$options    = getopt( '', array( 'siteaccess:', 'allow-write', 'cases:' ) );
+$options    = getopt( '', array( 'siteaccess:', 'allow-write', 'cases:', 'profile:' ) );
+$profile    = isset( $options['profile'] ) ? (string)$options['profile'] : '';
 $siteAccess = isset( $options['siteaccess'] ) ? (string)$options['siteaccess'] : 'exponential';
 $allowWrite = isset( $options['allow-write'] );
 $mode       = $allowWrite ? 'write' : 'read_only';
@@ -55,11 +64,12 @@ $descriptors = array(
 // probe was started with, or a green probe says nothing about that version.
 $process = proc_open(
     sprintf(
-        '%s %s --siteaccess=%s%s',
+        '%s %s --siteaccess=%s%s%s',
         escapeshellarg( PHP_BINARY ),
-        escapeshellarg( $rootDir . '/extension/ezmcp/bin/php/ezmcp_server.php' ),
+        escapeshellarg( $rootDir . '/extension/expmcp/bin/php/server.php' ),
         escapeshellarg( $siteAccess ),
-        $allowWrite ? ' --allow-write' : ''
+        $allowWrite ? ' --allow-write' : '',
+        $profile !== '' ? ' --profile=' . escapeshellarg( $profile ) : ''
     ),
     $descriptors,
     $pipes,
@@ -103,7 +113,25 @@ function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30
         // otherwise fill the pipe buffer and block the server mid-answer.
         $stderrOutput .= (string)stream_get_contents( $pipes[2] );
 
-        $line = fgets( $pipes[1] );
+        // Non-blocking reads can return part of a long line (a tools/list
+        // of several hundred tools is a few hundred kilobytes); keep the
+        // part until the newline arrives.
+        static $partial = '';
+        $chunk = fgets( $pipes[1] );
+        if ( $chunk !== false )
+        {
+            $partial .= $chunk;
+            if ( !str_ends_with( $partial, "\n" ) )
+            {
+                continue;
+            }
+            $line    = $partial;
+            $partial = '';
+        }
+        else
+        {
+            $line = false;
+        }
         if ( $line === false )
         {
             // A server that died will never answer; waiting out the timeout
@@ -367,7 +395,7 @@ function evaluateCase( array $case, array $raw )
     return $problems;
 }
 
-fwrite( STDOUT, "ezmcp probe (siteaccess: {$siteAccess}, mode: {$mode})\n\n-- protocol --\n" );
+fwrite( STDOUT, "expmcp probe (siteaccess: {$siteAccess}, mode: {$mode}" . ( $profile !== '' ? ", profile: {$profile}" : '' ) . ")\n\n-- protocol --\n" );
 
 // ── handshake ────────────────────────────────────────────────────────────────
 $init = rpc( $pipes, array(
@@ -377,7 +405,7 @@ $init = rpc( $pipes, array(
     'params'  => array(
         'protocolVersion' => '2025-03-26',
         'capabilities'    => new stdClass(),
-        'clientInfo'      => array( 'name' => 'ezmcp-probe', 'version' => '1.0' ),
+        'clientInfo'      => array( 'name' => 'expmcp-probe', 'version' => '1.0' ),
     ),
 ), $nextId );
 
@@ -397,13 +425,13 @@ rpc( $pipes, array( 'jsonrpc' => '2.0', 'method' => 'notifications/initialized' 
 // --allow-write is only one of three conditions. If the INI side is not set
 // up, the server stays read-only and every write case would fail for a reason
 // none of them names; say it once instead.
-if ( $mode === 'write' && ( callTool( $pipes, 'ez_system_info' )['write_enabled'] ?? false ) !== true )
+if ( $mode === 'write' && ( callTool( $pipes, 'exp_system_info' )['write_enabled'] ?? false ) !== true )
 {
     check(
         'the server opened the write gate',
         false,
-        '--allow-write was passed, but [Security] AllowWrite/WriteUserLogin in ezmcp.ini are not set up'
-        . ' (README, "Enabling write access"; the startup log in var/log/ezmcp.log names the missing condition)'
+        '--allow-write was passed, but [Security] AllowWrite/WriteUserLogin in expmcp.ini are not set up'
+        . ' (README, "Enabling write access"; the startup log in var/log/expmcp.log names the missing condition)'
     );
     fwrite( STDOUT, "\nprobe failed ({$failures})\n" );
     exit( 1 );
@@ -412,15 +440,50 @@ if ( $mode === 'write' && ( callTool( $pipes, 'ez_system_info' )['write_enabled'
 // ── inventory against the contract ───────────────────────────────────────────
 fwrite( STDOUT, "\n-- inventory ({$casesFile}) --\n" );
 
-$list      = rpc( $pipes, array( 'jsonrpc' => '2.0', 'id' => ++$nextId, 'method' => 'tools/list' ), $nextId );
+// The list may come in pages: follow nextCursor like a client must.
+$listed    = array();
+$cursor    = null;
+$pages     = 0;
+$listStart = microtime( true );
+do
+{
+    $list = rpc( $pipes, array( 'jsonrpc' => '2.0', 'id' => ++$nextId, 'method' => 'tools/list' )
+        + ( $cursor !== null ? array( 'params' => array( 'cursor' => $cursor ) ) : array() ), $nextId );
+    $listed = array_merge( $listed, (array)( $list['result']['tools'] ?? array() ) );
+    $cursor = $list['result']['nextCursor'] ?? null;
+    $pages++;
+}
+while ( is_string( $cursor ) && $cursor !== '' && $pages < 100 );
+fwrite( STDOUT, sprintf( "  info  tools/list: %d tools in %d page(s), %d ms\n", count( $listed ), $pages, (int)round( ( microtime( true ) - $listStart ) * 1000 ) ) );
+
 $toolNames = array();
 $schemas   = array();
+// Old ez_* names ([Compatibility] LegacyToolNames) are aliases of contract
+// tools, not tools of their own; they are checked in a section of their own.
+$aliasNames = array();
+// The generated service tools are checked by the "generated" section.
+$generatedNames = array();
 
-foreach ( $list['result']['tools'] ?? array() as $tool )
+foreach ( $listed as $tool )
 {
-    $toolNames[]                  = $tool['name'] ?? '?';
-    $schemas[$tool['name'] ?? ''] = $tool;
+    $name = $tool['name'] ?? '?';
+    $schemas[$name] = $tool;
+    if ( str_starts_with( $name, 'ez_' ) )
+    {
+        $aliasNames[] = $name;
+        continue;
+    }
+    if ( str_starts_with( $name, 'exp_svc_' ) )
+    {
+        $generatedNames[] = $name;
+        continue;
+    }
+    $toolNames[] = $name;
 }
+
+// What the server says its selection left out, with the reason.
+$serverTools = callTool( $pipes, 'exp_system_info' )['tools'] ?? array();
+$leftOut     = (array)( $serverTools['not_registered'] ?? array() );
 
 // The write mode registers the read-only tools as well.
 $expected = array();
@@ -428,6 +491,11 @@ foreach ( $contract['tools'] ?? array() as $name => $spec )
 {
     if ( ( $spec['mode'] ?? '' ) === 'read_only' || $mode === 'write' )
     {
+        if ( isset( $leftOut[$name] ) && !in_array( $name, $toolNames, true ) )
+        {
+            fwrite( STDOUT, "  skip  {$name} is not registered: {$leftOut[$name]}\n" );
+            continue;
+        }
         $expected[] = $name;
     }
 }
@@ -470,9 +538,77 @@ check( 'every tool carries a description', $undescribed === array(), implode( ',
 check( 'required inputs match the contract', $wrongInput === array(), implode( '; ', $wrongInput ) );
 
 check(
-    'ez_ini_resolve advertises the optional siteaccess parameter',
-    isset( $schemas['ez_ini_resolve']['inputSchema']['properties']['siteaccess'] )
+    'exp_ini_resolve advertises the optional siteaccess parameter',
+    isset( $schemas['exp_ini_resolve']['inputSchema']['properties']['siteaccess'] )
 );
+
+// ── old tool names ───────────────────────────────────────────────────────────
+// Up to 0.2.0 the tools were called ez_*. With [Compatibility]
+// LegacyToolNames enabled (exp_system_info reports it) every tool is
+// registered under its old name too, deprecated, with the same input and
+// the same result plus a note; disabled, an old name is an unknown tool.
+$legacyOn = ( callTool( $pipes, 'exp_system_info' )['legacy_tool_names'] ?? null ) === true;
+fwrite( STDOUT, "\n-- old tool names (" . ( $legacyOn ? 'enabled' : 'disabled' ) . ") --\n" );
+
+if ( $legacyOn )
+{
+    $expectedAliases = array();
+    foreach ( $toolNames as $name )
+    {
+        // Only the tools of 0.2.0 had an ez_* name ("alias": true in the contract).
+        if ( str_starts_with( $name, 'exp_' ) && !empty( $contract['tools'][$name]['alias'] ) )
+        {
+            $expectedAliases[] = 'ez_' . substr( $name, strlen( 'exp_' ) );
+        }
+    }
+    $missingAliases = array_values( array_diff( $expectedAliases, $aliasNames ) );
+    $strayAliases   = array_values( array_diff( $aliasNames, $expectedAliases ) );
+    check( 'every 0.2.0 tool is registered under its old ez_ name too', $missingAliases === array(), 'missing: ' . implode( ', ', $missingAliases ) );
+    check( 'no old name is registered without its current tool', $strayAliases === array(), implode( ', ', $strayAliases ) );
+
+    $notDeprecated = array();
+    $otherSchema   = array();
+    foreach ( $aliasNames as $alias )
+    {
+        $current = 'exp_' . substr( $alias, strlen( 'ez_' ) );
+        if ( !str_starts_with( (string)( $schemas[$alias]['description'] ?? '' ), 'Deprecated' ) )
+        {
+            $notDeprecated[] = $alias;
+        }
+        if ( json_encode( $schemas[$alias]['inputSchema'] ?? null ) !== json_encode( $schemas[$current]['inputSchema'] ?? null ) )
+        {
+            $otherSchema[] = $alias;
+        }
+    }
+    check( 'every old name is described as deprecated', $notDeprecated === array(), implode( ', ', $notDeprecated ) );
+    check( 'every old name takes the input of its current tool', $otherSchema === array(), implode( ', ', $otherSchema ) );
+
+    $legacyCall = rpc( $pipes, array(
+        'jsonrpc' => '2.0',
+        'id'      => ++$nextId,
+        'method'  => 'tools/call',
+        'params'  => array( 'name' => 'ez_system_info', 'arguments' => new stdClass() ),
+    ), $nextId );
+    $legacyContent = (array)( $legacyCall['result']['content'] ?? array() );
+    $legacyPayload = json_decode( (string)( $legacyContent[0]['text'] ?? '' ), true );
+    $legacyNote    = (string)( end( $legacyContent )['text'] ?? '' );
+    check(
+        'ez_system_info answers with the result of exp_system_info',
+        ( $legacyCall['result']['isError'] ?? true ) === false
+            && is_array( $legacyPayload ) && ( $legacyPayload['active_siteaccess'] ?? null ) === $siteAccess
+    );
+    check(
+        'the answer to an old name carries a deprecation note naming the new one',
+        count( $legacyContent ) >= 2 && str_contains( $legacyNote, 'exp_system_info' ) && str_contains( $legacyNote, 'Deprecated' ),
+        $legacyNote
+    );
+}
+else
+{
+    check( 'no old ez_ name is registered', $aliasNames === array(), implode( ', ', $aliasNames ) );
+    $legacyCall = callToolRaw( $pipes, 'ez_system_info' );
+    check( 'a call through an old name is refused', $legacyCall['answered'] && $legacyCall['transport'], (string)$legacyCall['error'] );
+}
 
 // ── contract cases ───────────────────────────────────────────────────────────
 fwrite( STDOUT, "\n-- cases --\n" );
@@ -488,7 +624,28 @@ foreach ( $contract['cases'] ?? array() as $case )
         continue;
     }
 
+    if ( isset( $leftOut[$case['tool']] ) && !in_array( $case['tool'], $toolNames, true ) )
+    {
+        continue;
+    }
+
     $raw      = callToolRaw( $pipes, (string)$case['tool'], (array)( $case['arguments'] ?? array() ) );
+
+    // A tool that needs a kernel class or an extension this installation
+    // does not have (an older kernel, no expservices) says so instead of
+    // answering. That is not a failure of the tool; the case is skipped and
+    // the tool needs no positive case.
+    $answerText = json_encode( array( $raw['error'] ?? null, $raw['data'] ?? null ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+    if ( preg_match( '/needs ([^.,]+?), which is not available in this installation/', (string)$answerText, $missing ) )
+    {
+        fwrite( STDOUT, "  skip  {$case['tool']}: {$case['name']} -- needs {$missing[1]}, which is missing here\n" );
+        if ( !isset( $positive[$case['tool']] ) )
+        {
+            $exclusions[$case['tool']] = "needs {$missing[1]}, which this installation does not have";
+        }
+        continue;
+    }
+
     $problems = evaluateCase( $case, $raw );
 
     check( "{$case['tool']}: {$case['name']}", $problems === array(), implode( '; ', $problems ) );
@@ -526,18 +683,90 @@ foreach ( $expected as $name )
 }
 check( 'every tool passed a positive case', $uncovered === array(), 'uncovered: ' . implode( ', ', $uncovered ) );
 
-// ── calls that depend on an earlier answer ───────────────────────────────────
-fwrite( STDOUT, "\n-- chained --\n" );
+// ── generated service tools ──────────────────────────────────────────────────
+//
+// One tool per expservices service would be some thousand cases; the
+// contract holds a generic probe instead: the server reports how many it
+// registered, a few read services answer, and a write service that is not
+// on [Services] AllowedWriteServices[] is refused.
+$generated = (array)( $contract['generated'] ?? array() );
+fwrite( STDOUT, "\n-- generated service tools --\n" );
+$features = callTool( $pipes, 'exp_system_info' )['features'] ?? array();
+$bridgeOn = ( $features['expservices'] ?? false ) === true && ( $serverTools['services_error'] ?? 'x' ) === '';
 
-$account = callTool( $pipes, 'ez_user_get', array( 'login' => 'admin' ) );
-if ( !empty( $account['user_id'] ) )
+if ( !$bridgeOn )
 {
-    $byId = callTool( $pipes, 'ez_user_get', array( 'user_id' => (int)$account['user_id'] ) );
-    check( 'ez_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
+    check( 'no generated tool without the bridge', $generatedNames === array(), count( $generatedNames ) . ' registered' );
+    fwrite( STDOUT, '  skip  generated tools: ' . ( ( $features['expservices'] ?? false ) ? (string)( $serverTools['services_error'] ?? '' ) : 'expservices is not active' ) . "\n" );
 }
 else
 {
-    check( 'ez_user_get resolves a user id', false, 'no user_id for admin to look up' );
+    $reported = (int)( $serverTools['generated_read'] ?? 0 ) + (int)( $serverTools['generated_write'] ?? 0 );
+    check( 'the listed generated tools match the count the server reports', $reported === count( $generatedNames ),
+           "reported {$reported}, listed " . count( $generatedNames ) );
+
+    $badNames = array_filter( $generatedNames, static function ( $n ) { return !preg_match( '/^exp_svc_[a-z0-9_]{1,56}$/', $n ); } );
+    check( 'generated tool names are exp_svc_[a-z0-9_], 64 characters at most', $badNames === array(), implode( ', ', $badNames ) );
+
+    if ( $generatedNames === array() )
+    {
+        fwrite( STDOUT, "  skip  the profile registers no generated tool\n" );
+    }
+    else
+    {
+        check( 'generated read tools are registered', (int)( $serverTools['generated_read'] ?? 0 ) >= (int)( $generated['min_read'] ?? 1 ),
+               'generated_read ' . (int)( $serverTools['generated_read'] ?? 0 ) );
+
+        $badSchema = array();
+        foreach ( $generatedNames as $name )
+        {
+            $schema = $schemas[$name]['inputSchema'] ?? null;
+            if ( !is_array( $schema ) || ( $schema['type'] ?? '' ) !== 'object' || trim( (string)( $schemas[$name]['description'] ?? '' ) ) === '' )
+            {
+                $badSchema[] = $name;
+            }
+        }
+        check( 'every generated tool has a description and an object input schema', $badSchema === array(), implode( ', ', array_slice( $badSchema, 0, 5 ) ) );
+
+        foreach ( (array)( $generated['cases'] ?? array() ) as $case )
+        {
+            $case = substitute( $case, $siteAccess );
+            if ( !in_array( $mode, (array)( $case['modes'] ?? array( 'read_only', 'write' ) ), true ) )
+            {
+                continue;
+            }
+            if ( !in_array( $case['tool'], $generatedNames, true ) && !in_array( $case['tool'], $toolNames, true ) )
+            {
+                fwrite( STDOUT, "  skip  {$case['tool']}: not registered by this profile\n" );
+                continue;
+            }
+            $raw      = callToolRaw( $pipes, (string)$case['tool'], (array)( $case['arguments'] ?? array() ) );
+            $problems = evaluateCase( $case, $raw );
+            check( "{$case['tool']}: {$case['name']}", $problems === array(), implode( '; ', $problems ) );
+        }
+    }
+
+    // A generated write tool exists only behind the write gate and the
+    // allowlist; in read-only mode none may be registered.
+    if ( $mode === 'read_only' )
+    {
+        $writeTools = (int)( $serverTools['generated_write'] ?? 0 );
+        check( 'no generated write tool on a read-only server', $writeTools === 0, "{$writeTools} registered" );
+    }
+}
+
+// ── calls that depend on an earlier answer ───────────────────────────────────
+fwrite( STDOUT, "\n-- chained --\n" );
+
+$account = callTool( $pipes, 'exp_user_get', array( 'login' => 'admin' ) );
+if ( !empty( $account['user_id'] ) )
+{
+    $byId = callTool( $pipes, 'exp_user_get', array( 'user_id' => (int)$account['user_id'] ) );
+    check( 'exp_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
+}
+else
+{
+    check( 'exp_user_get resolves a user id', false, 'no user_id for admin to look up' );
 }
 
 // ── siteaccess parameter and state bleed ─────────────────────────────────────
@@ -548,11 +777,11 @@ else
 // "asking for it leaves the booted one answering identically as before".
 fwrite( STDOUT, "\n-- siteaccess alternation --\n" );
 
-$info     = callTool( $pipes, 'ez_system_info' );
-$ini      = callTool( $pipes, 'ez_ini_resolve', array(
+$info     = callTool( $pipes, 'exp_system_info' );
+$ini      = callTool( $pipes, 'exp_ini_resolve', array(
     'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
 ) );
-$iniArray = callTool( $pipes, 'ez_ini_resolve', array(
+$iniArray = callTool( $pipes, 'exp_ini_resolve', array(
     'file' => 'site.ini', 'block' => 'ExtensionSettings', 'setting' => 'ActiveExtensions',
 ) );
 
@@ -568,22 +797,22 @@ if ( $other === null )
 }
 else
 {
-    $iniOther = callTool( $pipes, 'ez_ini_resolve', array(
+    $iniOther = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
         'siteaccess' => $other,
     ) );
     check(
-        "ez_ini_resolve answers for {$other}",
+        "exp_ini_resolve answers for {$other}",
         ( $iniOther['siteaccess'] ?? null ) === $other && isset( $iniOther['value'] ),
         'got: ' . var_export( $iniOther, true )
     );
     check(
-        "ez_ini_resolve reports a different SiteName for {$other}",
+        "exp_ini_resolve reports a different SiteName for {$other}",
         ( $iniOther['value'] ?? null ) !== ( $ini['value'] ?? null ),
         'both siteaccesses reported ' . var_export( $ini['value'] ?? null, true )
     );
 
-    $iniBack = callTool( $pipes, 'ez_ini_resolve', array(
+    $iniBack = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
     ) );
     check(
@@ -594,10 +823,10 @@ else
 
     // The array path exercises groupPlacements(), which is the destructive
     // read; a whole block exercises it across every setting at once.
-    callTool( $pipes, 'ez_ini_resolve', array(
+    callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'ExtensionSettings', 'siteaccess' => $other,
     ) );
-    $iniArrayBack = callTool( $pipes, 'ez_ini_resolve', array(
+    $iniArrayBack = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'ExtensionSettings', 'setting' => 'ActiveExtensions',
     ) );
     check(
@@ -605,9 +834,9 @@ else
         $iniArrayBack === $iniArray
     );
 
-    $tplBefore = callTool( $pipes, 'ez_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
-    callTool( $pipes, 'ez_ini_resolve', array( 'file' => 'site.ini', 'siteaccess' => $other ) );
-    $tplAfter = callTool( $pipes, 'ez_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
+    $tplBefore = callTool( $pipes, 'exp_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
+    callTool( $pipes, 'exp_ini_resolve', array( 'file' => 'site.ini', 'siteaccess' => $other ) );
+    $tplAfter = callTool( $pipes, 'exp_template_resolve', array( 'template' => 'node/view/full.tpl' ) );
     check(
         'template resolution survives a foreign-siteaccess INI read',
         $tplBefore === $tplAfter && !empty( $tplAfter['resolved'] ),
@@ -628,7 +857,7 @@ if ( $mode === 'read_only' )
         'jsonrpc' => '2.0',
         'id'      => ++$nextId,
         'method'  => 'tools/call',
-        'params'  => array( 'name' => 'ez_content_write', 'arguments' => array( 'action' => 'delete', 'node_id' => 2 ) ),
+        'params'  => array( 'name' => 'exp_content_write', 'arguments' => array( 'action' => 'delete', 'node_id' => 2 ) ),
     ), $nextId );
 
     check(

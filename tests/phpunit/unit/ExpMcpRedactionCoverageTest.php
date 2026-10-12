@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Kein Werkzeug gibt an der Schwärzung vorbei aus (#756).
+ *
+ * Die Schwärzung sitzt in `expMcpToolBase::guard()`. Das hält nur, solange
+ *   1. jeder registrierte Handler nichts anderes tut, als eine `run*`-Methode
+ *      eines Werkzeugs aufzurufen und deren Ergebnis zurückzugeben, und
+ *   2. jede öffentliche Methode eines Werkzeugs mit `return $this->guard(`
+ *      beginnt.
+ * Beides prüft dieser Test am Quelltext. Wer ein Werkzeug anders registriert
+ * oder eine Methode ohne `guard()` schreibt, bekommt ihn rot — statt eines
+ * Werkzeugs, das Geheimnisse ungeschwärzt ausgibt und dabei funktioniert.
+ *
+ * Dazu 3.: `guard()` schwärzt wirklich (nicht nur, dass es aufgerufen wird).
+ */
+final class ExpMcpRedactionCoverageTest extends TestCase
+{
+    private static function expMcpDir(): string
+    {
+        return dirname(__DIR__, 3);
+    }
+
+    /** Quelltext ohne Kommentare, damit ein auskommentiertes guard() nicht zählt. */
+    private static function code(string $source): string
+    {
+        $out = '';
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $out .= is_array($token) ? $token[1] : $token;
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, ReflectionClass> */
+    private static function toolClasses(): array
+    {
+        $classes = [];
+        foreach (get_declared_classes() as $class) {
+            $ref = new ReflectionClass($class);
+            if ($ref->isSubclassOf('expMcpToolBase') && !$ref->isAnonymous()
+                && str_starts_with((string) $ref->getFileName(), self::expMcpDir() . '/classes/tools/')) {
+                $classes[$class] = $ref;
+            }
+        }
+
+        return $classes;
+    }
+
+    public function testEveryToolFileIsLoaded(): void
+    {
+        $loaded = array_map(static fn (ReflectionClass $r) => $r->getFileName(), self::toolClasses());
+
+        foreach (glob(self::expMcpDir() . '/classes/tools/*.php') ?: [] as $file) {
+            if (basename($file) === 'expmcptoolbase.php') {
+                continue;
+            }
+            self::assertContains(realpath($file), array_map('realpath', $loaded), basename($file) . ' declares no expMcpToolBase subclass');
+        }
+    }
+
+    public function testEveryPublicToolMethodReturnsThroughGuard(): void
+    {
+        $checked = 0;
+
+        foreach (self::toolClasses() as $class => $ref) {
+            foreach ($ref->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->isStatic() || $method->isConstructor() || $method->getDeclaringClass()->getName() !== $class) {
+                    continue;
+                }
+
+                $lines = file((string) $method->getFileName());
+                $body  = implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+                $body  = self::code('<?php ' . $body);
+
+                // A setter that returns nothing hands nothing to the client.
+                if (!preg_match('/\breturn\b/', $body) && (string) $method->getReturnType() !== 'mixed') {
+                    continue;
+                }
+
+                // Der erste return des Rumpfs muss guard() sein; was davor
+                // steht, darf rechnen, aber nichts zurückgeben.
+                self::assertMatchesRegularExpression(
+                    '/^(?:(?!\breturn\b).)*\breturn\s+\$this->guard\s*\(/s',
+                    $body,
+                    "{$class}::{$method->getName()} returns without \$this->guard() — its output would bypass expMcpRedactor"
+                );
+                $checked++;
+            }
+        }
+
+        self::assertGreaterThanOrEqual(18, $checked, 'fewer run methods than registered tools — did the scan break?');
+    }
+
+    public function testEveryRegisteredHandlerOnlyCallsARunMethod(): void
+    {
+        $source = self::code((string) file_get_contents(self::expMcpDir() . '/classes/expmcpserverfactory.php'));
+
+        // Variable → Klasse, aus "$x = new expMcpFooTool(".
+        preg_match_all('/\$(\w+)\s*=\s*new\s+(expMcp\w+Tool)\s*\(/', $source, $assignments, PREG_SET_ORDER);
+        $classOf = [];
+        foreach ($assignments as [, $var, $class]) {
+            $classOf[$var] = $class;
+        }
+
+        // Tools are registered through addTool(), which calls withTool() once
+        // for the name and, with [Compatibility] LegacyToolNames, once more
+        // for the old ez_* name. Its only withTool() calls pass $make(...)
+        // with the identity function and with deprecatedAnswer(), which puts
+        // the unchanged result first and appends a fixed note.
+        $addTool = substr($source, (int) strpos($source, 'private function addTool('));
+        $addTool = substr($addTool, 0, (int) strpos($addTool, 'private static function deprecatedAnswer('));
+        self::assertSame(2, preg_match_all('/->withTool\s*\(\s*\$make\s*\(/', $addTool), 'addTool() registers something other than $make(...)');
+        // The one other withTool() registers the generated service tools:
+        // its handler may only pass the arguments to invokeRead() or
+        // invokeWrite(), both of which return through guard().
+        self::assertSame(3, preg_match_all('/->withTool\s*\(/', $source), 'withTool() is called outside addTool() and the service registration');
+        self::assertSame(1, preg_match_all('/->withTool\s*\(\s*\$factory\s*\(\s*\$call\s*\)/', $source), 'the service tools are registered with something other than $factory( $call )');
+        self::assertMatchesRegularExpression(
+            '/\$call\s*=\s*\$definition\[\'write\'\]\s*\?\s*static\s+function\s*\(\s*array\s+\$values\s*\)\s*use\s*\(\s*\$tool\s*,\s*\$definition\s*\)\s*\{\s*return\s+\$tool->invokeWrite\s*\(\s*\$definition\s*,\s*\$values\s*\)\s*;\s*\}\s*:\s*static\s+function\s*\(\s*array\s+\$values\s*\)\s*use\s*\(\s*\$tool\s*,\s*\$definition\s*\)\s*\{\s*return\s+\$tool->invokeRead\s*\(\s*\$definition\s*,\s*\$values\s*\)\s*;\s*\}\s*;/s',
+            $source,
+            'the service tool handler does more than call invokeRead()/invokeWrite()'
+        );
+
+        $chunks = preg_split('/\$this->addTool\s*\(/', $source) ?: [];
+        array_shift($chunks);
+
+        $names = [];
+        foreach ($chunks as $chunk) {
+            $handler = substr($chunk, 0, (int) strpos($chunk, 'name:'));
+            self::assertMatchesRegularExpression(
+                '/^\s*\$builder\s*,\s*static\s+fn\s*\(\s*Closure\s+\$answer\s*\)\s*=>\s*static\s+function\s*\([^{]*\)\s*use\s*\(\s*\$(\w+)\s*,\s*\$answer\s*\)\s*\{\s*return\s+\$answer\s*\(\s*\$\1->(run\w*)\s*\([^;]*\)\s*\)\s*;\s*\}\s*,\s*$/s',
+                $handler,
+                "a registered handler does more than return a tool's run method:\n{$handler}"
+            );
+            preg_match('/use\s*\(\s*\$(\w+)\s*,\s*\$answer\s*\).*?->(run\w*)\s*\(/s', $handler, $m);
+            [, $var, $method] = $m;
+
+            self::assertArrayHasKey($var, $classOf, "\${$var} is not a tool created in the factory");
+            self::assertTrue(is_subclass_of($classOf[$var], 'expMcpToolBase'), "{$classOf[$var]} does not extend expMcpToolBase");
+            self::assertTrue(method_exists($classOf[$var], $method), "{$classOf[$var]}::{$method} does not exist");
+
+            preg_match("/name:\s*'([^']+)'/", $chunk, $n);
+            $names[] = $n[1] ?? '?';
+        }
+
+        $contract = json_decode((string) file_get_contents(self::expMcpDir() . '/tests/acceptance-cases.json'), true);
+        $expected = array_keys($contract['tools']);
+        sort($expected);
+        sort($names);
+        self::assertSame($expected, $names, 'registered tools differ from the tool contract');
+    }
+
+    public function testEveryClassIsLoadedByTheServerAndTheAutoloadMap(): void
+    {
+        $server   = (string) file_get_contents(self::expMcpDir() . '/bin/php/server.php');
+        $autoload = (string) file_get_contents(self::expMcpDir() . '/autoloads/expmcp_autoloads.php');
+
+        // Not needed by the server process: the in-process bridge runs inside
+        // a web request, and the audit branch is loaded by expAudit through
+        // the autoload map, by the name audit.ini gives it.
+        $notInServer = ['classes/expmcpbridge.php', 'classes/expmcpauditbranch.php'];
+        $toolsGlob   = str_contains($server, "glob( \$rootDir . '/extension/expmcp/classes/tools/expmcp*tool.php' )");
+
+        foreach (array_merge(glob(self::expMcpDir() . '/classes/*.php') ?: [], glob(self::expMcpDir() . '/classes/tools/*.php') ?: []) as $file) {
+            $relative = substr($file, strlen(self::expMcpDir()) + 1);
+            $byGlob   = $toolsGlob && preg_match('#^classes/tools/expmcp\w*tool\.php$#', $relative);
+            if (!in_array($relative, $notInServer, true) && !$byGlob) {
+                self::assertTrue(
+                    str_contains($server, "'{$relative}'") || str_contains($server, "'/extension/expmcp/{$relative}'"),
+                    "{$relative} is not required by bin/php/server.php"
+                );
+            }
+            self::assertStringContainsString("extension/expmcp/{$relative}'", $autoload, "{$relative} is missing from autoloads/expmcp_autoloads.php");
+        }
+    }
+
+    public function testGuardRedactsWhatTheToolReturns(): void
+    {
+        $ini  = new eZINI('expmcp.ini', ['Security' => ['AllowedSiteAccesses' => ['sa']]]);
+        $tool = new class (new expMcpSecurity($ini, false), new Psr\Log\NullLogger(), 'sa', $ini) extends expMcpToolBase {
+            public function run(): mixed
+            {
+                return $this->guard(static fn () => [
+                    'ApiKey' => 'Q7mW2xK9pL4vN8rT3zA1',
+                    'line'   => 'GET https://u:H6jW1eY5uI0oZq8@host/x',
+                ]);
+            }
+        };
+
+        $json = (string) json_encode($tool->run());
+
+        self::assertStringNotContainsString('Q7mW2x', $json);
+        self::assertStringNotContainsString('H6jW1e', $json);
+    }
+}

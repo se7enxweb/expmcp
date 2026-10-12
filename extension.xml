@@ -1,5 +1,63 @@
-<?xml version="1.0" encoding="utf-8"?>
-<extension name="ezmcp">
-  <summary>MCP server exposing the Exponential kernel as agent tools (stdio + streamable HTTP)</summary>
-  <license>GPL-2.0</license>
-</extension>
+<?xml version="1.0" encoding="utf-8" ?>
+<software>
+    <metadata>
+        <name>expmcp: MCP server for Exponential</name>
+        <version>0.3.1</version>
+        <copyright>Copyright (C) 2026 the expmcp contributors. All rights reserved.</copyright>
+        <license>GNU General Public License v2.0 (or any later version)</license>
+        <info_url>https://github.com/ekked/ezmcp</info_url>
+        <summary>MCP server exposing the Exponential kernel as agent tools (stdio + streamable HTTP), with the admin module Setup &gt; MCP</summary>
+
+        <software>
+            <uses>
+                <name>php-mcp/server</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2025 Kyrian Obikwelu</copyright>
+                <info_url>https://github.com/php-mcp/server</info_url>
+                <version>3.3.0</version>
+            </uses>
+            <uses>
+                <name>php-mcp/schema</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2025 Kyrian Obikwelu</copyright>
+                <info_url>https://github.com/php-mcp/schema</info_url>
+                <version>1.0.2</version>
+            </uses>
+            <uses>
+                <name>ReactPHP (event-loop, http, socket, stream, promise, dns, cache)</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2012 Christian Lück, Cees-Jan Kiewiet, Jan Sorgalla, Chris Boden, Igor Wiedler</copyright>
+                <info_url>https://reactphp.org/</info_url>
+                <version>event-loop 1.6.0, http 1.11.1, socket 1.17.0, stream 1.4.0, promise 3.3.0, dns 1.14.0, cache 1.2.0</version>
+            </uses>
+            <uses>
+                <name>Opis JSON Schema (with opis/string, opis/uri)</name>
+                <license>Apache License 2.0</license>
+                <copyright>Copyright (c) Zindex Software</copyright>
+                <info_url>https://opis.io/json-schema</info_url>
+                <version>2.6.0</version>
+            </uses>
+            <uses>
+                <name>phpDocumentor ReflectionDocBlock, TypeResolver, ReflectionCommon</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2010 Mike van Riel</copyright>
+                <info_url>https://www.phpdoc.org/</info_url>
+                <version>5.6.7</version>
+            </uses>
+            <uses>
+                <name>Symfony Finder</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2004-present Fabien Potencier</copyright>
+                <info_url>https://symfony.com/components/Finder</info_url>
+                <version>7.4.20</version>
+            </uses>
+            <uses>
+                <name>Evenement</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2011 Igor Wiedler</copyright>
+                <info_url>https://github.com/igorw/evenement</info_url>
+                <version>3.0.2</version>
+            </uses>
+        </software>
+    </metadata>
+</software>
