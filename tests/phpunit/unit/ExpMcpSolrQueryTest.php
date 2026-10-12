@@ -100,6 +100,39 @@ final class ExpMcpSolrQueryTest extends TestCase
         self::assertSame(['xcjf'], expMcpSolrQueryTool::crossCoreParts(['_query_:"{!\\u0078cjf from=id to=id}*:*"']));
     }
 
+    public function testParsersThatReadOtherDocumentsAreNamedWhileRedacting(): void
+    {
+        self::assertSame(['{!join}'], expMcpSolrQueryTool::unsafeQueryParts(['{!join from=meta_owner_id_si to=meta_id_si}attr_user_account_email_s:a*']));
+        self::assertSame(['{!graph}'], expMcpSolrQueryTool::unsafeQueryParts(['_query_:"{!graph from=a to=b}x:y"']));
+        self::assertSame(['{!child}'], expMcpSolrQueryTool::unsafeQueryParts(['{!child of=\'*:*\'}x:y']));
+        self::assertSame(['{!mlt}'], expMcpSolrQueryTool::unsafeQueryParts(['{!type=mlt qf=ezf_df_text}abc']));
+        self::assertSame(['{!join}'], expMcpSolrQueryTool::unsafeQueryParts(['{!tag=\'}\' type=join from=a to=b}x:y']));
+        self::assertSame(['{!parent}'], expMcpSolrQueryTool::unsafeQueryParts(['{!bool must=\'{!pa\\u0072ent which=*:*}x\'}']));
+        self::assertSame(['docfreq()', 'ttf()'], expMcpSolrQueryTool::unsafeQueryParts(['{!frange l=1}docfreq(attr_user_account_login_s,\'admin\')', 'ttf(ezf_df_text,\'x\') desc']));
+    }
+
+    public function testOrdinaryQueriesPassWhileRedacting(): void
+    {
+        self::assertSame([], expMcpSolrQueryTool::unsafeQueryParts([
+            '*:*', 'meta_class_identifier_ms:file AND Bruch', '{!knn f=chunk_vector_4096_dv topK=3}[0.1]',
+            '{!tag=a}content_type_s:pdf_page', '{!cache=false}id:x', '{!frange l=0 u=5}field(meta_page_i_i)',
+            'meta_type_s:x', 'meta_modified_dt desc', '{!terms f=id}a,b',
+        ]));
+    }
+
+    public function testUnresolvableEscapesFailClosed(): void
+    {
+        self::assertNull(expMcpSolrQueryTool::unescapeFully(str_repeat('\\', 1 << 17) . 'x'));
+        self::assertSame(['unresolvable escapes'], expMcpSolrQueryTool::crossCoreParts([str_repeat('\\', 1 << 17) . 'x']));
+        self::assertSame('fromIndex=', expMcpSolrQueryTool::unescapeFully('from\\Inde\\u0078='));
+    }
+
+    public function testJoinIsRefusedThroughRunWhileRedacting(): void
+    {
+        $out = $this->tool()->run('*:*', ['{!join from=a to=b}attr_user_account_email_s:a*']);
+        self::assertStringContainsString('{!join}', $out['error'] ?? '');
+    }
+
     public function testUserDocumentsAreFilteredOutOfTheQuery(): void
     {
         self::assertSame('-meta_class_identifier_ms:("user" OR "my\"class")',

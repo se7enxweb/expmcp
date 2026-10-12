@@ -55,6 +55,20 @@ class expMcpSolrQueryTool extends expMcpToolBase
      */
     const USER_DOC_KEPT_FIELDS = array( 'id', 'content_type_s', 'timestamp', '_version_', 'score' );
 
+    /**
+     * The query parsers ({!type ...}) allowed while personal data is
+     * redacted: each of them matches only the documents it returns, so the
+     * filter on user documents holds. join, graph, parent, child and the
+     * like run an inner query over every document and are refused.
+     */
+    const REDACTED_PARSERS = array(
+        'lucene', 'edismax', 'dismax', 'field', 'term', 'terms', 'prefix', 'raw',
+        'knn', 'frange', 'func', 'boost', 'bool', 'complexphrase',
+    );
+
+    /** Functions over the whole index; their value counts user documents too. */
+    const INDEX_STAT_FUNCTIONS = array( 'docfreq', 'totaltermfreq', 'ttf', 'sumtotaltermfreq', 'sttf', 'idf' );
+
     public static function description()
     {
         return 'Runs a read-only query against the Solr core used by ezfind and returns the matching '
@@ -131,13 +145,33 @@ class expMcpSolrQueryTool extends expMcpToolBase
             }
 
             $filters = is_array( $fq ) ? array_values( array_map( 'strval', $fq ) ) : array();
-            $crossCore = self::crossCoreParts( array_merge( array( (string)$q, (string)$sort ), $filters ) );
+            $parts   = array_merge( array( (string)$q, (string)$sort ), $filters );
+            $crossCore = self::crossCoreParts( $parts );
             if ( $crossCore !== array() )
             {
                 return array(
                     'error' => 'Refused: the query reaches into another core (' . implode( ', ', $crossCore ) . ').',
                     'hint'  => 'This tool reads the core of this siteaccess only.',
                 );
+            }
+
+            // While personal data is redacted, user documents are filtered out
+            // below. A parser that maps the hits of an inner query onto other
+            // documents (join, graph, block join) or a function over the whole
+            // index (docfreq, ttf, ...) would still read them; only parsers
+            // that match the documents they return are let through.
+            $personal = $this->redacting();
+            if ( $personal )
+            {
+                $unsafe = self::unsafeQueryParts( $parts );
+                if ( $unsafe !== array() )
+                {
+                    return array(
+                        'error' => 'Refused while personal data is redacted: ' . implode( ', ', $unsafe ) . '.',
+                        'hint'  => 'Allowed local params: ' . implode( ', ', self::REDACTED_PARSERS )
+                                 . '; no index statistics functions. They would read documents of user classes past the filter.',
+                    );
+                }
             }
 
             $params = array(
@@ -156,7 +190,6 @@ class expMcpSolrQueryTool extends expMcpToolBase
             // data is redacted -- otherwise an fl without it would let the
             // full text of user documents through -- and dropped again when
             // it was not asked for.
-            $personal   = $this->redacting();
             $addedClass = $personal && !self::fieldRequested( $fields, 'meta_class_identifier_ms' );
             if ( $addedClass )
             {
@@ -345,6 +378,11 @@ class expMcpSolrQueryTool extends expMcpToolBase
             // fromInde\u0078= is fromIndex= there. Every level of nesting
             // unescapes once more.
             $part = self::unescapeFully( (string)$part );
+            if ( $part === null )
+            {
+                $found[] = 'unresolvable escapes';
+                continue;
+            }
             // Every way Solr offers into another core or collection: the
             // join's fromIndex, distributed search (shards), the
             // cross-collection join (method=crossCollection, the xcjf
@@ -364,22 +402,80 @@ class expMcpSolrQueryTool extends expMcpToolBase
     /**
      * A query string with Lucene's escapes resolved (\uXXXX and \c), as
      * often as they nest.
+     *
+     * @return string|null null when they cannot be resolved (a regex
+     *         failure, or nesting deeper than any real query): the caller
+     *         refuses then instead of checking still escaped text.
      */
     public static function unescapeFully( $text )
     {
         for ( $i = 0; $i < 16; $i++ )
         {
             $next = preg_replace_callback( '#\\\\(?:u([0-9A-Fa-f]{4})|(.))#su', function ( $m ) {
-                return ( $m[1] ?? '' ) !== '' ? mb_chr( hexdec( $m[1] ), 'UTF-8' ) : $m[2];
+                $char = ( $m[1] ?? '' ) !== '' ? mb_chr( hexdec( $m[1] ), 'UTF-8' ) : $m[2];
+
+                return $char === false ? '' : $char;
             }, $text );
-            if ( $next === null || $next === $text )
+            if ( $next === null )
             {
-                break;
+                return null;
+            }
+            if ( $next === $text )
+            {
+                return $text;
             }
             $text = $next;
         }
 
-        return $text;
+        return null;
+    }
+
+    /**
+     * Parts of q, fq or sort that would read documents of user classes past
+     * the filter: a local-params parser outside REDACTED_PARSERS (every
+     * {!name and every type=name, at any depth), or an index statistics
+     * function.
+     *
+     * @param string[] $parts
+     * @return string[]
+     */
+    public static function unsafeQueryParts( array $parts )
+    {
+        $found = array();
+        foreach ( $parts as $part )
+        {
+            $part = self::unescapeFully( (string)$part );
+            if ( $part === null )
+            {
+                $found[] = 'unresolvable escapes';
+                continue;
+            }
+            $types = array();
+            if ( preg_match_all( '#\{!\s*([A-Za-z_][\w.]*+)(?!\s*=)#', $part, $m ) )
+            {
+                $types = array_merge( $types, $m[1] );
+            }
+            if ( preg_match_all( '#(?<![\w.])type\s*=\s*[\'"]?([^\s\'"}]*)#i', $part, $m ) )
+            {
+                $types = array_merge( $types, $m[1] );
+            }
+            foreach ( $types as $type )
+            {
+                if ( !in_array( strtolower( $type ), self::REDACTED_PARSERS, true ) )
+                {
+                    $found[] = '{!' . $type . '}';
+                }
+            }
+            if ( preg_match_all( '#(?<![\w.])(' . implode( '|', self::INDEX_STAT_FUNCTIONS ) . ')\s*\(#i', $part, $m ) )
+            {
+                foreach ( $m[1] as $function )
+                {
+                    $found[] = strtolower( $function ) . '()';
+                }
+            }
+        }
+
+        return array_values( array_unique( $found ) );
     }
 
     /**

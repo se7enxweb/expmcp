@@ -392,7 +392,13 @@ customers, phone numbers, password hashes, session ids and tokens. It applies to
 - `exp_solr_query`: documents of user classes are filtered out of the query itself
   (`-meta_class_identifier_ms:(...)` as an extra `fq`). Redacting only the answer was not enough:
   `q`, `fq` and `sort` on their account or text fields, read back through `num_found` and the order
-  of the ids, gave the values away one letter at a time. A document that still slips through with
+  of the ids, gave the values away one letter at a time. For the same reason, while redaction is
+  on, only local-params parsers that match the documents they return are allowed (`lucene`,
+  `edismax`, `dismax`, `field`, `term`, `terms`, `prefix`, `raw`, `knn`, `frange`, `func`, `boost`,
+  `bool`, `complexphrase`); `join`, `graph`, `parent`, `child`, `mlt` and the rest run an inner query
+  over every document and are refused, as are the index statistics functions (`docfreq`, `ttf`,
+  `totaltermfreq`, `sumtotaltermfreq`, `sttf`, `idf`). Escapes that cannot be resolved are refused,
+  not checked half-resolved. A document that still slips through with
   an `attr_user_account_*` field keeps only its `meta_*`/`main_node_meta_*` fields, `id`,
   `content_type_s`, `timestamp`, `_version_` and `score`; e-mail addresses in every other document
   are masked.
