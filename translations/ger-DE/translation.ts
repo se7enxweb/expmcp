@@ -1005,4 +1005,47 @@
         <translation>angezeigt</translation>
     </message>
 </context>
+<context>
+    <name>extension/expmcp/rad</name>
+    <message>
+        <source>MCP tools</source>
+        <translation>MCP-Werkzeuge</translation>
+    </message>
+    <message>
+        <source>The native tools the server registers (expMcpServerFactory), each a class extending expMcpToolBase. The generated tools exp_svc_* are the remote services of expservices and are counted there.</source>
+        <translation>Die nativen Werkzeuge, die der Server registriert (expMcpServerFactory), jeweils eine Klasse, die expMcpToolBase erweitert. Die erzeugten Werkzeuge exp_svc_* sind die entfernten Dienste von expservices und werden dort gezählt.</translation>
+    </message>
+    <message>
+        <source>MCP tools of the in-process bridge</source>
+        <translation>MCP-Werkzeuge der prozessinternen Brücke</translation>
+    </message>
+    <message>
+        <source>The tools expMcpBridge runs as the signed-in user (expMcpBridge::TOOL_CLASSES); they are tools of the server, so not added again.</source>
+        <translation>Die Werkzeuge, die expMcpBridge als angemeldeter Benutzer ausführt (expMcpBridge::TOOL_CLASSES); es sind Werkzeuge des Servers, daher nicht erneut addiert.</translation>
+    </message>
+    <message>
+        <source>MCP tool profiles</source>
+        <translation>MCP-Werkzeugprofile</translation>
+    </message>
+    <message>
+        <source>The tool sets a server can be started with (expmcp.ini [ToolProfile_&lt;name&gt;]).</source>
+        <translation>Die Werkzeugsätze, mit denen ein Server gestartet werden kann (expmcp.ini [ToolProfile_&lt;Name&gt;]).</translation>
+    </message>
+    <message>
+        <source>MCP tools named by the profiles</source>
+        <translation>Von den Profilen genannte MCP-Werkzeuge</translation>
+    </message>
+    <message>
+        <source>Every tool a profile names (expmcp.ini [ToolProfile_&lt;name&gt;] Tools[]), each one the server registers; they are tools of the server, so not added again.</source>
+        <translation>Jedes Werkzeug, das ein Profil nennt (expmcp.ini [ToolProfile_&lt;Name&gt;] Tools[]), jeweils eines, das der Server registriert; es sind Werkzeuge des Servers, daher nicht erneut addiert.</translation>
+    </message>
+    <message>
+        <source>MCP allowlists</source>
+        <translation>MCP-Freigabelisten</translation>
+    </message>
+    <message>
+        <source>The siteaccesses, service domains, write services and native server functions the server may reach (expmcp.ini [Security] and [Services]); settings, not points, so not added to the total.</source>
+        <translation>Die Siteaccesses, Dienstbereiche, schreibenden Dienste und nativen Serverfunktionen, die der Server erreichen darf (expmcp.ini [Security] und [Services]); Einstellungen, keine Punkte, daher nicht zur Summe addiert.</translation>
+    </message>
+</context>
 </TS>

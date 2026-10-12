@@ -149,3 +149,20 @@ the installation is loaded first, so a package both provide (such as
 
 expmcp depends on no other extension. `exp_solr_query` needs ezfind on the
 siteaccess and reports its absence as a result rather than failing to start.
+
+## Registries in the extension point survey
+
+The kernel's extension point survey (Setup > RAD tools > Extension point survey, `setup/radsurvey/(show)/registries`)
+counts and checks the registries expmcp declares in `settings/rad.ini.append.php` (format: the kernel's
+`settings/rad.ini`, doc/bc/6.0/rad-extension-surface.md "Registries declared in rad.ini"):
+
+| Registry | Read from | Each entry must be |
+| --- | --- | --- |
+| `expmcp_tools` | `expMcpToolCatalog::nativeClasses()` (the registrations of `expMcpServerFactory`) | a class extending `expMcpToolBase` |
+| `expmcp_bridge_tools` | `expMcpBridge::tools()` | a class extending `expMcpToolBase` (listed, not added) |
+| `expmcp_profiles` | `[ToolProfile_<name>]` | any |
+| `expmcp_profile_tools` | `[ToolProfile_<name>] Tools[]` | a tool the server registers (listed, not added) |
+| `expmcp_allowlists` | `[Security] AllowedSiteAccesses[]`, `[Services] AllowedReadDomains[]`, `AllowedWriteServices[]`, `AllowedNativeFunctions[]` | any (listed, not added) |
+
+A profile naming a tool the server does not register is shown as broken. The generated tools `exp_svc_*` are not
+listed here: each is a remote service of expservices, counted by the kernel's registry of remote services.

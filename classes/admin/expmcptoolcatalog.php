@@ -277,6 +277,32 @@ class expMcpToolCatalog
         return $names;
     }
 
+    /**
+     * The native tools the server registers, as name => tool class, read from
+     * the factory's source alone: no tool class is loaded and no generated
+     * service tool is listed (those are the services of expservices, counted
+     * there). The registry "expmcp_tools" of settings/rad.ini.append.php
+     * (Setup > RAD tools > Extension point survey) reads this list.
+     *
+     * @return array name => class
+     */
+    public static function nativeClasses()
+    {
+        $file = expMcpAdmin::rootDir() . '/extension/expmcp/classes/expmcpserverfactory.php';
+        $source = is_file( $file ) ? (string)file_get_contents( $file ) : '';
+        $classes = array();
+        if ( preg_match_all( "/name:\s*'([a-z0-9_]+)'\s*,\s*description:\s*(expMcp[A-Za-z0-9_]+)::[A-Za-z0-9_]+\(\)/", $source, $matches, PREG_SET_ORDER ) )
+        {
+            foreach ( $matches as $m )
+            {
+                $classes[$m[1]] = $m[2];
+            }
+        }
+        ksort( $classes );
+
+        return $classes;
+    }
+
     public static function isReadOnly( $name )
     {
         return in_array( (string)$name, self::readOnlyNames(), true );
