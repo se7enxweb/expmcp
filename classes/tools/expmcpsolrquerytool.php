@@ -126,7 +126,7 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 return array(
                     'error' => 'Refused fl entries: ' . implode( ', ', $refused ) . '.',
                     'hint'  => 'fl takes field names and globs; of the pseudo fields only score and [explain] are allowed '
-                             . '(transformers such as [subquery] or [child] and local params are not).',
+                             . '(transformers such as [subquery] or [child], local params, functions, $references and name:field aliases are not).',
                 );
             }
 
@@ -301,7 +301,13 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 {
                     continue;
                 }
-                if ( strpbrk( $token, '[]{' ) !== false )
+                // Only field names and globs. Everything else Solr reads in fl
+                // is refused: transformers and local params ([...], {!...}),
+                // functions (...(...)), parameter references ($x) and aliases
+                // (name:field) -- an alias could put any field under a meta_*
+                // name, which the redaction of user documents keeps, or hide
+                // the class field it relies on.
+                if ( !preg_match( '#^[A-Za-z0-9_*?.\-]+$#', $token ) )
                 {
                     $refused[] = $token;
                 }

@@ -481,8 +481,10 @@ row. A field list is always sent: without one this core's request handler
 returns documents with no fields, which reads as "found but empty".
 
 **Refused requests.** Of the pseudo fields only `score` and `[explain]` are
-allowed in `fl`; any other entry with `[`, `]` or `{` (transformers such as
-`[child]` or `[subquery]`, function queries with local params) is refused
+allowed in `fl`; every entry that is not a field name or glob (transformers
+such as `[child]` or `[subquery]`, local params, functions, `$` references and
+`alias:field` renames, which could move any field under a `meta_*` name) is
+refused
 (`Refused fl entries: ...` with a `hint`). Every way into another core or
 collection in `q`, `fq` or `sort` is refused as well -- `fromIndex=`,
 `shards=`, `collection=`, `zkHost=`, `solrUrl=`, `method=crossCollection` and

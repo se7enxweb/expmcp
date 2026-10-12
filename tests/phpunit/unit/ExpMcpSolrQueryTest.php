@@ -90,6 +90,16 @@ final class ExpMcpSolrQueryTest extends TestCase
         self::assertSame([], expMcpSolrQueryTool::crossCoreParts(['attr_collection_s:books', 'meta_name_t:collection']));
     }
 
+    public function testFieldListTakesNamesAndGlobsOnly(): void
+    {
+        self::assertSame([], expMcpSolrQueryTool::refusedFieldEntries(['id', 'meta_*', 'attr_title_t,score', '[explain]', 'meta_page_i_?']));
+        self::assertSame(['meta_x:ezf_df_text'], expMcpSolrQueryTool::refusedFieldEntries(['id', 'meta_x:ezf_df_text']));
+        self::assertSame(['meta_class_identifier_ms:id'], expMcpSolrQueryTool::refusedFieldEntries(['meta_class_identifier_ms:id']));
+        self::assertSame(['sum(meta_id_si', '1)'], expMcpSolrQueryTool::refusedFieldEntries(['sum(meta_id_si,1)']));
+        self::assertSame(['$fl'], expMcpSolrQueryTool::refusedFieldEntries(['$fl']));
+        self::assertSame(['{!func}meta_id_si'], expMcpSolrQueryTool::refusedFieldEntries(['{!func}meta_id_si']));
+    }
+
     public function testClassFieldIsSeenThroughGlobsOnly(): void
     {
         self::assertTrue(expMcpSolrQueryTool::fieldRequested(['*'], 'meta_class_identifier_ms'));
