@@ -255,6 +255,77 @@ past the list. A name that is allowlisted but not in
 otherwise resolve against the bare `settings/` layer and look like a real
 answer.
 
+### Secrets are redacted in every answer (#756)
+
+Whatever a tool returns ends up verbatim in the calling model's context, and
+from there in session transcripts. Until #756 `ez_ini_resolve` handed out API
+keys, `SearchServerUserPass`, `MargeriteSecret` and the database password in
+clear, `ez_content_get` on a user object returned the password hash, and
+`ez_log_tail` any line in which a header or `password=` had been logged.
+
+Every tool answer and every error message now goes through `ezmcpRedactor`,
+called from `ezmcpToolBase::guard()` — the one path all tools take:
+
+- **By name.** A value whose key looks like a secret is replaced by
+  `[redacted: set, n chars]` or `[redacted: empty]`. A name is compared in
+  lower case with everything but letters and digits removed, and counts as
+  secret when it ends in `key`, `secret`, `password`, `passwd`, `pwd`, `pass`,
+  `token`, `credential(s)`, `authorization`, `passwordhash`, `salt`,
+  `passphrase`, `cookie`, `sessid` or `dsn` (plural included) — so `ApiKey`, `APIKey`, `api_key`,
+  `X-Api-Key` and `SearchServerUserPass` all match. The same applies to the
+  `value` beside a `setting`/`element`/`identifier`/`name`/`field` that carries
+  such a name, which is how `ez_ini_resolve` and `ez_content_get` report
+  values. Arrays keep their keys and shape; only the leaves are masked.
+- **In free text** (log lines, error messages, INI values, Solr fields):
+  credentials in URLs (`https://user:pass@host` → `https://[redacted]@host`),
+  `Authorization:`/`Cookie:` headers, `Bearer …`, JWTs, bcrypt/argon2 hashes,
+  PEM private keys, and `name=value`, `name: value`, `"name": "value"`,
+  `[name] => value` with a secret name.
+  Since #818 also JSON-escaped (`password=\"…\"`, `https:\/\/user:pass@…`,
+  JSON inside a JSON string, as `ezfindrag` logs its errors), values that are
+  an array or object (`"ApiKeys":[…]`, print_r `Array ( … )`) up to the
+  matching bracket, and URL credentials up to the *last* `@` (`user:pa/ss@`,
+  `user:p@ss@`), PHP's own dump formats (`var_dump` as written by
+  `eZDebug::dumpVariable()`, `var_export`), any depth of JSON escaping
+  (`\"`, `\\\"`, …) and PGP keys (`PRIVATE KEY BLOCK`). Token counts are
+  not secrets: `MaxTokens`/`PlanMaxTokens` and `prompt_tokens`/
+  `completion_tokens`/`total_tokens` stay readable. Known gap: a purely numeric password that contains `/`
+  (`user:12/34@db`) looks like a port and stays.
+- **Nothing of the value survives** — no prefix, no suffix, no hash of it; the
+  length is all that is reported. If a pattern fails (backtrack limit on a huge
+  string), the whole text is replaced rather than passed through unchecked.
+
+Tool-specific parts, because only the tool knows the structure:
+`ez_ini_resolve` masks a secret setting itself so that `defined_in` and
+`origins` stay readable — "which layer sets `MargeriteSecret`" is still
+answered. `ez_content_get` drops the hash field from the `ezuser` datatype's
+`login|email|hash|hash_type|enabled` string (an md5 hash of the old hash types
+looks like any `remote_id`; no text pattern could find it). `ez_log_tail`
+applies its `contains` filter to the redacted line, so the filter cannot be
+used to guess a secret character by character, and it carries a PEM state
+across lines (`ezmcpRedactor::redactLines()`/`redactLine()`, #818): a private
+key spans many lines and only the first has the `BEGIN`; a window that starts
+inside a block treats everything before the `END` as key. That is deliberately
+too much rather than too little: an `-----END … PRIVATE KEY-----` marker that
+appears in prose (a log line quoting it) also blanks the window lines before it. Text is redacted before it is
+truncated, so a cut cannot leave a fragment the patterns no longer recognise.
+
+**There is no switch to turn this off** — no tool parameter, no INI setting.
+`[RedactionSettings] AdditionalSecretNames[]` in `ezmcp.ini` can only *extend*
+the list; exemptions (`CharsPerToken`, `PublicKey`, …) live in
+`ezmcpRedactor::NON_SECRET_NAMES` / `NON_SECRET_SUFFIXES`, where a review sees
+them. Whoever really needs a value reads the INI on disk.
+
+The server log gets the same treatment: `ezmcpLogger` redacts message and
+context before writing `var/log/ezmcp.log`, so the SDK's tool exceptions, the
+kernel's captured stray output and bootstrap errors are covered whoever logs
+them.
+
+`tests/phpunit/unit/EzmcpRedactionCoverageTest.php` fails when a registered
+handler does anything other than return a tool's `run*` method, or when a
+public tool method returns without `$this->guard()` — i.e. when a new tool
+would output past the redaction.
+
 ## Tools
 
 ### Read-only — always available
@@ -408,6 +479,11 @@ Which policy each action checks — determined from the kernel, not assumed:
 ## Testing
 
 ```bash
+# unit tests without a kernel (redaction, tool paths with stubbed INI/logs)
+vendor/bin/phpunit --no-coverage \
+    --bootstrap extension/ezmcp/tests/phpunit/bootstrap.php \
+    extension/ezmcp/tests/phpunit/unit/
+
 # protocol and tool round trip against a live kernel
 php extension/ezmcp/tests/probe_stdio.php --siteaccess=exponential
 

@@ -13,7 +13,10 @@ class ezmcpLogTailTool extends ezmcpToolBase
     {
         return 'Reads the last lines of a log file under var/log, optionally filtered by a substring. '
              . 'Without "file", lists the available log files with their sizes. Use this to see what '
-             . 'the running system actually logged rather than reasoning about what it should have.';
+             . 'the running system actually logged rather than reasoning about what it should have. '
+             . 'Secrets in the lines (Authorization headers, Bearer tokens, password=/api_key=/token= '
+             . 'values, credentials in URLs, private keys over several lines) are replaced by "[redacted]"; '
+             . 'the filter matches the redacted text.';
     }
 
     public static function inputSchema()
@@ -125,15 +128,24 @@ class ezmcpLogTailTool extends ezmcpToolBase
             fclose( $handle );
 
             $all    = preg_split( "/\r?\n/", rtrim( $buffer, "\r\n" ) ) ?: array();
-            $result = array_slice( $all, -$wanted );
+            // Schwärzen über das Fenster als Ganzes, nicht Zeile für Zeile:
+            // ein privater Schlüssel reicht über viele Zeilen, und nur die
+            // erste trägt das BEGIN (#818).
+            $result = $this->redactor()->redactLines( array_slice( $all, -$wanted ) );
         }
         else
         {
+            // The filter runs on the redacted line, not the raw one.
+            // Otherwise "contains" is an oracle: ApiKey=a, ApiKey=ab, … and
+            // the count of matching lines spells out the secret (#756).
+            // Der PEM-Zustand läuft über die ganze Datei mit (#818).
+            $inPem = false;
             while ( ( $line = fgets( $handle ) ) !== false )
             {
+                $line = $this->redactor()->redactLine( rtrim( $line, "\r\n" ), $inPem );
                 if ( str_contains( mb_strtolower( $line ), $needle ) )
                 {
-                    $result[] = rtrim( $line, "\r\n" );
+                    $result[] = $line;
                     if ( count( $result ) > $wanted )
                     {
                         array_shift( $result );

@@ -44,6 +44,7 @@ foreach ( array(
     'classes/ezmcpbootstrap.php',
     'classes/ezmcpsecurity.php',
     'classes/ezmcpwriteguard.php',
+    'classes/ezmcpredactor.php',
     'classes/tools/ezmcptoolbase.php',
     'classes/tools/ezmcpsysteminfotool.php',
     'classes/tools/ezmcpiniresolvetool.php',
@@ -108,7 +109,8 @@ try
 
     $logger = new ezmcpLogger(
         str_starts_with( $logFile, '/' ) ? $logFile : $rootDir . '/' . $logFile,
-        $logLevel
+        $logLevel,
+        ezmcpRedactor::fromIni( $ini )
     );
 
     // The transport has to be known before the security gate is built: write

@@ -16,6 +16,7 @@ return array(
     'ezmcpLogger'             => 'extension/ezmcp/classes/ezmcplogger.php',
     'ezmcpSecurity'           => 'extension/ezmcp/classes/ezmcpsecurity.php',
     'ezmcpWriteGuard'         => 'extension/ezmcp/classes/ezmcpwriteguard.php',
+    'ezmcpRedactor'           => 'extension/ezmcp/classes/ezmcpredactor.php',
     'ezmcpServerFactory'      => 'extension/ezmcp/classes/ezmcpserverfactory.php',
 
     // Tools

@@ -174,10 +174,11 @@ class ezmcpContentTool extends ezmcpToolBase
             $attributes = array();
             foreach ( $object->fetchDataMap() as $identifier => $attribute )
             {
+                $datatype     = (string)$attribute->attribute( 'data_type_string' );
                 $attributes[] = array(
                     'identifier' => (string)$identifier,
-                    'datatype'   => (string)$attribute->attribute( 'data_type_string' ),
-                    'value'      => $this->truncate( $attribute->toString(), $maxLen ),
+                    'datatype'   => $datatype,
+                    'value'      => $this->truncate( $this->attributeValue( $attribute, $datatype ), $maxLen ),
                 );
             }
 
@@ -207,5 +208,31 @@ class ezmcpContentTool extends ezmcpToolBase
 
             return $result;
         } );
+    }
+
+    /**
+     * The attribute as text, without the password hash (#756).
+     *
+     * eZUserType::toString() is "login|email|password_hash|hash_type|enabled"
+     * — the import format of the datatype, hash included. For the md5-based
+     * hash types that hash looks like any remote_id, so no pattern downstream
+     * could catch it; it has to go here, where the field position is known.
+     */
+    private function attributeValue( $attribute, $datatype )
+    {
+        $value = (string)$attribute->toString();
+
+        if ( $datatype !== 'ezuser' )
+        {
+            return $value;
+        }
+
+        $parts = explode( '|', $value );
+        if ( count( $parts ) >= 3 )
+        {
+            $parts[2] = $this->redactor()->mask( $parts[2] );
+        }
+
+        return implode( '|', $parts );
     }
 }

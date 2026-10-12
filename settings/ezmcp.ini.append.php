@@ -69,4 +69,24 @@ LogLevel=info
 DefaultLimit=25
 MaxLimit=200
 
+[RedactionSettings]
+# Jede Werkzeug-Antwort laeuft durch ezmcpRedactor (#756): Werte unter Namen,
+# die nach Geheimnis aussehen, erscheinen nur als "[redacted: set, n chars]"
+# bzw. "[redacted: empty]"; Zugang in URLs, Authorization-Kopfzeilen, Bearer-
+# Token, password=/api_key=/token= in Freitext werden zu "[redacted]".
+#
+# Eingebaut sind die Endungen key, secret, password, passwd, pwd, pass, token,
+# credential(s), authorization, passwordhash, salt, passphrase, cookie,
+# sessid, dsn — verglichen
+# kleingeschrieben und ohne Nicht-Alphanumerisches, also trifft "key" auch
+# ApiKey, APIKey, api_key, X-Api-Key. Liste und Ausnahmen:
+# ezmcpRedactor::SECRET_NAME_SUFFIXES / NON_SECRET_NAMES.
+#
+# Hier laesst sich die Liste nur VERLAENGERN, etwa fuer einen Namen, der ein
+# Geheimnis traegt und auf nichts davon endet:
+#   AdditionalSecretNames[]=Pepper
+# Ausnehmen oder abschalten laesst sich nichts, weder hier noch per
+# Werkzeug-Parameter. Wer einen Wert braucht, liest die INI auf der Platte.
+AdditionalSecretNames[]
+
 */ ?>

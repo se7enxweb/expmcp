@@ -9,6 +9,12 @@ use Psr\Log\LogLevel;
  * Deliberately never writes to stdout: while the stdio transport is active,
  * stdout belongs exclusively to the JSON-RPC stream. php-mcp/server accepts
  * any PSR-3 logger, so this is what gets handed to the builder.
+ *
+ * Every message and every context goes through ezmcpRedactor before it is
+ * written (#756). Callers log whatever they have — the SDK the failing tool's
+ * exception, guardOutput() the kernel's stray stdout, boot() its errors — and
+ * the log is read back by ez_log_tail and by whoever opens the file. Redacting
+ * here covers every caller at once.
  */
 class ezmcpLogger extends AbstractLogger
 {
@@ -30,14 +36,20 @@ class ezmcpLogger extends AbstractLogger
     /** @var int */
     private $threshold;
 
+    /** @var ezmcpRedactor */
+    private $redactor;
+
     /**
      * @param string $logFile   Absolute path to the log file.
      * @param string $minLevel  Lowest level that gets written.
+     * @param ezmcpRedactor|null $redactor With the list from ezmcp.ini once
+     *        INI is readable; before the boot, the built-in list. Never none.
      */
-    public function __construct( $logFile, $minLevel = LogLevel::INFO )
+    public function __construct( $logFile, $minLevel = LogLevel::INFO, ?ezmcpRedactor $redactor = null )
     {
         $this->logFile   = $logFile;
         $this->threshold = self::LEVELS[$minLevel] ?? self::LEVELS[LogLevel::INFO];
+        $this->redactor  = $redactor ?? new ezmcpRedactor();
 
         $dir = dirname( $this->logFile );
         if ( !is_dir( $dir ) )
@@ -76,7 +88,7 @@ class ezmcpLogger extends AbstractLogger
             "[%s] %-9s %s%s\n",
             date( 'Y-m-d H:i:s' ),
             strtoupper( (string)$level ),
-            (string)$message,
+            $this->redactor->redactText( (string)$message ),
             $context ? ' ' . $this->encodeContext( $context ) : ''
         );
 
@@ -118,6 +130,8 @@ class ezmcpLogger extends AbstractLogger
                     . ' @ ' . $value->getFile() . ':' . $value->getLine();
             }
         }
+
+        $context = $this->redactor->redact( $context );
 
         $json = json_encode( $context, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
 

@@ -5,6 +5,10 @@
  * Every tool runs its kernel work inside guard(), so that code which prints
  * cannot corrupt the JSON-RPC stream, and clamps any caller-supplied limit so
  * a broad query cannot flood the agent's context window.
+ *
+ * guard() is also where every answer and every error message is redacted
+ * (#756, ezmcpRedactor). It is the one path all tool output takes; a public
+ * run* method that returns without it fails EzmcpRedactionCoverageTest.
  */
 abstract class ezmcpToolBase
 {
@@ -19,6 +23,9 @@ abstract class ezmcpToolBase
 
     /** @var eZINI */
     protected $ini;
+
+    /** @var ezmcpRedactor|null Built lazily from ezmcp.ini. */
+    private $redactor = null;
 
     public function __construct( ezmcpSecurity $security, Psr\Log\LoggerInterface $logger, $siteAccess, eZINI $ini )
     {
@@ -38,9 +45,46 @@ abstract class ezmcpToolBase
         // Tools that let the caller name a siteaccess must have *that* one
         // checked, not the one the process happens to have booted under —
         // otherwise the allowlist would gate the wrong thing entirely.
-        $this->security->assertSiteAccessAllowed( $siteAccess === null ? $this->siteAccess : $siteAccess );
+        //
+        // Redaction wraps the gate as well: its refusal is an error message
+        // like any other, and every message leaves through the same door.
+        try
+        {
+            $this->security->assertSiteAccessAllowed( $siteAccess === null ? $this->siteAccess : $siteAccess );
 
-        return ezmcpBootstrap::guardOutput( $fn, $this->logger );
+            $result = ezmcpBootstrap::guardOutput( $fn, $this->logger );
+        }
+        catch ( Throwable $e )
+        {
+            // php-mcp/server hands getMessage() to the client verbatim
+            // ("Tool execution failed: …"). A message that carried a secret
+            // is replaced. The server log is protected independently of this:
+            // ezmcpLogger redacts message and context itself before writing,
+            // whoever logs (the SDK, guardOutput's stray-output warning, boot).
+            $message = $this->redactor()->redactText( $e->getMessage() );
+            if ( $message === $e->getMessage() )
+            {
+                throw $e;
+            }
+
+            throw new RuntimeException( $message, (int)$e->getCode(), $e );
+        }
+
+        return $this->redactor()->redact( $result );
+    }
+
+    /**
+     * The redactor every answer goes through. Also for tools that redact
+     * part of their answer themselves, so both use the same list.
+     */
+    protected function redactor()
+    {
+        if ( $this->redactor === null )
+        {
+            $this->redactor = ezmcpRedactor::fromIni( $this->ini );
+        }
+
+        return $this->redactor;
     }
 
     /**
@@ -75,10 +119,15 @@ abstract class ezmcpToolBase
     /**
      * Truncates long strings so a single field cannot dominate a response.
      * The marker keeps the truncation visible rather than silent.
+     *
+     * Redacts before it cuts: a cut can land inside "https://user:pass@host"
+     * or "password=…" and leave a fragment no pattern recognises any more —
+     * the central pass in guard() would then see only the harmless-looking
+     * remainder (#756).
      */
     protected function truncate( $value, $max = 2000 )
     {
-        $value = (string)$value;
+        $value = $this->redactor()->redactText( (string)$value );
 
         if ( mb_strlen( $value ) <= $max )
         {

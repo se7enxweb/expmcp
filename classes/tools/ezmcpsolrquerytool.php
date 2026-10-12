@@ -17,7 +17,9 @@ class ezmcpSolrQueryTool extends ezmcpToolBase
         return 'Runs a read-only query against the Solr core used by ezfind and returns the matching '
              . 'documents. Supports Solr query syntax in "q", filter queries in "fq", field selection '
              . 'in "fl", and paging. Use this to check what is actually indexed — for example whether '
-             . 'a document produced pdf_page child documents, or which vector fields a document carries.';
+             . 'a document produced pdf_page child documents. Vector fields only show up if the core stores '
+             . 'them (stored="true"); with stored="false" (Solr 10 setup) use a '
+             . '{!knn} query restricted by fq=id:(...) to check whether a document has a vector.';
     }
 
     public static function inputSchema()
@@ -40,7 +42,7 @@ class ezmcpSolrQueryTool extends ezmcpToolBase
                     'description' => 'Fields to return. Defaults to all stored fields. Narrow this on '
                                    . 'wide documents — pdf_page docs carry the full page text.',
                 ),
-                'sort'  => array( 'type' => 'string',  'description' => 'Sort spec, e.g. "id asc".' ),
+                'sort'  => array( 'type' => 'string',  'description' => 'Sort spec, e.g. "meta_modified_dt desc". Sorting on id fails if id is an analysed field.' ),
                 'limit' => array( 'type' => 'integer', 'description' => 'Rows to return.' ),
                 'offset'=> array( 'type' => 'integer', 'description' => 'Rows to skip.' ),
             ),
@@ -110,6 +112,19 @@ class ezmcpSolrQueryTool extends ezmcpToolBase
             {
                 $decoded  = json_decode( $response, true );
                 $response = $decoded === null ? array( 'raw' => $this->truncate( $response, 4000 ) ) : $decoded;
+            }
+
+            // Solr meldet eine abgelehnte Abfrage (z. B. sort auf ein Feld ohne
+            // docValues, Existenzabfrage auf ein Vektorfeld) als error-Block mit
+            // HTTP 400. Ohne diese Weitergabe kam nur num_found=null und eine
+            // leere Liste an.
+            if ( isset( $response['error'] ) && !isset( $response['response'] ) )
+            {
+                return array(
+                    'error'      => 'Solr rejected the query: ' . ( $response['error']['msg'] ?? json_encode( $response['error'] ) ),
+                    'server_uri' => $serverUri,
+                    'query'      => $params,
+                );
             }
 
             $docs     = $response['response']['docs'] ?? array();

@@ -33,7 +33,10 @@ class ezmcpIniResolveTool extends ezmcpToolBase
              . 'bring along (ezfind.ini, ezfindrag.ini, ...), not just the files under settings/. '
              . 'Omit "setting" to get a whole block, omit "block" to list available blocks. '
              . 'Pass "siteaccess" to resolve for another siteaccess than the one this server runs '
-             . 'under, e.g. to compare a frontend siteaccess against its admin counterpart.';
+             . 'under, e.g. to compare a frontend siteaccess against its admin counterpart. '
+             . 'Settings whose name looks like a secret (…Key, …Secret, …Password, …Pass, …Token, '
+             . '…Credentials) report only "[redacted: set, n chars]" or "[redacted: empty]" plus '
+             . 'where they are defined; credentials inside URLs are redacted as well.';
     }
 
     public static function inputSchema()
@@ -268,6 +271,21 @@ class ezmcpIniResolveTool extends ezmcpToolBase
         $value     = $values->hasVariable( $block, $setting ) ? $values->variable( $block, $setting ) : null;
         $placement = $placements[$block][$setting];
 
+        // A setting whose name looks like a secret (ApiKey, MargeriteSecret,
+        // SearchServerUserPass, Password, ...) is reported as set/empty with
+        // its length, never with its value (#756). Done here rather than left
+        // to the central pass in guard(), because only this method knows which
+        // fields are the value and which are provenance: the central pass
+        // would mask the file path in defined_in along with the secret, and
+        // "which layer sets MargeriteSecret" is exactly what one asks here.
+        // There is no parameter to turn this off; whoever needs the value
+        // reads the INI on disk.
+        $secret = $this->redactor()->isSecretName( $setting );
+        if ( $secret )
+        {
+            $value = $this->redactor()->mask( $value );
+        }
+
         if ( is_array( $placement ) )
         {
             $limit   = $this->clampLimit( null );
@@ -310,6 +328,11 @@ class ezmcpIniResolveTool extends ezmcpToolBase
                 $result['origins_truncated'] = count( $origins ) - $limit;
             }
 
+            if ( $secret )
+            {
+                $result['redacted'] = true;
+            }
+
             if ( is_array( $value ) && count( $value ) !== count( $placement ) )
             {
                 $result['note'] = sprintf(
@@ -323,10 +346,17 @@ class ezmcpIniResolveTool extends ezmcpToolBase
             return $result;
         }
 
-        return array(
+        $result = array(
             'value'      => $value,
             'is_array'   => false,
             'defined_in' => $this->relativePath( $placement ),
         );
+
+        if ( $secret )
+        {
+            $result['redacted'] = true;
+        }
+
+        return $result;
     }
 }
