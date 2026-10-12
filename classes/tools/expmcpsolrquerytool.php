@@ -151,6 +151,18 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 'fl'    => implode( ',', $fields ),
             );
 
+            // Whether a document belongs to a user class is read from its
+            // class field, so that field is always fetched while personal
+            // data is redacted -- otherwise an fl without it would let the
+            // full text of user documents through -- and dropped again when
+            // it was not asked for.
+            $personal   = $this->redacting();
+            $addedClass = $personal && !self::fieldRequested( $fields, 'meta_class_identifier_ms' );
+            if ( $addedClass )
+            {
+                $params['fl'] .= ',meta_class_identifier_ms';
+            }
+
             if ( $filters !== array() )
             {
                 $params['fq'] = $filters;
@@ -204,7 +216,6 @@ class expMcpSolrQueryTool extends expMcpToolBase
             $numFound = $response['response']['numFound'] ?? null;
 
             $rows = array();
-            $personal = $this->redacting();
             $userClasses = $personal ? self::userClassIdentifiers() : array();
             foreach ( $docs as $doc )
             {
@@ -216,6 +227,10 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 if ( $personal )
                 {
                     $doc = self::redactPersonalDoc( $doc, $this->redactor(), $userClasses );
+                    if ( $addedClass )
+                    {
+                        unset( $doc['meta_class_identifier_ms'] );
+                    }
                 }
                 $rows[] = $this->trimDoc( $doc );
             }
@@ -308,16 +323,42 @@ class expMcpSolrQueryTool extends expMcpToolBase
         $found = array();
         foreach ( $parts as $part )
         {
-            if ( preg_match_all( '#\b(fromIndex|shards)\s*=#i', (string)$part, $m ) )
+            // Every way Solr offers into another core or collection: the
+            // join's fromIndex, distributed search (shards), the
+            // cross-collection join (method=crossCollection, the xcjf
+            // parser, collection/zkHost/solrUrl).
+            if ( preg_match_all( '#(?<![\w.])(fromIndex|shards|collection|zkHost|solrUrl)\s*=|\b(crossCollection|xcjf)\b#i', (string)$part, $m, PREG_SET_ORDER ) )
             {
-                foreach ( $m[1] as $name )
+                foreach ( $m as $match )
                 {
-                    $found[] = $name;
+                    $found[] = $match[1] !== '' ? $match[1] : $match[2];
                 }
             }
         }
 
         return array_values( array_unique( $found ) );
+    }
+
+    /**
+     * Whether a field list (names and globs; "*" is a glob) returns the
+     * given field.
+     *
+     * @param string[] $fields
+     */
+    public static function fieldRequested( array $fields, $name )
+    {
+        foreach ( $fields as $entry )
+        {
+            foreach ( preg_split( '#[\s,]+#', (string)$entry, -1, PREG_SPLIT_NO_EMPTY ) as $part )
+            {
+                if ( $part === $name || fnmatch( $part, $name ) )
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -78,6 +78,27 @@ final class ExpMcpSolrQueryTest extends TestCase
         self::assertSame([], expMcpSolrQueryTool::crossCoreParts(['content_type_s:pdf_page', '{!knn f=chunk_vector_4096_dv topK=3}[0.1]']));
     }
 
+    public function testCrossCollectionJoinsAreNamed(): void
+    {
+        self::assertSame(['fromIndex'], expMcpSolrQueryTool::crossCoreParts(['{!join from=id to=id fromIndex = other}*:*']));
+        self::assertSame(['crossCollection', 'collection'], expMcpSolrQueryTool::crossCoreParts(['{!join method=crossCollection collection=other from=id to=id}*:*']));
+        self::assertSame(['xcjf', 'collection'], expMcpSolrQueryTool::crossCoreParts(['{!xcjf collection=other from=id to=id}*:*']));
+        self::assertSame(['zkHost'], expMcpSolrQueryTool::crossCoreParts(['{!join zkHost=zk:2181 from=id to=id}*:*']));
+        self::assertSame(['solrUrl'], expMcpSolrQueryTool::crossCoreParts(['{!join solrUrl=http://h/solr from=id to=id}*:*']));
+        self::assertSame(['shards'], expMcpSolrQueryTool::crossCoreParts(['_query_:"{!lucene shards=h/solr/x}*:*"']));
+        // A field whose name ends in "collection" is a field, not a parameter.
+        self::assertSame([], expMcpSolrQueryTool::crossCoreParts(['attr_collection_s:books', 'meta_name_t:collection']));
+    }
+
+    public function testClassFieldIsSeenThroughGlobsOnly(): void
+    {
+        self::assertTrue(expMcpSolrQueryTool::fieldRequested(['*'], 'meta_class_identifier_ms'));
+        self::assertTrue(expMcpSolrQueryTool::fieldRequested(['id', 'meta_*'], 'meta_class_identifier_ms'));
+        self::assertTrue(expMcpSolrQueryTool::fieldRequested(['id,meta_class_identifier_ms'], 'meta_class_identifier_ms'));
+        self::assertFalse(expMcpSolrQueryTool::fieldRequested(['ezf_df_text'], 'meta_class_identifier_ms'));
+        self::assertFalse(expMcpSolrQueryTool::fieldRequested(['attr_*'], 'meta_class_identifier_ms'));
+    }
+
     // ── size ─────────────────────────────────────────────────────────────────
 
     public function testVectorFieldsAreNeverReturnedInFull(): void

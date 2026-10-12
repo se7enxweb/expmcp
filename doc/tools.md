@@ -483,8 +483,10 @@ returns documents with no fields, which reads as "found but empty".
 **Refused requests.** Of the pseudo fields only `score` and `[explain]` are
 allowed in `fl`; any other entry with `[`, `]` or `{` (transformers such as
 `[child]` or `[subquery]`, function queries with local params) is refused
-(`Refused fl entries: ...` with a `hint`). A `fromIndex=` or `shards=` in `q`,
-`fq` or `sort` is refused as well (`Refused: the query reaches into another
+(`Refused fl entries: ...` with a `hint`). Every way into another core or
+collection in `q`, `fq` or `sort` is refused as well -- `fromIndex=`,
+`shards=`, `collection=`, `zkHost=`, `solrUrl=`, `method=crossCollection` and
+the `xcjf` parser (`Refused: the query reaches into another
 core (...)`): the tool reads the core of this siteaccess only.
 
 Output: `server_uri` (`solr.ini [SolrBase] SearchServerURI`), `query` (the
@@ -509,7 +511,9 @@ every string become `[redacted email]`, and a document of a user class (a
 class with an `ezuser` attribute, or a document with an
 `attr_user_account_*` field) keeps only its `meta_*` / `main_node_meta_*`
 fields and `id`, `content_type_s`, `timestamp`, `_version_`, `score`; every
-other non-empty value is `[redacted]`.
+other non-empty value is `[redacted]`. To recognise such a document the tool
+always fetches `meta_class_identifier_ms`, also when `fl` leaves it out (it
+then appears in the `fl` of `query` and is dropped from the documents).
 
 Errors: ezfind not active for the siteaccess (`eZSolrBase` is unavailable);
 Solr unreachable (`error`, `server_uri`, `hint`, `query`); a query Solr
