@@ -204,7 +204,7 @@ through it. `php bin/php/console ext:ezmcp:ezmcp_server` keeps working the same 
 
    ```bash
    mv extension/ezmcp var/tmp/ezmcp-0.2.0            # keep it until the upgrade is verified
-   git clone https://github.com/ekked/ezmcp.git extension/expmcp
+   git clone https://github.com/ekked/expmcp.git extension/expmcp
    cd extension/expmcp && composer install --no-dev && cd -
    ```
 

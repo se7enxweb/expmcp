@@ -13,7 +13,7 @@ class expmcpInfo
             'Version'   => "0.3.2",
             'Copyright' => "Copyright (C) 2026 the expmcp contributors. All rights reserved.",
             'License'   => "GNU General Public License v2.0 (or any later version)",
-            'Info_url'  => 'https://github.com/ekked/ezmcp',
+            'Info_url'  => 'https://github.com/ekked/expmcp',
             'Includes the following third-party software' => array(
                 'Name'      => 'php-mcp/server',
                 'Version'   => '3.3.0',

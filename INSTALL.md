@@ -23,7 +23,7 @@ your administration siteaccess.
 The extension lives in `extension/expmcp/`, for example as a Git checkout:
 
 ```bash
-git clone https://github.com/ekked/ezmcp.git extension/expmcp
+git clone https://github.com/ekked/expmcp.git extension/expmcp
 ```
 
 ## 3. Install the dependencies (in the installation root)
