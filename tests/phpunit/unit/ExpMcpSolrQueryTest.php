@@ -90,6 +90,23 @@ final class ExpMcpSolrQueryTest extends TestCase
         self::assertSame([], expMcpSolrQueryTool::crossCoreParts(['attr_collection_s:books', 'meta_name_t:collection']));
     }
 
+    public function testEscapedParameterNamesAreStillSeen(): void
+    {
+        // A quoted _query_ value is unescaped by Solr before its local
+        // params are read.
+        self::assertSame(['fromIndex'], expMcpSolrQueryTool::crossCoreParts(['_query_:"{!join from=id to=id fromInde\\x=other}*:*"']));
+        self::assertSame(['fromIndex'], expMcpSolrQueryTool::crossCoreParts(['_query_:"{!join from=id to=id fromInde\\u0078=other}*:*"']));
+        self::assertSame(['shards'], expMcpSolrQueryTool::crossCoreParts(['_query_:"_query_:\\"{!lucene sh\\\\ards=h/solr/x}*:*\\""']));
+        self::assertSame(['xcjf'], expMcpSolrQueryTool::crossCoreParts(['_query_:"{!\\u0078cjf from=id to=id}*:*"']));
+    }
+
+    public function testUserDocumentsAreFilteredOutOfTheQuery(): void
+    {
+        self::assertSame('-meta_class_identifier_ms:("user" OR "my\"class")',
+            expMcpSolrQueryTool::userDocsExclusion(['user', 'my"class']));
+        self::assertSame('-meta_class_identifier_ms:("user")', expMcpSolrQueryTool::userDocsExclusion([]));
+    }
+
     public function testFieldListTakesNamesAndGlobsOnly(): void
     {
         self::assertSame([], expMcpSolrQueryTool::refusedFieldEntries(['id', 'meta_*', 'attr_title_t,score', '[explain]', 'meta_page_i_?']));

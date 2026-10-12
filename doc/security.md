@@ -389,9 +389,16 @@ customers, phone numbers, password hashes, session ids and tokens. It applies to
   attribute (`ezuser`) and the value of an `ezemail` attribute; the password hash of an account
   attribute is masked always, whatever the setting. In bridge mode the whole account value is
   withheld.
-- `exp_solr_query`: documents of user classes (or carrying an `attr_user_account_*` field) keep only
-  their `meta_*`/`main_node_meta_*` fields, `id`, `content_type_s`, `timestamp`, `_version_` and
-  `score`; e-mail addresses in every other document are masked.
+- `exp_solr_query`: documents of user classes are filtered out of the query itself
+  (`-meta_class_identifier_ms:(...)` as an extra `fq`). Redacting only the answer was not enough:
+  `q`, `fq` and `sort` on their account or text fields, read back through `num_found` and the order
+  of the ids, gave the values away one letter at a time. A document that still slips through with
+  an `attr_user_account_*` field keeps only its `meta_*`/`main_node_meta_*` fields, `id`,
+  `content_type_s`, `timestamp`, `_version_` and `score`; e-mail addresses in every other document
+  are masked.
+- `exp_solr_query` refuses every way into another core (`fromIndex`, `shards`, `collection`,
+  `zkHost`, `solrUrl`, `crossCollection`, `xcjf`) after resolving Lucene escapes, since Solr
+  unescapes a quoted `_query_` value before reading its local params (`fromInde\x=` is `fromIndex=`).
 - `exp_log_tail`: e-mail and IP addresses in the lines, before the `contains` filter is applied.
 - `exp_user_get`: the e-mail of the account.
  Information collection

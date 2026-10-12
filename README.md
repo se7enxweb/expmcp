@@ -398,8 +398,8 @@ truncated, so a cut cannot leave a fragment the patterns no longer recognise.
 on (the default): login and e-mail of an account attribute (`ezuser`) and the
 address of an `ezemail` attribute in `exp_content_get` and
 `exp_content_versions`, e-mail and IP addresses in `exp_log_tail`, e-mail
-addresses in `exp_solr_query` (whose documents of user classes then show only
-their meta fields), the e-mail in `exp_user_get`, customer data in
+addresses in `exp_solr_query` (which then leaves documents of user classes out
+of the query altogether), the e-mail in `exp_user_get`, customer data in
 `exp_commerce`, logins, IPs and user agents in `exp_audit`, and the values of
 `exp_info_collection`. Unlike the secrets, this one can be switched off; see
 [doc/configuration.md](doc/configuration.md).

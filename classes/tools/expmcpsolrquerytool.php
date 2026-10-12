@@ -70,7 +70,7 @@ class expMcpSolrQueryTool extends expMcpToolBase
              . '— e.g. whether a document produced pdf_page child documents. For a search as the site '
              . 'runs it use exp_search. Vector fields are not stored in the Solr 10 setup; check one with a '
              . '{!knn} fq restricted by another fq=id:(...). While [Privacy] RedactPersonalData is on, '
-             . 'e-mail addresses are masked and documents of user classes show only their meta fields.';
+             . 'e-mail addresses are masked and documents of user classes are left out of the query.';
     }
 
     public static function inputSchema()
@@ -163,6 +163,15 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 $params['fl'] .= ',meta_class_identifier_ms';
             }
 
+            // Redacting only the answer would leave user documents open to
+            // the query itself: q, fq and sort on their account or text
+            // fields, read back through num_found and the order of ids, give
+            // the data away one letter at a time. They are left out instead.
+            if ( $personal )
+            {
+                $filters[] = self::userDocsExclusion( self::userClassIdentifiers() );
+            }
+
             if ( $filters !== array() )
             {
                 $params['fq'] = $filters;
@@ -216,6 +225,8 @@ class expMcpSolrQueryTool extends expMcpToolBase
             $numFound = $response['response']['numFound'] ?? null;
 
             $rows = array();
+            // Still redacted here: a document carrying attr_user_account_*
+            // whose class field the filter above did not catch.
             $userClasses = $personal ? self::userClassIdentifiers() : array();
             foreach ( $docs as $doc )
             {
@@ -329,6 +340,11 @@ class expMcpSolrQueryTool extends expMcpToolBase
         $found = array();
         foreach ( $parts as $part )
         {
+            // Read as Solr reads it: a quoted _query_ value is unescaped
+            // before its local params are parsed, so fromInde\x= or
+            // fromInde\u0078= is fromIndex= there. Every level of nesting
+            // unescapes once more.
+            $part = self::unescapeFully( (string)$part );
             // Every way Solr offers into another core or collection: the
             // join's fromIndex, distributed search (shards), the
             // cross-collection join (method=crossCollection, the xcjf
@@ -343,6 +359,41 @@ class expMcpSolrQueryTool extends expMcpToolBase
         }
 
         return array_values( array_unique( $found ) );
+    }
+
+    /**
+     * A query string with Lucene's escapes resolved (\uXXXX and \c), as
+     * often as they nest.
+     */
+    public static function unescapeFully( $text )
+    {
+        for ( $i = 0; $i < 16; $i++ )
+        {
+            $next = preg_replace_callback( '#\\\\(?:u([0-9A-Fa-f]{4})|(.))#su', function ( $m ) {
+                return ( $m[1] ?? '' ) !== '' ? mb_chr( hexdec( $m[1] ), 'UTF-8' ) : $m[2];
+            }, $text );
+            if ( $next === null || $next === $text )
+            {
+                break;
+            }
+            $text = $next;
+        }
+
+        return $text;
+    }
+
+    /**
+     * The filter query that leaves out the documents of the user classes.
+     *
+     * @param string[] $userClasses
+     */
+    public static function userDocsExclusion( array $userClasses )
+    {
+        $terms = array_map( function ( $identifier ) {
+            return '"' . addcslashes( (string)$identifier, '"\\' ) . '"';
+        }, $userClasses !== array() ? array_values( $userClasses ) : array( 'user' ) );
+
+        return '-meta_class_identifier_ms:(' . implode( ' OR ', $terms ) . ')';
     }
 
     /**
