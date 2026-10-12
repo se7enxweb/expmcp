@@ -51,7 +51,7 @@
         <dt>{'SDK'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>php-mcp/server {$sdk.server_version|wash}{if $sdk.schema_version}, php-mcp/schema {$sdk.schema_version|wash}{/if}</dd>
         <dt>{'Autoloader'|i18n( 'extension/mcp/dashboard' )}</dt>
-        <dd>{if $sdk.autoload}<code>{$sdk.autoload|wash}</code> ({'%count packages'|i18n( 'extension/mcp/dashboard',, hash( '%count', $sdk.packages ) )}){else}{'None found. Run composer install in extension/expmcp.'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
+        <dd>{if $sdk.autoload}<code>{$sdk.autoload|wash}</code> ({'%count packages'|i18n( 'extension/mcp/dashboard',, hash( '%count', $sdk.packages ) )}){else}{'None found. Run composer install in the installation root.'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
         <dt>{'Server'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>{$transport.name|wash} {$transport.version|wash}</dd>
         <dt>{'Entry point'|i18n( 'extension/mcp/dashboard' )}</dt>
@@ -68,6 +68,8 @@
     <dl class="exp-mcp-facts">
         <dt>{'Default'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd><code>{$transport.default|wash}</code> &ndash; {if eq( $transport.default, 'stdio' )}{'the client starts the server and talks to it over stdin and stdout; no network port is opened.'|i18n( 'extension/mcp/dashboard' )}{else}{'streamable HTTP; keep it behind a reverse proxy that checks credentials.'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
+        <dt>{'HTTP transport'|i18n( 'extension/mcp/dashboard' )}</dt>
+        <dd>{if $transport.allow_http}{if $transport.http_token}{'On, with bearer token and Host/Origin check'|i18n( 'extension/mcp/dashboard' )}{else}<span class="exp-mcp-badge is-warn">{'On without a bearer token'|i18n( 'extension/mcp/dashboard' )}</span>{/if}{else}{'Off ([TransportSettings] AllowHttp=false)'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
         <dt>{'HTTP host'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd><code>{$transport.host|wash}</code></dd>
         <dt>{'HTTP port'|i18n( 'extension/mcp/dashboard' )}</dt>

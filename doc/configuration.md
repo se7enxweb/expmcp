@@ -20,7 +20,7 @@ settings**, and a value set there cannot be changed from an extension.
 To see what a siteaccess really uses and which file every value comes from:
 
 ```bash
-./console ext:expmcp:call -s <siteaccess> --tool=exp_ini_resolve --args='{"file":"expmcp.ini","block":"Security"}'
+php bin/php/console ext:expmcp:call -s <siteaccess> --tool=exp_ini_resolve --args='{"file":"expmcp.ini","block":"Security"}'
 ```
 
 or open Setup > MCP > Settings in the administration interface.
@@ -37,7 +37,7 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Name` | `exponential-expmcp` | Server name reported in the MCP `initialize` handshake |
-| `Version` | `0.3.1` | Server version reported in the handshake |
+| `Version` | `0.3.2` | Server version reported in the handshake |
 | `SessionTtlSeconds` | `2592000` (30 days) | How long an MCP session lives. php-mcp/server expires one after an hour, and an expired session made the stdio server die on the next notification; with stdio there is one client per process, so the default never expires in practice. For the HTTP transport, where several clients sign in, use a smaller value (the library default is 3600) |
 | `ListPageSize` | `1000` | Tools per `tools/list` answer. Clients that follow `nextCursor` get every tool either way; some stop after the first page, and the library default (50) is below what the profile `all` registers |
 
@@ -46,13 +46,20 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `DefaultTransport` | `stdio` | Transport when `--transport` is not given: `stdio` or `http` |
+| `AllowHttp` | `false` | The HTTP transport starts only when this is `true`; otherwise `--transport=http` stops with an error. The SDK's endpoint authenticates nobody by itself |
+| `AllowedHosts[]` | `localhost`, `127.0.0.1`, `[::1]` | HTTP: host names (without port, IPv6 in brackets) accepted in the `Host` header. Any other host is refused with 403 (DNS rebinding). An empty list falls back to the default |
+| `AllowedOrigins[]` | empty | HTTP: browser origins allowed to call the server, each in full with scheme, host and port (`http://localhost:3000`; a default port may be left out). A request with an `Origin` header not on the list is refused with 403, a CORS preflight (`OPTIONS`) as well; a listed origin gets its preflight answered without a token. Empty: every request with an `Origin` is refused. Requests without `Origin` (MCP clients outside a browser) are not affected |
+| `HttpToken` | empty | HTTP: shared secret. Set, every request needs `Authorization: Bearer <token>` (401 with `WWW-Authenticate: Bearer` otherwise). Empty: no token is asked for, and the server logs and prints a warning. Put it in `settings/override` or a secrets extension, not in the extension's defaults |
 | `Host` | `127.0.0.1` | HTTP: address to bind. Only `127.0.0.1`, `::1` and `localhost` are accepted |
 | `Port` | `8080` | HTTP: port. Change it when another server already uses 8080 |
 | `Path` | `/mcp` | HTTP: endpoint path |
 | `EnableJsonResponse` | `true` | HTTP: `true` answers with plain JSON (simplest behind a proxy); `false` uses Server-Sent Events (needs `proxy_buffering off` in nginx) |
 | `Stateless` | `false` | HTTP: `true` keeps no server-side session; every request stands alone |
 
-`--host`, `--port` and `--path` on the command line override these.
+`--host`, `--port` and `--path` on the command line override these. The
+answer to an allowed request names the checked origin in
+`Access-Control-Allow-Origin` instead of `*`. Writes are never available
+over HTTP, whatever these settings say; see [security.md](security.md).
 
 ## [Security]
 
@@ -84,10 +91,11 @@ boot messages always go to `var/log/expmcp.log`; from then on `LogFile` and
 | Setting | Default | Meaning |
 |---|---|---|
 | `DefaultLimit` | `25` | Rows a list-style tool returns when the caller gives no `limit` |
-| `MaxLimit` | `200` | Upper bound for any `limit` a caller gives |
-
+| `MaxLimit` | `200` | Upper bound for any `limit` a caller gives. The input schemas carry it as `maximum` (and `DefaultLimit` as `default`), so a client that validates against the schema refuses a larger `limit` before calling; a tool that clamps a value says so with `applied_limit` and `requested_limit` |
 | `RenderMaxBytes` | `20000` | `exp_render`: bytes of rendered output returned at most |
 | `ScanMaxFiles` | `20000` | `exp_cache_info` and `exp_system_check`: files counted or hashed per call at most; the answer says `truncated` when the limit was reached |
+| `SolrMaxResponseBytes` | `60000` | `exp_solr_query`: bytes of returned documents kept at most; the answer then says `truncated` and how many documents were left out (`omitted`). Commented out in the defaults, the value applies anyway. `0`: no cap of this tool's own, as with `ResponseMaxBytes`; the `ResponseMaxBytes` net still applies |
+| `ResponseMaxBytes` | `100000` | Every tool: bytes of one answer at most (`0`: no limit). Answers are compact JSON; a larger one keeps as many rows of its biggest list as fit and says so under `response_truncated` (`list`, `returned`, `of`, `hint`; for a page also `next_offset`, with the answer's own `returned` and `has_more` corrected). A net under the limits of the single tools |
 
 These keep a broad query from flooding the agent's context window.
 
@@ -110,6 +118,13 @@ Which tools a server registers. See [profiles.md](profiles.md).
 | `Patterns[]` | Shell patterns (`exp_svc_node_*`, `*`) |
 
 Shipped: `core`, `content`, `users`, `system`, `shop`, `services`, `all`.
+Write tools in a profile are registered only behind the write gate:
+`core` lists `exp_trash` and `exp_trash_write`, `content` additionally
+`exp_content_job` and `exp_content_job_write`. A tool whose optional part
+of the installation is missing (`exp_content_job*` without content jobs,
+`exp_service*` without expservices, `exp_access_check`, `exp_audit`) is not
+registered in any profile; `exp_system_info` names it under
+`not_registered` with the reason.
 
 ## [Services]
 
@@ -128,7 +143,17 @@ See [services.md](services.md).
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `RedactPersonalData` | `true` | Replaces personal data (e-mail and IP addresses, user agents, names, postal addresses, phone numbers, password hashes, tokens) with `"[redacted]"` in the answers of `exp_audit`, `exp_commerce`, `exp_info_collection`, `exp_inventory` and every service tool. `false` passes it to the AI client as stored |
+| `RedactPersonalData` | `true` | Replaces personal data with `"[redacted]"` (e-mail addresses `"[redacted email]"`, IP addresses in logs `"[redacted ip]"`) before an answer leaves the server. `false` passes it to the AI client as stored. What it covers is listed below |
+
+What `RedactPersonalData=true` masks:
+
+- `exp_audit`, `exp_commerce`, `exp_info_collection`, `exp_inventory` and every service tool: e-mail and IP addresses, user agents, names and postal addresses of customers, phone numbers, password hashes, session ids and tokens;
+- `exp_user_get`: the e-mail of the account;
+- `exp_content_get` and `exp_content_versions` (`get`): the login and e-mail of a user account attribute (`ezuser`) and the value of an `ezemail` attribute. The password hash of an account attribute is masked whatever the setting; in bridge mode the whole account value is withheld;
+- `exp_solr_query`: documents of user classes keep only their `meta_*`/`main_node_meta_*` fields and `id`, `content_type_s`, `timestamp`, `_version_`, `score`; e-mail addresses in all other documents are masked;
+- `exp_log_tail`: e-mail and IP addresses in the lines (before the `contains` filter, so it cannot probe for them).
+
+Secrets (credentials in URLs, bearer tokens, private keys, `password=`/`api_key=` values) are redacted from every answer independently of this setting.
 
 ## [AdminSettings]
 
@@ -157,7 +182,7 @@ over, and what each switch does in detail, are in [upgrading.md](upgrading.md).
 
 | Setting | Default | Effect |
 |---|---|---|
-| `LegacyToolNames` | `enabled` | Registers every tool a second time under its old name (`ez_system_info` next to `exp_system_info`), described as deprecated. A call through an old name returns the same result plus a note naming the new tool, and is logged. `disabled`: only the `exp_*` names exist |
+| `LegacyToolNames` | `disabled` | `enabled` registers every tool of 0.2.0 a second time under its old name (`ez_system_info` next to `exp_system_info`), described as deprecated. A call through an old name returns the same result plus a note naming the new tool, and is logged. Tools added since 0.2.0 (`exp_trash_write` among them) never had an old name. `disabled` (the default since 0.3.2): only the `exp_*` names exist; enable it while clients still call the old names |
 | `LegacySettings` | `enabled` | Applies every value an `ezmcp.ini` file sets (`settings/override`, a siteaccess, a settings extension) where `expmcp.ini` sets nothing itself outside the extension's defaults. Reported in the server log, by `ext:expmcp:status` and on the dashboard. `disabled`: `ezmcp.ini` files are ignored |
 
 ## Other settings files the extension ships

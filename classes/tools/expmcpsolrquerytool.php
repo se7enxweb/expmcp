@@ -12,14 +12,65 @@
  */
 class expMcpSolrQueryTool extends expMcpToolBase
 {
+    /** Rows without an explicit limit: documents are wide, ten is plenty to look at. */
+    const DEFAULT_ROWS = 10;
+
+    /** Default ceiling on the JSON size of the returned documents ([ToolSettings] SolrMaxResponseBytes). */
+    const DEFAULT_MAX_BYTES = 60000;
+
+    /** Characters kept of one string value, and of all strings of one multi-valued field together. */
+    const MAX_STRING = 1000;
+    const MAX_FIELD  = 4000;
+
+    /** Elements kept of one multi-valued field. */
+    const MAX_ELEMENTS = 50;
+
+    /**
+     * The fields returned when "fl" is left out: the identity of a document,
+     * what it is and where it lives. All of them exist on the parent
+     * documents and on the pdf_page / ezcontentobject_chunk children
+     * (checked against the lernapp core); a field a document lacks is simply
+     * not in its row.
+     */
+    const DEFAULT_FIELDS = array(
+        'id', 'content_type_s', 'meta_id_si', 'meta_main_node_id_si', 'meta_node_id_si', 'meta_name_t',
+        'meta_class_identifier_ms', 'meta_language_code_ms', 'meta_main_url_alias_ms', 'meta_page_i_i',
+        'meta_chunk_i_i',
+    );
+
+    /**
+     * Pseudo fields allowed in "fl". Every other entry with "[", "]" or "{"
+     * is refused: transformers like [subquery fromIndex=…] or [child] and
+     * function queries with local params read other cores or run parsers
+     * this tool does not vouch for.
+     */
+    const ALLOWED_PSEUDO_FIELDS = array( 'score', '[explain]' );
+
+    /**
+     * Fields that are never returned of a document of a user class while
+     * [Privacy] RedactPersonalData is on: everything except these and the
+     * meta_* / main_node_meta_* fields (which carry name, ids and location,
+     * as exp_content_query does). The account attribute (attr_user_account_*) and the catch-all
+     * text (ezf_df_text*) hold login and e-mail.
+     */
+    const USER_DOC_KEPT_FIELDS = array( 'id', 'content_type_s', 'timestamp', '_version_', 'score' );
+
     public static function description()
     {
         return 'Runs a read-only query against the Solr core used by ezfind and returns the matching '
-             . 'documents. Supports Solr query syntax in "q", filter queries in "fq", field selection '
-             . 'in "fl", and paging. Use this to check what is actually indexed — for example whether '
-             . 'a document produced pdf_page child documents. Vector fields only show up if the core stores '
-             . 'them (stored="true"); with stored="false" (Solr 10 setup) use a '
-             . '{!knn} query restricted by fq=id:(...) to check whether a document has a vector.';
+             . 'documents. "q" goes to the /select handler, which parses it with edismax (field:value, '
+             . 'AND/OR, phrases, ranges); local params {!...} — including KNN — belong in "fq" (in "q" they are '
+             . 'read as text and find nothing), e.g. '
+             . 'fq=["{!knn f=chunk_vector_4096_dv topK=3}[0.1, ...]"] with q="*:*" (the vector needs the '
+             . 'full dimension of the field). Filter queries in "fq", field selection in "fl" (default: a '
+             . 'narrow set of id, type, object/node id, name, class, language and URL alias; ["*"] for all '
+             . 'stored fields; pseudo fields only score and [explain]), and paging (default 10 rows). Long '
+             . 'and multi-valued values are cut, vector fields are reported by dimension only, and the '
+             . 'answer is capped in size (truncated:true then). Use this to check what is actually indexed '
+             . '— e.g. whether a document produced pdf_page child documents. For a search as the site '
+             . 'runs it use exp_search. Vector fields are not stored in the Solr 10 setup; check one with a '
+             . '{!knn} fq restricted by another fq=id:(...). While [Privacy] RedactPersonalData is on, '
+             . 'e-mail addresses are masked and documents of user classes show only their meta fields.';
     }
 
     public static function inputSchema()
@@ -29,21 +80,25 @@ class expMcpSolrQueryTool extends expMcpToolBase
             'properties' => array(
                 'q' => array(
                     'type'        => 'string',
-                    'description' => 'Solr query, e.g. "*:*" or "content_type_s:pdf_page".',
+                    'description' => 'Solr query for the edismax parser, e.g. "*:*", "content_type_s:pdf_page" or '
+                                   . '"meta_class_identifier_ms:file AND Bruch". Local params ({!...}) go in fq.',
                 ),
                 'fq' => array(
                     'type'        => 'array',
                     'items'       => array( 'type' => 'string' ),
-                    'description' => 'Filter queries.',
+                    'description' => 'Filter queries; also the place for {!knn ...} and other local params.',
                 ),
                 'fl' => array(
                     'type'        => 'array',
                     'items'       => array( 'type' => 'string' ),
-                    'description' => 'Fields to return. Defaults to all stored fields. Narrow this on '
-                                   . 'wide documents — pdf_page docs carry the full page text.',
+                    'description' => 'Fields to return. Default: id, content_type_s, meta_id_si, meta_main_node_id_si, '
+                                   . 'meta_node_id_si, meta_name_t, meta_class_identifier_ms, meta_language_code_ms, '
+                                   . 'meta_main_url_alias_ms, meta_page_i_i, meta_chunk_i_i. ["*"] returns every stored '
+                                   . 'field (wide: pdf_page docs carry the full page text). Globs like "attr_*" work; '
+                                   . 'pseudo fields only score and [explain].',
                 ),
                 'sort'  => array( 'type' => 'string',  'description' => 'Sort spec, e.g. "meta_modified_dt desc". Sorting on id fails if id is an analysed field.' ),
-                'limit' => array( 'type' => 'integer', 'description' => 'Rows to return.' ),
+                'limit' => array( 'type' => 'integer', 'default' => 10, 'description' => 'Rows to return. Default 10.' ),
                 'offset'=> array( 'type' => 'integer', 'description' => 'Rows to skip.' ),
             ),
             'required'             => array( 'q' ),
@@ -61,27 +116,45 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 );
             }
 
-            $limit  = $this->clampLimit( $limit );
+            $limit  = ( $limit === null || (int)$limit <= 0 ) ? min( self::DEFAULT_ROWS, $this->clampLimit( null ) ) : $this->clampLimit( $limit );
             $offset = max( 0, (int)$offset );
+
+            $fields = ( is_array( $fl ) && $fl !== array() ) ? array_values( array_map( 'strval', $fl ) ) : self::DEFAULT_FIELDS;
+            $refused = self::refusedFieldEntries( $fields );
+            if ( $refused !== array() )
+            {
+                return array(
+                    'error' => 'Refused fl entries: ' . implode( ', ', $refused ) . '.',
+                    'hint'  => 'fl takes field names and globs; of the pseudo fields only score and [explain] are allowed '
+                             . '(transformers such as [subquery] or [child] and local params are not).',
+                );
+            }
+
+            $filters = is_array( $fq ) ? array_values( array_map( 'strval', $fq ) ) : array();
+            $crossCore = self::crossCoreParts( array_merge( array( (string)$q, (string)$sort ), $filters ) );
+            if ( $crossCore !== array() )
+            {
+                return array(
+                    'error' => 'Refused: the query reaches into another core (' . implode( ', ', $crossCore ) . ').',
+                    'hint'  => 'This tool reads the core of this siteaccess only.',
+                );
+            }
 
             $params = array(
                 'q'     => (string)$q,
                 'rows'  => $limit,
                 'start' => $offset,
                 'wt'    => 'json',
+                // An explicit field list always: without one this core's
+                // request handler returns documents with no fields at all,
+                // which reads as "found but empty".
+                'fl'    => implode( ',', $fields ),
             );
 
-            if ( is_array( $fq ) && $fq !== array() )
+            if ( $filters !== array() )
             {
-                $params['fq'] = array_values( $fq );
+                $params['fq'] = $filters;
             }
-
-            // Without an explicit field list this core's request handler
-            // returns documents with no fields at all, which reads as "found
-            // but empty" and is badly misleading. Default to everything stored.
-            $params['fl'] = ( is_array( $fl ) && $fl !== array() )
-                ? implode( ',', $fl )
-                : '*';
 
             if ( $sort !== null && $sort !== '' )
             {
@@ -114,10 +187,10 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 $response = $decoded === null ? array( 'raw' => $this->truncate( $response, 4000 ) ) : $decoded;
             }
 
-            // Solr meldet eine abgelehnte Abfrage (z. B. sort auf ein Feld ohne
-            // docValues, Existenzabfrage auf ein Vektorfeld) als error-Block mit
-            // HTTP 400. Ohne diese Weitergabe kam nur num_found=null und eine
-            // leere Liste an.
+            // Solr reports a rejected query (sort on a field without
+            // docValues, an existence query on a vector field, a parser
+            // error) as an error block with HTTP 400. Without passing it on
+            // only num_found=null and an empty list arrived.
             if ( isset( $response['error'] ) && !isset( $response['response'] ) )
             {
                 return array(
@@ -127,66 +200,324 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 );
             }
 
-            $docs     = $response['response']['docs'] ?? array();
+            $docs     = (array)( $response['response']['docs'] ?? array() );
             $numFound = $response['response']['numFound'] ?? null;
+
+            $rows = array();
+            $personal = $this->redacting();
+            $userClasses = $personal ? self::userClassIdentifiers() : array();
+            foreach ( $docs as $doc )
+            {
+                if ( !is_array( $doc ) )
+                {
+                    $rows[] = $doc;
+                    continue;
+                }
+                if ( $personal )
+                {
+                    $doc = self::redactPersonalDoc( $doc, $this->redactor(), $userClasses );
+                }
+                $rows[] = $this->trimDoc( $doc );
+            }
+
+            // Unset: DEFAULT_MAX_BYTES. 0 (or less): no cap of this tool, as
+            // with ResponseMaxBytes; the dispatcher's limit still applies.
+            $maxBytes = (int)$this->setting( 'ToolSettings', 'SolrMaxResponseBytes', self::DEFAULT_MAX_BYTES );
+            $echo     = $this->echoParams( $params );
+            $cut      = 0;
+            if ( $maxBytes > 0 )
+            {
+                // The envelope (query echo, counts, hint) counts against the cap too.
+                $envelope = strlen( (string)json_encode( array( $serverUri, $echo, $numFound ) ) ) + 600;
+                list( $rows, $cut ) = self::capDocs( $rows, max( 0, $maxBytes - $envelope ) );
+            }
 
             return array(
                 'server_uri' => $serverUri,
-                'query'      => $params,
+                'query'      => $echo,
                 'num_found'  => $numFound,
-                'returned'   => is_array( $docs ) ? count( $docs ) : 0,
+                'returned'   => count( $rows ),
                 'offset'     => $offset,
-                'has_more'   => $numFound !== null && ( $offset + count( (array)$docs ) ) < (int)$numFound,
-                'docs'       => $this->trimDocs( (array)$docs ),
-            );
+                'has_more'   => $numFound !== null && ( $offset + count( $rows ) ) < (int)$numFound,
+                'docs'       => $rows,
+            ) + ( $cut > 0 ? array(
+                'truncated' => true,
+                'omitted'   => $cut,
+                'hint'      => "The answer was capped at {$maxBytes} bytes; {$cut} document(s) of this page were left out. "
+                             . 'Narrow fl or lower limit (or page on with offset).',
+            ) : array() );
         } );
     }
 
     /**
-     * Vector fields hold hundreds of floats each and would swamp the response,
-     * so they are replaced by their dimensionality — which is the part anyone
-     * actually needs to check.
+     * The request as it is echoed in the answer: a KNN filter carries the
+     * whole vector (thousands of numbers), so long q/fq values are cut.
      */
-    private function trimDocs( array $docs )
+    private function echoParams( array $params )
     {
-        $trimmed = array();
+        $params['q'] = $this->truncate( $params['q'], 300 );
+        if ( isset( $params['fq'] ) )
+        {
+            $params['fq'] = array_map( function ( $filter ) {
+                return $this->truncate( $filter, 300 );
+            }, $params['fq'] );
+        }
 
+        return $params;
+    }
+
+    /**
+     * The fl entries (after splitting on commas and blanks) that are refused:
+     * every one with "[", "]" or "{" that is not an allowed pseudo field.
+     *
+     * @param string[] $fields
+     * @return string[]
+     */
+    public static function refusedFieldEntries( array $fields )
+    {
+        $refused = array();
+        foreach ( $fields as $entry )
+        {
+            // A transformer with arguments ([subquery fromIndex=x]) is cut
+            // apart by the split; each piece still carries a bracket.
+            foreach ( preg_split( '#[\s,]+#', (string)$entry, -1, PREG_SPLIT_NO_EMPTY ) ?: array() as $token )
+            {
+                if ( in_array( strtolower( $token ), self::ALLOWED_PSEUDO_FIELDS, true ) )
+                {
+                    continue;
+                }
+                if ( strpbrk( $token, '[]{' ) !== false )
+                {
+                    $refused[] = $token;
+                }
+            }
+        }
+
+        return array_values( array_unique( $refused ) );
+    }
+
+    /**
+     * Parts of q, fq or sort that name another core: {!join fromIndex=…},
+     * a [subquery] transformer's fromIndex, or shards.
+     *
+     * @param string[] $parts
+     * @return string[]
+     */
+    public static function crossCoreParts( array $parts )
+    {
+        $found = array();
+        foreach ( $parts as $part )
+        {
+            if ( preg_match_all( '#\b(fromIndex|shards)\s*=#i', (string)$part, $m ) )
+            {
+                foreach ( $m[1] as $name )
+                {
+                    $found[] = $name;
+                }
+            }
+        }
+
+        return array_values( array_unique( $found ) );
+    }
+
+    /**
+     * Whether a field holds a dense vector. By name: the convention here is
+     * <prefix>_<dim>_dv; anything with "vector" in it counts as well.
+     */
+    public static function isVectorField( $name )
+    {
+        $name = strtolower( (string)$name );
+
+        return str_ends_with( $name, '_dv' ) || str_contains( $name, 'vector' );
+    }
+
+    /**
+     * Personal data in one Solr document ([Privacy] RedactPersonalData):
+     * a document of a user class (or one carrying an attr_user_account_*
+     * field) keeps only its meta_* / main_node_meta_* fields and
+     * USER_DOC_KEPT_FIELDS, every
+     * other non-empty value becomes "[redacted]"; in every document e-mail
+     * addresses in the strings are masked.
+     *
+     * @param string[] $userClasses Identifiers of the classes with an ezuser attribute.
+     */
+    public static function redactPersonalDoc( array $doc, expMcpRedactor $redactor, array $userClasses )
+    {
+        $classes = (array)( $doc['meta_class_identifier_ms'] ?? array() );
+        $isUser  = array_intersect( array_map( 'strval', $classes ), $userClasses ) !== array();
+        if ( !$isUser )
+        {
+            foreach ( array_keys( $doc ) as $field )
+            {
+                if ( str_starts_with( (string)$field, 'attr_user_account_' ) )
+                {
+                    $isUser = true;
+                    break;
+                }
+            }
+        }
+
+        foreach ( $doc as $field => $value )
+        {
+            $field = (string)$field;
+            if ( $isUser && !preg_match( '#^(?:main_node_)?meta_#', $field ) && !in_array( $field, self::USER_DOC_KEPT_FIELDS, true )
+                 && $value !== null && $value !== '' && $value !== array() && !is_bool( $value ) )
+            {
+                $doc[$field] = '[redacted]';
+                continue;
+            }
+            $doc[$field] = $redactor->redactEmailsDeep( $value );
+        }
+
+        return $doc;
+    }
+
+    /**
+     * Identifiers of the content classes that carry a user account
+     * (ezuser) attribute; "user" when the kernel cannot be asked.
+     *
+     * @return string[]
+     */
+    public static function userClassIdentifiers()
+    {
+        $identifiers = array( 'user' );
+        if ( !class_exists( 'eZContentClassAttribute' ) || !class_exists( 'eZContentClass' ) )
+        {
+            return $identifiers;
+        }
+
+        try
+        {
+            $attributes = eZContentClassAttribute::fetchFilteredList( array( 'data_type_string' => 'ezuser', 'version' => 0 ), false );
+            foreach ( is_array( $attributes ) ? $attributes : array() as $row )
+            {
+                $identifier = eZContentClass::classIdentifierByID( (int)$row['contentclass_id'] );
+                if ( is_string( $identifier ) && $identifier !== '' )
+                {
+                    $identifiers[] = $identifier;
+                }
+            }
+        }
+        catch ( Throwable $e )
+        {
+            // The fallback is the stock user class.
+        }
+
+        return array_values( array_unique( $identifiers ) );
+    }
+
+    /**
+     * Keeps whole documents while the JSON of all of them stays within
+     * $maxBytes; the rest of the page is left out.
+     *
+     * @return array array( docs kept, number left out )
+     */
+    public static function capDocs( array $docs, $maxBytes )
+    {
+        $kept  = array();
+        $bytes = 2;
         foreach ( $docs as $doc )
         {
-            if ( !is_array( $doc ) )
+            // Measured as the client may get it: slashes and non-ASCII escaped.
+            $size = strlen( (string)json_encode( $doc ) ) + 1;
+            if ( $bytes + $size > $maxBytes )
             {
-                $trimmed[] = $doc;
+                break;
+            }
+            $bytes += $size;
+            $kept[] = $doc;
+        }
+
+        return array( $kept, count( $docs ) - count( $kept ) );
+    }
+
+    /**
+     * One document cut to size. Vector fields hold hundreds of floats each
+     * and are replaced by their dimension — the part anyone needs to check —
+     * whatever their name or the shape of the values. Strings are cut at
+     * MAX_STRING characters; a multi-valued field keeps at most MAX_ELEMENTS
+     * values and MAX_FIELD characters in all.
+     */
+    private function trimDoc( array $doc )
+    {
+        $row = array();
+        foreach ( $doc as $field => $value )
+        {
+            if ( is_array( $value ) && ( self::isVectorField( $field ) || ( count( $value ) > 32 && $this->looksNumeric( $value ) ) ) )
+            {
+                $row[$field] = sprintf( '<vector, %d dimensions>', count( $value ) );
+                continue;
+            }
+            if ( self::isVectorField( $field ) && is_string( $value ) && strlen( $value ) > 64 )
+            {
+                $row[$field] = sprintf( '<vector, %d chars>', strlen( $value ) );
                 continue;
             }
 
-            $row = array();
-            foreach ( $doc as $field => $value )
+            if ( is_string( $value ) )
             {
-                if ( is_array( $value ) && count( $value ) > 32 && $this->looksNumeric( $value ) )
-                {
-                    $row[$field] = sprintf( '<vector, %d dimensions>', count( $value ) );
-                    continue;
-                }
-
-                $row[$field] = is_string( $value ) ? $this->truncate( $value, 1000 ) : $value;
+                $row[$field] = $this->truncate( $value, self::MAX_STRING );
+                continue;
             }
 
-            $trimmed[] = $row;
+            if ( is_array( $value ) )
+            {
+                $row[$field] = $this->trimList( $value );
+                continue;
+            }
+
+            $row[$field] = $value;
         }
 
-        return $trimmed;
+        return $row;
     }
 
+    private function trimList( array $values )
+    {
+        $kept   = array();
+        $budget = self::MAX_FIELD;
+        $count  = count( $values );
+        $i      = 0;
+
+        foreach ( $values as $value )
+        {
+            if ( $i >= self::MAX_ELEMENTS || $budget <= 0 )
+            {
+                break;
+            }
+            if ( is_string( $value ) )
+            {
+                $value   = $this->truncate( $value, max( 1, min( self::MAX_STRING, $budget ) ) );
+                $budget -= mb_strlen( $value );
+            }
+            $kept[] = $value;
+            $i++;
+        }
+
+        if ( $i < $count )
+        {
+            $kept[] = sprintf( '… [%d more values]', $count - $i );
+        }
+
+        return $kept;
+    }
+
+    /**
+     * A vector by its values: numbers, at least one of them a float. A long
+     * list of integers (node ids, path elements) is not one.
+     */
     private function looksNumeric( array $value )
     {
+        $float = false;
         foreach ( array_slice( $value, 0, 5 ) as $entry )
         {
             if ( !is_int( $entry ) && !is_float( $entry ) )
             {
                 return false;
             }
+            $float = $float || is_float( $entry );
         }
 
-        return true;
+        return $float;
     }
 }

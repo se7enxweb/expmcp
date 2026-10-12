@@ -292,9 +292,10 @@ class expMcpContentTool extends expMcpToolBase
             {
                 $datatype = (string)$attribute->attribute( 'data_type_string' );
                 // attributeValue() always masks the password hash of an
-                // account attribute. In bridge mode the answer leaves the
-                // process for a model provider, so while personal data is
-                // redacted login and email are withheld as well.
+                // account attribute, and login and e-mail while personal
+                // data is redacted. In bridge mode the answer leaves the
+                // process for a model provider, so there the whole account
+                // value is withheld.
                 $value = ( $this->runAsCurrentUser && $datatype === 'ezuser' && $this->redacting() )
                     ? '[redacted]'
                     : $this->truncate( $this->attributeValue( $attribute, $datatype ), $maxLen );
@@ -334,28 +335,41 @@ class expMcpContentTool extends expMcpToolBase
     }
 
     /**
-     * The attribute as text, without the password hash (#756).
+     * The attribute as text, without the password hash (#756) and, while
+     * [Privacy] RedactPersonalData is on, without the login and e-mail of an
+     * account and the address of an e-mail attribute.
+     */
+    private function attributeValue( $attribute, $datatype )
+    {
+        return self::attributeText( $attribute, $datatype, $this->redactor(), $this->redacting() );
+    }
+
+    /**
+     * The text form of an attribute as every content-reading tool returns it
+     * (exp_content_get, exp_content_versions).
      *
      * eZUserType::toString() is "login|email|password_hash|hash_type|enabled"
      * — the import format of the datatype, hash included. For the md5-based
      * hash types that hash looks like any remote_id, so no pattern downstream
      * could catch it; it has to go here, where the field position is known.
+     * expMcpRedactor::redactUserAccount() masks it always, login and e-mail
+     * with $personal. An ezemail value is masked with $personal.
+     *
+     * @param object $attribute eZContentObjectAttribute (anything with toString())
      */
-    private function attributeValue( $attribute, $datatype )
+    public static function attributeText( $attribute, $datatype, expMcpRedactor $redactor, $personal )
     {
         $value = (string)$attribute->toString();
 
-        if ( $datatype !== 'ezuser' )
+        if ( $datatype === 'ezuser' )
         {
-            return $value;
+            return $redactor->redactUserAccount( $value, (bool)$personal );
+        }
+        if ( $datatype === 'ezemail' && $personal && $value !== '' )
+        {
+            return expMcpRedactor::EMAIL_REDACTED;
         }
 
-        $parts = explode( '|', $value );
-        if ( count( $parts ) >= 3 )
-        {
-            $parts[2] = $this->redactor()->mask( $parts[2] );
-        }
-
-        return implode( '|', $parts );
+        return $value;
     }
 }

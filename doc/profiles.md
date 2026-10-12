@@ -34,25 +34,41 @@ Disabled[]=exp_render
 
 ## The profiles that ship
 
-| Profile | What it is for | Native tools | Generated tools (patterns) |
-|---|---|---|---|
-| `core` (default) | The tools of 0.2.0 and the read-only tools of tier 1 | 28 (23 read, 5 write) | none |
-| `content` | Content, locations, URLs, metadata, with their write tools | 19 | node, object, version, urlalias, location, relation, translation |
-| `users` | Accounts, groups, roles, policies, access, audit | 8 | user, usergroup, role, policy, sessionadmin |
-| `system` | Configuration, templates, modules, caches, cronjobs, schema, checks | 19 | system, cache, cronjob, ini, extension, package, workflow |
-| `shop` | Orders, products, currencies, VAT, information collections | 6 | order, product, basket, currency, vat, discount, payment, shipping, wishlist |
-| `services` | The expservices bridge | 3 | every `exp_svc_*` |
-| `all` | Everything this server can register | all | all |
+| Profile | What it is for | Native tools listed | Registered on a plain installation | Generated tools (patterns) |
+|---|---|---|---|---|
+| `core` (default) | The tools of 0.2.0 and the read-only tools of tier 1 | 29 (23 read, 6 write) | 28 (22 read, 6 write) | none |
+| `content` | Content, locations, URLs, metadata, with their write tools | 21 (15 read, 6 write) | 18 (13 read, 5 write) | node, object, version, urlalias, location, relation, translation |
+| `users` | Accounts, groups, roles, policies, access, audit | 8 (6 read, 2 write) | 6 (4 read, 2 write) | user, usergroup, role, policy, sessionadmin |
+| `system` | Configuration, templates, modules, caches, cronjobs, schema, checks | 19 (17 read, 2 write) | 18 (16 read, 2 write) | system, cache, cronjob, ini, extension, package, workflow |
+| `shop` | Orders, products, currencies, VAT, information collections | 6 (6 read) | 6 (6 read) | order, product, basket, currency, vat, discount, payment, shipping, wishlist |
+| `services` | The expservices bridge | 3 (2 read, 1 write) | 1 (1 read) | every `exp_svc_*` |
+| `all` | Everything this server can register | all 49 (37 read, 12 write) | 42 (32 read, 10 write) | all |
 
-The number a profile actually registers depends on the installation (which extensions are active,
-which services expservices declares, the write gate). `ext:expmcp:tools --profiles` prints it, as do
-the admin view Setup > MCP > Tools (choose a profile there to see what it registers and why every
-other tool is left out) and `exp_system_info` (`tools.profile`, `tools.registered`,
-`tools.not_registered` with the reason per native tool).
+"Listed" is what the profile names in expmcp.ini. "Registered on a plain installation" is what
+`ext:expmcp:tools --profiles` reports on an Exponential 6 installation without the optional parts
+some tools need, with the shipped `[Tools] Disabled[]=exp_render`, and with the write tools counted
+as if the write gate were open. The counts leave out:
 
-With `[Compatibility] LegacyToolNames` enabled, every one of the 18 tools of 0.2.0 that a profile
-registers is also registered under its old `ez_*` name. Those aliases count towards a client's cap;
-switch them off once the clients use the new names ([upgrading.md](upgrading.md)).
+- **tools switched off by `[Tools] Disabled[]`** (`exp_render` by default);
+- **tools whose optional part is missing.** They are not registered at all, whatever the profile:
+  `exp_access_check` needs the kernel class `expContentAccessReport`, `exp_audit` the audit trail
+  (`expAudit`), `exp_content_job` and `exp_content_job_write` content jobs (`expContentJob`),
+  `exp_service` and `exp_service_write` the extension expservices. `exp_system_info` names each of
+  them under `tools.not_registered` with that reason;
+- **generated tools** while `[Services] Enabled` is off.
+
+The number a profile actually registers therefore depends on the installation (which extensions are
+active, which services expservices declares, the write gate). `ext:expmcp:tools --profiles` prints
+it, as do the admin view Setup > MCP > Tools (choose a profile there to see what it registers and
+why every other tool is left out) and `exp_system_info` (`tools.profile`, `tools.registered`,
+`tools.not_registered` with the reason per native tool). On a read-only server (write gate closed)
+the write tools are not registered either; `exp_system_info` lists them with `write gate closed`.
+
+`[Compatibility] LegacyToolNames` is `disabled` by default. Enabled, every one of the 18 tools of
+0.2.0 that a profile registers is also registered under its old `ez_*` name. Those aliases count
+towards a client's cap; switch them off again once the clients use the new names
+([upgrading.md](upgrading.md)). Tools added since 0.2.0, `exp_trash_write` among them, never had an
+old name.
 
 ## Choosing a profile per client
 
@@ -61,9 +77,9 @@ server process, so the profile goes into the command it registers.
 
 ```sh
 # a content editor's assistant
-php extension/expmcp/bin/php/server.php --siteaccess=admin --profile=content
+php extension/expmcp/bin/php/server.php --siteaccess=exponential_admin --profile=content
 # a developer, every tool
-php extension/expmcp/bin/php/server.php --siteaccess=admin --profile=all
+php extension/expmcp/bin/php/server.php --siteaccess=exponential_admin --profile=all
 ```
 
 As JSON client configuration, two servers side by side:
@@ -71,13 +87,13 @@ As JSON client configuration, two servers side by side:
 ```json
 {
   "mcpServers": {
-    "expmcp-admin-content": {
+    "expmcp-exponential_admin-content": {
       "command": "php",
-      "args": ["extension/expmcp/bin/php/server.php", "--siteaccess=admin", "--profile=content"]
+      "args": ["extension/expmcp/bin/php/server.php", "--siteaccess=exponential_admin", "--profile=content"]
     },
-    "expmcp-admin-all": {
+    "expmcp-exponential_admin-all": {
       "command": "php",
-      "args": ["extension/expmcp/bin/php/server.php", "--siteaccess=admin", "--profile=all"]
+      "args": ["extension/expmcp/bin/php/server.php", "--siteaccess=exponential_admin", "--profile=all"]
     }
   }
 }
@@ -107,9 +123,9 @@ Then `[Tools] Profile=editorial`, or `--profile=editorial` per client.
 ## Checking
 
 ```sh
-./console ext:expmcp:tools --profiles                       # every profile with its count
-./console ext:expmcp:tools --profile=content --active       # what content registers
-./console ext:expmcp:tools --profile=all | wc -l            # the whole catalogue
+php bin/php/console ext:expmcp:tools -s <siteaccess> --profiles                  # every profile with its count
+php bin/php/console ext:expmcp:tools -s <siteaccess> --profile=content --active  # what content registers
+php bin/php/console ext:expmcp:tools -s <siteaccess> --profile=all | wc -l       # the whole catalogue
 php extension/expmcp/tests/probe_stdio.php --siteaccess=<name> --profile=all
 ```
 

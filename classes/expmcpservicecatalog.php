@@ -41,7 +41,13 @@ class expMcpServiceCatalog
 {
     const PREFIX          = 'exp_svc_';
     const MAX_NAME_LENGTH = 64;
-    const CACHE_VERSION   = 3;
+    const CACHE_VERSION   = 4;
+
+    /** Method name prefixes that always make a service a write. */
+    const WRITE_VERBS = 'set|add|remove|delete|del|update|create|insert|move|copy|swap|hide|unhide|reveal|publish|unpublish|purge|empty|clear|kill|revoke|cancel|assign|unassign|grant|lock|unlock|restore|trash|install|uninstall|import|send|reset|rename|sort|approve|reject|store|save|write|upload|edit|change|enable|disable|activate|deactivate|register|unregister|subscribe|unsubscribe|run|execute|regenerate|rebuild|reindex|flush|expire|drop|truncate|merge|split|attach|detach|link|unlink|vote|rate';
+
+    /** Method name prefixes that make an undeclared service a read. */
+    const READ_VERBS = 'get|list|fetch|find|search|count|describe|read|show|has|is|exists|resolve|check|info';
 
     /** @var array|null */
     private static $definitions = null;
@@ -169,19 +175,28 @@ class expMcpServiceCatalog
     }
 
     /**
-     * True when the declaration says write -- or when the method name does.
-     * A service declared as read whose name starts with set, add, remove,
-     * delete and the like is treated as write: a wrong declaration then
-     * costs a read, never an unguarded write.
+     * Whether a service counts as writing. Reading has to be shown, writing
+     * is the default: a service is a read only when its declaration says so
+     * (write => false, or read => true) or its name starts with a reading
+     * verb (get, list, fetch, ...). A declaration saying write, or a name
+     * starting with a writing verb (set, add, remove, ...), always makes it
+     * a write, whatever else is declared. A missing or wrong declaration
+     * then costs a read, never an unguarded write.
      */
     public static function isWrite( $method, array $decl )
     {
-        if ( !empty( $decl['write'] ) )
+        $method = (string)$method;
+        if ( !empty( $decl['write'] ) || preg_match( '/^(' . self::WRITE_VERBS . ')(?![a-z])/', $method ) )
         {
             return true;
         }
+        if ( ( array_key_exists( 'write', $decl ) && $decl['write'] === false )
+             || ( array_key_exists( 'read', $decl ) && $decl['read'] === true ) )
+        {
+            return false;
+        }
 
-        return (bool)preg_match( '/^(set|add|remove|delete|del|update|create|insert|move|copy|swap|hide|unhide|reveal|publish|unpublish|purge|empty|clear|kill|revoke|cancel|assign|unassign|grant|lock|unlock|restore|trash|install|uninstall|import|send|reset|rename|sort|approve|reject|store|save|write|upload|edit|change|enable|disable|activate|deactivate|register|unregister|subscribe|unsubscribe|run|execute|regenerate|rebuild|reindex|flush|expire|drop|truncate|merge|split|attach|detach|link|unlink|vote|rate)(?![a-z])/', (string)$method );
+        return !preg_match( '/^(' . self::READ_VERBS . ')(?![a-z])/', $method );
     }
 
     /**

@@ -228,7 +228,8 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
         if ( $confirm !== true )
         {
             return array( 'action' => 'remove_translation', 'object_id' => $objectId, 'language' => $language, 'performed' => false,
-                          'error' => "Removing the {$language} translation of object {$objectId} cannot be undone. Repeat the call with \"confirm\": true." );
+                          'confirmation_required' => true,
+                          'message' => "Removing the {$language} translation of object {$objectId} cannot be undone. Repeat the call with \"confirm\": true." );
         }
         $languageId = (int)$lang->attribute( 'id' );
         expMcpLocationWriteTool::operation( 'removetranslation', array( 'object_id' => $objectId, 'language_id_list' => array( $languageId ), 'node_id' => (int)$object->attribute( 'main_node_id' ) ),
@@ -355,7 +356,8 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
         if ( $confirm !== true )
         {
             return array( 'action' => 'remove_drafts', 'object_id' => $objectId, 'drafts' => $numbers, 'performed' => false,
-                          'error' => sprintf( 'Removing %d draft(s) of object %d cannot be undone. Repeat the call with "confirm": true.', count( $numbers ), $objectId ) );
+                          'confirmation_required' => true,
+                          'message' => sprintf( 'Removing %d draft(s) of object %d cannot be undone. Repeat the call with "confirm": true.', count( $numbers ), $objectId ) );
         }
         foreach ( $drafts as $v )
         {
@@ -402,7 +404,8 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
         if ( $confirm !== true )
         {
             return array( 'action' => 'restore_version', 'object_id' => $objectId, 'version' => (int)$version, 'performed' => false,
-                          'error' => sprintf( 'Restoring version %d publishes it as a new version of object %d. Repeat the call with "confirm": true.', (int)$version, $objectId ) );
+                          'confirmation_required' => true,
+                          'message' => sprintf( 'Restoring version %d publishes it as a new version of object %d. Repeat the call with "confirm": true.', (int)$version, $objectId ) );
         }
 
         $db = eZDB::instance();
@@ -478,7 +481,8 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
             'node_id'        => (int)$node->attribute( 'node_id' ),
             'affected_nodes' => $size,
             'performed'      => false,
-            'error'          => sprintf( '%s affects %d nodes (the node and its subtree). Repeat the call with "confirm_nodes": %d to proceed.',
+            'confirmation_required' => true,
+            'message'        => sprintf( '%s affects %d nodes (the node and its subtree). Repeat the call with "confirm_nodes": %d to proceed.',
                                          $action, $size, $size ),
         );
     }

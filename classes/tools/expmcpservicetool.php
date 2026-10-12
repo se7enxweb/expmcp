@@ -198,6 +198,9 @@ class expMcpServiceTool extends expMcpToolBase
      * A native ezjscore server function, only when [Services]
      * AllowedNativeFunctions[] names it. They read the web request
      * themselves, so each one is a decision of the operator.
+     *
+     * Since it may write, it runs as the write account like a write service
+     * (exp_service_write), not as ServiceUserLogin, and leaves an AUDIT line.
      */
     private function callNative( $class, $function, array $args )
     {
@@ -205,8 +208,25 @@ class expMcpServiceTool extends expMcpToolBase
         {
             return $this->unavailable( 'ezjscore', 'A native server function' );
         }
+        // Checked again here, not only by the caller: this method switches to
+        // the write account.
+        if ( $this->runAsCurrentUser || !$this->security->writeEnabled() )
+        {
+            return array( 'error' => 'Native server functions run only behind the write gate.' );
+        }
 
-        return $this->asServiceUser( function ( eZUser $user ) use ( $class, $function, $args ) {
+        $guard = $this->writeGuard instanceof expMcpWriteGuard
+            ? $this->writeGuard
+            : new expMcpWriteGuard( $this->security, $this->logger );
+        // An empty login would mean the anonymous user to runAs().
+        if ( $guard->login() === '' )
+        {
+            return array( 'error' => 'No write account configured: set [Security] WriteUserLogin in expmcp.ini.' );
+        }
+
+        // runAs() refuses a missing or disabled account and puts the previous
+        // user back afterwards.
+        return expMcpIdentity::runAs( $guard->login(), function ( eZUser $user ) use ( $class, $function, $args, $guard ) {
             if ( !expMcpIdentity::canCallServices( $user ) )
             {
                 return $this->noRoute( $user );
@@ -216,9 +236,18 @@ class expMcpServiceTool extends expMcpToolBase
             {
                 return array( 'error' => "ezjscore refuses {$class}::{$function} (no such function, or its Functions[] policy)." );
             }
-            $env = array();
+            $env    = array();
+            $result = $router->call( $env );
 
-            return array( 'native' => "{$class}::{$function}", 'result' => $this->redact( $router->call( $env ) ) );
+            // The function may have changed any object.
+            eZContentObject::clearCache();
+
+            $guard->audit( 'service.native', array(
+                'function' => "{$class}::{$function}",
+                'args'     => array_map( 'strval', $args ),
+            ) );
+
+            return array( 'native' => "{$class}::{$function}", 'result' => $this->redact( $result ) );
         } );
     }
 

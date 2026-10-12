@@ -9,14 +9,18 @@
  */
 class expMcpLogTailTool extends expMcpToolBase
 {
+    /** @var bool|null [Privacy] RedactPersonalData, read once per tool object. */
+    private $personal = null;
+
     public static function description()
     {
         return 'Reads the last lines of a log file under var/log, optionally filtered by a substring. '
              . 'Without "file", lists the available log files with their sizes. Use this to see what '
              . 'the running system actually logged rather than reasoning about what it should have. '
              . 'Secrets in the lines (Authorization headers, Bearer tokens, password=/api_key=/token= '
-             . 'values, credentials in URLs, private keys over several lines) are replaced by "[redacted]"; '
-             . 'the filter matches the redacted text.';
+             . 'values, credentials in URLs, private keys over several lines) are replaced by "[redacted]", '
+             . 'and while [Privacy] RedactPersonalData is on e-mail and IP addresses as well; the filter '
+             . 'matches the redacted text.';
     }
 
     public static function inputSchema()
@@ -64,7 +68,7 @@ class expMcpLogTailTool extends expMcpToolBase
             $collected = $this->tail( $path, $wanted, $contains );
 
             return array(
-                'file'      => 'var/log/' . basename( $path ),
+                'file'      => 'var/log/' . substr( $path, strlen( (string)realpath( $logDir ) ) + 1 ),
                 'size'      => filesize( $path ),
                 'modified'  => date( 'c', (int)filemtime( $path ) ),
                 'filter'    => $contains,
@@ -131,7 +135,8 @@ class expMcpLogTailTool extends expMcpToolBase
             // Schwärzen über das Fenster als Ganzes, nicht Zeile für Zeile:
             // ein privater Schlüssel reicht über viele Zeilen, und nur die
             // erste trägt das BEGIN (#818).
-            $result = $this->redactor()->redactLines( array_slice( $all, -$wanted ) );
+            $result = array_map( array( $this, 'redactPersonal' ),
+                                 $this->redactor()->redactLines( array_slice( $all, -$wanted ) ) );
         }
         else
         {
@@ -142,7 +147,7 @@ class expMcpLogTailTool extends expMcpToolBase
             $inPem = false;
             while ( ( $line = fgets( $handle ) ) !== false )
             {
-                $line = $this->redactor()->redactLine( rtrim( $line, "\r\n" ), $inPem );
+                $line = $this->redactPersonal( $this->redactor()->redactLine( rtrim( $line, "\r\n" ), $inPem ) );
                 if ( str_contains( mb_strtolower( $line ), $needle ) )
                 {
                     $result[] = $line;
@@ -159,6 +164,18 @@ class expMcpLogTailTool extends expMcpToolBase
         return array_map( function ( $line ) {
             return $this->truncate( $line, 1000 );
         }, $result );
+    }
+
+    /**
+     * E-mail and IP addresses in a line while [Privacy] RedactPersonalData
+     * is on. Applied before the filter, like the secret redaction, so that
+     * "contains" cannot probe for an address either.
+     */
+    private function redactPersonal( $line )
+    {
+        $this->personal ??= $this->redacting();
+
+        return $this->personal ? $this->redactor()->redactPersonalText( $line ) : $line;
     }
 
     private function listLogs( $logDir )

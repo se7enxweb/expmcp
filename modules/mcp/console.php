@@ -56,7 +56,7 @@ if ( !$isPost && !in_array( $toolName, $names, true ) )
 }
 if ( $isPost )
 {
-    if ( !class_exists( 'ezxFormToken' ) )
+    if ( !expMcpWriteGuard::formTokenProtects() )
     {
         $error = ezpI18n::tr( 'extension/mcp', 'The form token extension (ezformtoken) is not active, so nothing is run.' );
     }

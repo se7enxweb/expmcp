@@ -9,7 +9,7 @@
  * Usage:
  *   php extension/expmcp/bin/php/tools.php --siteaccess=<name> [--name=<tool>] [--schema] [--json] [--read-only]
  *       [--profile=<name>] [--active] [--native] [--generated] [--profiles]
- *   (or ./console ext:expmcp:tools)
+ *   (or php bin/php/console ext:expmcp:tools)
  *   --help shows the options.
  *
  * @copyright Copyright (C) 2026 the expmcp contributors.

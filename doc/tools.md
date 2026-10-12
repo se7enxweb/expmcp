@@ -1,14 +1,18 @@
 # Tool reference
 
-expmcp 0.3.1 has **47 native tools**: 37 read-only (one of them, `exp_content_job`,
-hybrid like `exp_trash`) and 10 write tools that exist only when the write gate is
-open (see [security.md](security.md#the-write-gate)). Where the extension expservices
+expmcp 0.3.2 has **49 native tools**: 37 read-only and 12 write tools that exist only when the
+write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
 service** (`exp_svc_<domain>_<method>`; 838 read and 305 write services on a full
 Exponential 6 installation), see [Generated service tools](#generated-service-tools)
 and [services.md](services.md). Which of them a server registers is chosen by a
 **tool profile** ([profiles.md](profiles.md)); the default profile `core` registers
-the 28 tools of 0.2.0 and tier 1.
+28 tools (22 read, 6 write): the tools of 0.2.0 and tier 1.
+
+Every native tool is declared once, in `classes/expmcptooltable.php` (`expMcpToolTable`): its
+class, description, input schema, annotations, whether it writes, and which optional part of the
+installation it needs. The server registers from that table, and `ext:expmcp:tools`,
+`ext:expmcp:call` and the admin module list from it.
 
 This page describes each native tool: what it answers, its input schema, what it
 returns and how it reports errors.
@@ -17,47 +21,113 @@ The schemas below are the ones the server sends in its `tools/list` answer.
 You can print them yourself at any time:
 
 ```bash
-./console ext:expmcp:tools -s <siteaccess> --json              # every tool, write tools marked
-./console ext:expmcp:tools -s <siteaccess> --name=exp_fetch     # one tool, full description
-./console ext:expmcp:tools -s <siteaccess> --profiles           # the profiles and their tool counts
-./console ext:expmcp:tools -s <siteaccess> --profile=all --active   # what a profile registers, and why
+php bin/php/console ext:expmcp:tools -s <siteaccess> --json              # every tool, write tools marked
+php bin/php/console ext:expmcp:tools -s <siteaccess> --name=exp_fetch     # one tool, full description
+php bin/php/console ext:expmcp:tools -s <siteaccess> --name=exp_fetch --schema   # with its JSON schema
+php bin/php/console ext:expmcp:tools -s <siteaccess> --profiles           # the profiles and their tool counts
+php bin/php/console ext:expmcp:tools -s <siteaccess> --profile=all --active   # what a profile registers, and why
 ```
 
 **Old names.** Up to 0.2.0 the tools were called `ez_*` (`ez_system_info`,
-`ez_ini_resolve`, ...). While `expmcp.ini [Compatibility] LegacyToolNames` is
-enabled (the default), each of the 18 tools of 0.2.0 is registered under its old name as well,
-described as deprecated; a call through an old name gives the same result and
-a second text item naming the new tool. See [upgrading.md](upgrading.md).
+`ez_ini_resolve`, ...). Since 0.3.2 `expmcp.ini [Compatibility] LegacyToolNames`
+is `disabled` by default and only the `exp_*` names exist. Set it to `enabled`
+while clients still call the old names: each of the 18 tools of 0.2.0 is then
+registered under its old name as well, described as deprecated; a call through
+an old name gives the same result and a second text item naming the new tool.
+Tools added later (such as `exp_trash_write`) never had an old name. See
+[upgrading.md](upgrading.md).
 
 ## Conventions shared by all tools
 
 **Result envelope.** Every tool answers with one MCP `text` content item whose
-text is a JSON object (pretty printed). Clients that show raw results display
-that JSON; `ext:expmcp:call` and the admin console decode it for you.
+text is a JSON object, encoded compactly (no indentation, slashes and Unicode
+not escaped). Clients that show raw results display that JSON;
+`ext:expmcp:call` and the admin console decode it for you.
 
 ```json
 {
     "jsonrpc": "2.0",
     "id": 3,
     "result": {
-        "content": [ { "type": "text", "text": "{\n    \"error\": \"No content class with identifier 'no_such_class'.\", ... }" } ],
-        "isError": false
+        "content": [ { "type": "text", "text": "{\"error\":\"No content class with identifier 'no_such_class'.\",\"hint\":\"Use exp_class_list to see what exists.\"}" } ],
+        "isError": true
     }
 }
 ```
 
-**Errors are data.** An ordinary failure (unknown class, missing argument,
-refused permission, a confirmation that is still required) is returned as a
-normal result with an `error` key, usually with a `hint` or a list of valid
-values (`available`, `available_blocks`, `available_settings`, ...). `isError`
-stays `false`, so the agent can read the message and correct its call. Only a
-schema violation or an exception the tool does not handle comes back as an
-MCP error.
+**Errors.** An ordinary failure (unknown class, missing argument, refused
+permission) is answered as JSON with a top-level `error` key, usually with a
+`hint` or a list of valid values (`available`, `available_blocks`,
+`available_settings`, ...), so the agent can read the message and correct its
+call. Since 0.3.2 such an answer is sent with **`isError: true`**
+(`expMcpDispatcher::isErrorResult()`). The rule, and the whole rule: an answer
+is an error when its top-level `error` is a non-empty string, unless it also
+says `"performed": true` (the work was done; the error reports a part of it)
+or carries `job_id` (a content job record keeps the error it failed with).
+`found` plays no part. An `error` nested deeper (one failed row in a list) is
+data.
 
-**Limits.** List-style tools clamp `limit` to `[ToolSettings] DefaultLimit`
-(default 25, used when `limit` is missing or `<= 0`) and `MaxLimit` (default
-200). They report `total` separately from what they returned, plus
-`truncated` or `has_more`.
+**Confirmations are not errors.** A write tool that wants a confirmation
+before it acts (`confirm: true`, `confirm_nodes`, `confirm_objects`,
+`confirm_users`) answers with `"performed": false`,
+`"confirmation_required": true` and a `message` that names the argument to
+repeat the call with -- no `error` key, so `isError` is `false`. Until 0.3.1
+such an answer carried the request under `error`. `ext:expmcp:call` prints `FAIL` for an error
+answer. A schema violation (a missing required argument, a wrong type, a value
+outside an `enum` or outside `minimum`/`maximum`) is refused by the SDK before
+the tool runs, as an error naming the property.
+
+**Limits.** Every `limit` argument carries `minimum: 1`, `maximum: [ToolSettings]
+MaxLimit` (default 200) and `default: [ToolSettings] DefaultLimit` (default 25) in
+its schema; every `offset` carries `minimum: 0`. A `limit` above the maximum is
+**rejected** (it used to be clamped silently). When a tool applies a different
+limit than the one asked for (in-process bridge calls, which skip the schema
+check), the answer carries `applied_limit` and `requested_limit`. List-style
+tools report `total` separately from what they returned, plus `truncated` or
+`has_more`. A few tools have a default or ceiling of their own
+(see the sections of `exp_solr_query`, `exp_audit`, `exp_log_tail` and
+`exp_content_job`).
+
+**Answer size.** No answer is longer than `[ToolSettings] ResponseMaxBytes`
+(default 100000 bytes; 0 switches the net off). A larger answer keeps as many
+rows of its biggest list as fit and says so under `response_truncated`
+(`reason`, `max_bytes`, `list`, `returned`, `of`, `hint`). When that list is
+the page of a list-style answer (next to `returned`, `has_more` or `total`),
+the answer's own `returned` is set to the rows actually sent and `has_more`
+to `true`; when the answer names its `offset`, `response_truncated` adds
+`next_offset` and the hint says to continue with it, so a client that pages
+by these fields loses no rows. An answer without a list is replaced by
+`response_truncated` and `partial` (the start of the JSON as a string). The tools' own limits (`MaxLimit`, `SolrMaxResponseBytes`,
+`RenderMaxBytes`, value lengths) normally keep answers far below it.
+
+**Annotations.** Every tool carries the MCP annotations `title`,
+`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, taken
+from `expMcpToolTable`. Read-only tools: `readOnlyHint: true`,
+`destructiveHint: false`, `idempotentHint: true`. `exp_render` is the exception
+among them: it writes compiled templates and runs template code with side
+effects, so it is not marked read-only (but not destructive either). Write
+tools never claim `readOnlyHint`; their `destructiveHint` and `idempotentHint`
+are listed in the [write tools](#write-tools) table. `openWorldHint` is `false`
+for every tool: they act on this installation only. The titles are in the
+overview tables below.
+
+**Optional parts.** A tool that needs a part the installation lacks is not
+registered at all; `exp_system_info` lists it under `tools.not_registered` with
+the reason (`needs the extension expservices, which this installation does not
+have`), and `ext:expmcp:call` says the same. That applies to `exp_access_check`
+(kernel class `expContentAccessReport`), `exp_audit` (`expAudit`),
+`exp_content_job` and `exp_content_job_write` (`expContentJob`), and
+`exp_service` and `exp_service_write` (the extension expservices). A part that
+ships in an extension (expservices, eztags, ezfind) counts only while that
+extension is active for the siteaccess, not merely because its classes are in
+the autoload map.
+
+**Personal data.** While `[Privacy] RedactPersonalData` is on (the default),
+tools mask personal data in what they return: e-mail addresses become
+`[redacted email]`, IP addresses `[redacted ip]`, other personal values
+`[redacted]`. Each tool section says what that tool masks. Secrets
+(passwords, tokens, keys) are masked always, whatever the setting
+([security.md](security.md)).
 
 **Paths** in results are relative to the installation root.
 
@@ -87,50 +157,50 @@ below says what bridge mode changes. Every other tool is refused there. The
 servers are not affected. See [bridge.md](bridge.md).
 
 **Empty schemas.** `exp_system_info` and `exp_autoload_regen` take no
-arguments. Their schema is sent as `{"type":"object","properties":[],"additionalProperties":false}`;
+arguments. Their schema is sent as `{"type":"object","properties":{},"additionalProperties":false}`;
 call them with `{}`.
 
 ## Read-only tools
 
-| Tool | Answers |
-|---|---|
-| [`exp_system_info`](#exp_system_info) | Siteaccesses, active extensions, database, versions, write state |
-| [`exp_ini_resolve`](#exp_ini_resolve) | The merged value of an INI setting and the file each value came from |
-| [`exp_template_resolve`](#exp_template_resolve) | Which `.tpl` renders, which paths were tried, which override wins |
-| [`exp_class_list`](#exp_class_list) | Which content classes exist |
-| [`exp_class_describe`](#exp_class_describe) | The attribute layout of one class |
-| [`exp_content_query`](#exp_content_query) | Which nodes exist below a node |
-| [`exp_content_get`](#exp_content_get) | The full data map of one object |
-| [`exp_fetch`](#exp_fetch) | What template fetch functions exist and what they return |
-| [`exp_solr_query`](#exp_solr_query) | What is in the Solr index |
-| [`exp_log_tail`](#exp_log_tail) | What the system logged under `var/log` |
-| [`exp_role_describe`](#exp_role_describe) | Roles, policies and the effective access of an account |
-| [`exp_trash`](#exp_trash) | What is in the trash (restore and purge need write access) |
-| [`exp_user_get`](#exp_user_get) | One account: email, enabled state, groups, roles, hash type (never the hash) |
-| [`exp_content_versions`](#exp_content_versions) | The versions of an object, one version's values, drafts and pending versions |
-| [`exp_content_relations`](#exp_content_relations) | Where an object lives in the tree, what it relates to, what relates to it |
-| [`exp_url`](#exp_url) | Where a path leads, the aliases of a node, wildcards, external links |
-| [`exp_content_meta`](#exp_content_meta) | Sections, object states, languages, tags, and where one object stands |
-| [`exp_siteaccess`](#exp_siteaccess) | The siteaccesses, the settings of one, which one an address reaches |
-| [`exp_access_check`](#exp_access_check) | Whether a user may read/edit/remove ... content, and which limitation refuses it |
-| [`exp_module`](#exp_module) | The modules, their views and the policy functions a role grants |
-| [`exp_extension`](#exp_extension) | The active extensions in load order, and what one of them ships |
-| [`exp_cache_info`](#exp_cache_info) | The caches, their size on disk, OPcache and APCu state |
-| [`exp_search`](#exp_search) | The site search, as [Services] ServiceUserLogin sees it |
-| [`exp_workflow`](#exp_workflow) | Workflows, triggers, processes, pending actions, collaboration, the publishing queue |
-| [`exp_cronjob`](#exp_cronjob) | Cronjob parts and their scripts, the last runs, stale content jobs |
-| [`exp_catalog`](#exp_catalog) | Datatypes, template operators and functions, workflow event types, image aliases, policy limitations |
-| [`exp_template_inspect`](#exp_template_inspect) | Template overrides, a syntax check of a template, the templates of a design |
-| [`exp_render`](#exp_render) | A node or template rendered (off by default: `[Tools] Disabled[]`) |
-| [`exp_db_schema`](#exp_db_schema) | Tables, one table as DDL text, the difference to the shipped schema |
-| [`exp_system_check`](#exp_system_check) | Setup tests, file consistency, schema, translations, PHP |
-| [`exp_audit`](#exp_audit) | The audit trail: recent events, one event, counts, chain state (personal data redacted) |
-| [`exp_media`](#exp_media) | Image aliases and files of an object, missing binaries |
-| [`exp_commerce`](#exp_commerce) | Orders, products, currencies, VAT (customer data redacted) |
-| [`exp_info_collection`](#exp_info_collection) | Information collections: objects, counts, field identifiers (values hidden) |
-| [`exp_service`](#exp_service) | The expservices domains, their services, and calls of read services |
-| [`exp_inventory`](#exp_inventory) | Packages, RSS exports and imports, notification handlers, session counts |
-| [`exp_content_job`](#exp_content_job) | Content jobs: list and status; cancel with write access |
+| Tool | Title | Answers |
+|---|---|---|
+| [`exp_system_info`](#exp_system_info) | System information | Siteaccesses, active extensions, database, versions, write state |
+| [`exp_ini_resolve`](#exp_ini_resolve) | Resolve INI settings | The merged value of an INI setting and the file each value came from |
+| [`exp_template_resolve`](#exp_template_resolve) | Resolve a template | Which `.tpl` renders, which paths were tried, which override wins |
+| [`exp_class_list`](#exp_class_list) | List content classes | Which content classes exist |
+| [`exp_class_describe`](#exp_class_describe) | Describe a content class | The attribute layout of one class |
+| [`exp_content_query`](#exp_content_query) | Query content | Which nodes exist below a node |
+| [`exp_content_get`](#exp_content_get) | Get a content object | The full data map of one object |
+| [`exp_fetch`](#exp_fetch) | Template fetch functions | What template fetch functions exist and what they return |
+| [`exp_solr_query`](#exp_solr_query) | Query the Solr index | What is in the Solr index |
+| [`exp_log_tail`](#exp_log_tail) | Tail a log file | What the system logged under `var/log` |
+| [`exp_role_describe`](#exp_role_describe) | Describe roles and policies | Roles, policies and the effective access of an account |
+| [`exp_trash`](#exp_trash) | List the trash | What is in the trash (restoring and purging is [`exp_trash_write`](#exp_trash_write)) |
+| [`exp_user_get`](#exp_user_get) | Get a user account | One account: email, enabled state, groups, roles, hash type (never the hash) |
+| [`exp_content_versions`](#exp_content_versions) | Content versions and drafts | The versions of an object, one version's values, drafts and pending versions |
+| [`exp_content_relations`](#exp_content_relations) | Content relations | Where an object lives in the tree, what it relates to, what relates to it |
+| [`exp_url`](#exp_url) | URL aliases and links | Where a path leads, the aliases of a node, wildcards, external links |
+| [`exp_content_meta`](#exp_content_meta) | Sections, states, languages and tags | Sections, object states, languages, tags, and where one object stands |
+| [`exp_siteaccess`](#exp_siteaccess) | Siteaccesses | The siteaccesses, the settings of one, which one an address reaches |
+| [`exp_access_check`](#exp_access_check) | Check content access | Whether a user may read/edit/remove ... content, and which limitation refuses it (needs `expContentAccessReport`) |
+| [`exp_module`](#exp_module) | Modules and views | The modules, their views and the policy functions a role grants |
+| [`exp_extension`](#exp_extension) | Extensions | The active extensions in load order, and what one of them ships |
+| [`exp_cache_info`](#exp_cache_info) | Cache information | The caches, their size on disk, OPcache and APCu state |
+| [`exp_search`](#exp_search) | Search content | The site search, as [Services] ServiceUserLogin sees it |
+| [`exp_workflow`](#exp_workflow) | Workflows and processes | Workflows, triggers, processes, pending actions, collaboration, the publishing queue |
+| [`exp_cronjob`](#exp_cronjob) | Cronjob parts | Cronjob parts and their scripts, the last runs, stale content jobs |
+| [`exp_catalog`](#exp_catalog) | Datatypes, operators and functions | Datatypes, template operators and functions, workflow event types, image aliases, policy limitations |
+| [`exp_template_inspect`](#exp_template_inspect) | Inspect templates and overrides | Template overrides, a syntax check of a template, the templates of a design |
+| [`exp_render`](#exp_render) | Render a node or template | A node or template rendered (off by default: `[Tools] Disabled[]`) |
+| [`exp_db_schema`](#exp_db_schema) | Database schema | Tables, one table as DDL text, the difference to the shipped schema |
+| [`exp_system_check`](#exp_system_check) | System checks | Setup tests, file consistency, schema, translations, PHP |
+| [`exp_audit`](#exp_audit) | Audit trail | The audit trail: recent events, one event, counts, chain state (personal data redacted; needs `expAudit`) |
+| [`exp_media`](#exp_media) | Images and binary files | Image aliases and files of an object, missing binaries |
+| [`exp_commerce`](#exp_commerce) | Shop orders and products | Orders, products, currencies, VAT (customer data redacted) |
+| [`exp_info_collection`](#exp_info_collection) | Information collections | Information collections: objects, counts, field identifiers (values hidden) |
+| [`exp_service`](#exp_service) | Remote services (read) | The expservices domains, their services, and calls of read services (needs expservices) |
+| [`exp_inventory`](#exp_inventory) | Sessions, baskets and other inventories | Packages, RSS exports and imports, notification handlers, session counts |
+| [`exp_content_job`](#exp_content_job) | Content jobs | Content jobs: list and status (needs `expContentJob`; cancelling is [`exp_content_job_write`](#exp_content_job_write)) |
 
 ### exp_system_info
 
@@ -147,7 +217,10 @@ Output:
 | `available_siteaccesses` | string[] | `site.ini [SiteAccessSettings] AvailableSiteAccessList` |
 | `allowed_siteaccesses` | string[] | `expmcp.ini [Security] AllowedSiteAccesses` |
 | `write_enabled` | bool | Whether the write gate is open in this process |
-| `legacy_tool_names` | bool | Whether the old `ez_*` names are registered too (`expmcp.ini [Compatibility] LegacyToolNames`) |
+| `legacy_tool_names` | bool | Whether the old `ez_*` names are registered too (`expmcp.ini [Compatibility] LegacyToolNames`, default off) |
+| `tools` | object | What this server registered: `profile`, `source` (`ini` or `option`), `profiles` (names), `enabled` and `disabled` (`[Tools] Enabled[]` / `Disabled[]`), `registered` (count), `native`, `legacy_aliases`, `generated_read`, `generated_write`, `services_error` (why no service tools were generated, or null), and `not_registered`: tool name => reason (`not in profile core`, `[Tools] Disabled[]=exp_render`, `write gate closed: ...`, `needs ..., which this installation does not have`) |
+| `features` | object | Which optional parts are installed, each a bool: `expservices`, `content_jobs`, `audit`, `eztags`, `access_report` (`expContentAccessReport`), `file_consistency_report` (`expFileConsistencyReport`), `schema_consistency_report` (`expSchemaConsistencyReport`), `solr` (ezfind active), `shop` (`eZOrder`). A part that ships in an extension counts only while the extension is active |
+| `redact_personal_data` | bool | `expmcp.ini [Privacy] RedactPersonalData` as it applies to this server |
 | `active_extensions` | string[] | `site.ini [ExtensionSettings] ActiveExtensions` |
 | `database` | object | `implementation`, `database` (name), `connected` (bool), `error` if the connection failed |
 | `versions` | object | `php`, `exponential` |
@@ -311,7 +384,7 @@ the valid choices.
 
 ### exp_content_get
 
-**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode only an object (or node) the current user may read; anything else is answered like a miss. The value of a user account attribute (`ezuser`: login, email, password hash) is `[redacted]` while `[Privacy] RedactPersonalData` is on.
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode only an object (or node) the current user may read; anything else is answered like a miss. The whole value of a user account attribute (`ezuser`) is `[redacted]` while `[Privacy] RedactPersonalData` is on.
 
 One object with its whole data map.
 
@@ -331,6 +404,13 @@ the attribute's `toString()`), and either `node_id`, `path_string`, `depth`
 (when looked up by node) or `main_node_id`. A truncated value ends in
 `... [truncated, N chars total]`.
 
+Personal data: the password hash in a user account attribute (`ezuser`, text
+form `login|email|hash|hash_type|enabled`) is always masked. While
+`[Privacy] RedactPersonalData` is on, the login becomes `[redacted]` and the
+e-mail `[redacted email]` as well, and the value of an e-mail attribute
+(`ezemail`) is `[redacted email]`, on the servers too, not only in bridge
+mode. `exp_content_versions` `get` returns attribute values the same way.
+
 Errors: no identifier given; nothing found.
 
 ### exp_fetch
@@ -342,7 +422,7 @@ Introspects and runs template fetch functions (`fetch( module, function, hash(..
 | `module` | string | no | e.g. `content`, `user`. Omit to list the modules that define fetches |
 | `function` | string | no | Fetch name, e.g. `node`, `list`. Omit to list the module's fetches |
 | `execute` | boolean | no | Run the fetch instead of describing it |
-| `parameters` | object | no | Parameters for execution, keyed by name |
+| `parameters` | object | no | Parameters for execution, keyed by name. Needed only for the parameters the fetch declares as required |
 | `limit` | integer | no | Maximum result rows |
 
 Output:
@@ -356,9 +436,12 @@ Output:
   name and class; other objects to their class and attribute names.
 
 **Only fetches whose `operation_types` are all `read` are executed.** A
-fetch with no declared operation types counts as not read-only. Missing
-required parameters and exceptions from the fetch come back as `error`
-alongside the description.
+fetch with no declared operation types counts as not read-only (for example
+`section/list`). Missing required parameters (`Missing required parameters:
+...`) and exceptions from the fetch come back as `error` alongside the
+description. `parameters` is needed only where the fetch has required
+parameters; a fetch whose parameters are all optional (such as `content/node`)
+runs with `parameters` left out.
 
 Fetch definitions are looked up in `kernel/<module>/function_definition.php`
 and in `extension/<ext>/modules/<module>/function_definition.php` of every
@@ -366,28 +449,72 @@ active extension.
 
 ### exp_solr_query
 
-A read-only query against the Solr core that ezfind uses.
+A read-only query against the Solr core that ezfind uses for this siteaccess.
+For a search as the site runs it, use `exp_search`; this tool is for checking
+what is actually indexed (for example whether a document produced `pdf_page`
+child documents).
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `q` | string | yes | Solr query, e.g. `*:*` |
-| `fq` | string[] | no | Filter queries |
-| `fl` | string[] | no | Fields to return. Default `*` (all stored fields) |
-| `sort` | string | no | e.g. `id asc` |
-| `limit` | integer | no | Rows |
+| `q` | string | yes | Solr query, e.g. `*:*`, `content_type_s:pdf_page`, `meta_class_identifier_ms:file AND Bruch` |
+| `fq` | string[] | no | Filter queries; also the place for local params such as `{!knn ...}` |
+| `fl` | string[] | no | Fields to return. Default: a narrow list (below); `["*"]` for every stored field; globs like `attr_*` work |
+| `sort` | string | no | e.g. `meta_modified_dt desc` |
+| `limit` | integer | no | Rows. Default **10** (not `DefaultLimit`), at most `MaxLimit` |
 | `offset` | integer | no | Rows to skip |
 
+**Query syntax.** `q` goes to the `/select` handler, which parses it with
+edismax (`field:value`, AND/OR, phrases, ranges). Local params `{!...}`,
+including KNN, belong in `fq`; in `q` they are read as text and find nothing.
+A vector search therefore looks like `q="*:*"`,
+`fq=["{!knn f=chunk_vector_4096_dv topK=3}[0.1, ...]"]`, with a vector of the
+full dimension of the field. Vector fields are not stored in the Solr 10
+setup; to check one, combine a `{!knn}` filter with another `fq=id:(...)`.
+
+**Default fields.** Without `fl`: `id`, `content_type_s`, `meta_id_si`,
+`meta_main_node_id_si`, `meta_node_id_si`, `meta_name_t`,
+`meta_class_identifier_ms`, `meta_language_code_ms`, `meta_main_url_alias_ms`,
+`meta_page_i_i`, `meta_chunk_i_i`: the identity of a document, what it is and
+where it lives. They exist on parent documents and on `pdf_page` and
+`ezcontentobject_chunk` children; a field a document lacks is simply not in its
+row. A field list is always sent: without one this core's request handler
+returns documents with no fields, which reads as "found but empty".
+
+**Refused requests.** Of the pseudo fields only `score` and `[explain]` are
+allowed in `fl`; any other entry with `[`, `]` or `{` (transformers such as
+`[child]` or `[subquery]`, function queries with local params) is refused
+(`Refused fl entries: ...` with a `hint`). A `fromIndex=` or `shards=` in `q`,
+`fq` or `sort` is refused as well (`Refused: the query reaches into another
+core (...)`): the tool reads the core of this siteaccess only.
+
 Output: `server_uri` (`solr.ini [SolrBase] SearchServerURI`), `query` (the
-parameters sent), `num_found`, `returned`, `offset`, `has_more`, `docs`.
-String fields are cut at 1000 characters; numeric arrays longer than 32
-entries (dense vectors) are replaced by `<vector, N dimensions>`.
+parameters sent; `q` and each `fq` cut at 300 characters, since a KNN filter
+carries the whole vector), `num_found`, `returned`, `offset`, `has_more`,
+`docs`. Values are cut to size:
 
-`fl` defaults to `*` on purpose: without an explicit field list some
-request handlers return documents with no fields, which reads as "found but
-empty".
+- a string at 1000 characters;
+- a multi-valued field at 50 values and 4000 characters in all, with a last
+  entry `... [N more values]`;
+- a vector field (name ending in `_dv` or containing `vector`, or a list of
+  more than 32 floats) is replaced by `<vector, N dimensions>`.
 
-Errors (as data): ezfind not active for the siteaccess (`eZSolrBase` is
-unavailable); Solr unreachable (`error`, `server_uri`, `hint`, `query`).
+The documents of one answer are kept whole while their JSON stays within
+`[ToolSettings] SolrMaxResponseBytes` (default 60000, the query echo counted
+too; `0` switches this cap off, the `ResponseMaxBytes` net then still applies); the rest of the page is left out, and the answer then has
+`truncated: true`, `omitted` (documents left out) and a `hint` to narrow `fl`,
+lower `limit` or page on with `offset`.
+
+Personal data, while `[Privacy] RedactPersonalData` is on: e-mail addresses in
+every string become `[redacted email]`, and a document of a user class (a
+class with an `ezuser` attribute, or a document with an
+`attr_user_account_*` field) keeps only its `meta_*` / `main_node_meta_*`
+fields and `id`, `content_type_s`, `timestamp`, `_version_`, `score`; every
+other non-empty value is `[redacted]`.
+
+Errors: ezfind not active for the siteaccess (`eZSolrBase` is unavailable);
+Solr unreachable (`error`, `server_uri`, `hint`, `query`); a query Solr
+rejects (`Solr rejected the query: <Solr's message>`, e.g. a sort on an
+unknown field, with `server_uri` and `query`); the refusals above.
 
 ### exp_log_tail
 
@@ -395,20 +522,31 @@ The end of a log file under `var/log`.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `file` | string | no | File name relative to `var/log`, e.g. `error.log`. Omit to list files |
+| `file` | string | no | Path relative to `var/log`, e.g. `error.log`; a file in a subdirectory by its relative path, e.g. `solr/solr.log`. Omit to list files |
 | `lines` | integer | no | Trailing lines. Default 50, at most 1000 |
 | `contains` | string | no | Only lines containing this text (case-insensitive) |
 
 Output:
 
-- no `file`: `log_dir`, `files` (each `name`, `size`, `modified`), newest first.
-- with `file`: `file`, `size`, `modified`, `filter`, `returned`, `lines`
-  (each cut at 1000 characters).
+- no `file`: `log_dir`, `files` (each `name`, `size`, `modified`), newest
+  first. The list holds the files directly in `var/log`; files in
+  subdirectories are not listed but can be read by their relative path.
+- with `file`: `file` (the path below `var/log`, subdirectory included),
+  `size`, `modified`, `filter`, `returned`, `lines` (each cut at 1000
+  characters).
 
 The path is resolved and must still lie inside `var/log`, so a name like
 `../../settings/override/site.ini.append.php` is refused with
 `'...' is not a readable file inside var/log.` and the list of available
 files.
+
+Redaction: secrets in the lines (Authorization headers, Bearer tokens,
+`password=` / `api_key=` / `token=` values, credentials in URLs, private keys
+over several lines) are replaced by `[redacted]` always; while
+`[Privacy] RedactPersonalData` is on, e-mail addresses become
+`[redacted email]` and IPv4/IPv6 addresses `[redacted ip]`. Both happen before
+the `contains` filter, so the filter matches the redacted text and cannot be
+used to probe for an address or a secret.
 
 ### exp_role_describe
 
@@ -439,37 +577,21 @@ Errors: unknown role (with `available`), unknown login.
 
 ### exp_trash
 
-Lists the trash, and restores or purges trashed objects. It is always
-registered, so a client looking for deleted content finds it; `restore` and
-`purge` refuse on a read-only server and say which gate is closed.
+Lists the trash. Read-only; restoring and purging is
+[`exp_trash_write`](#exp_trash_write), which exists only on a server with write
+access. (Up to 0.3.1 one tool did both, and its write actions refused
+themselves on a read-only server.)
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `action` | `list` \| `restore` \| `purge` | no | Default `list` |
-| `object_id` | integer | restore, purge | The trashed object |
-| `parent_node_id` | integer | no | restore: where to restore. Default: the original parent |
-| `confirm` | boolean | purge | Must be `true` |
-| `limit` | integer | no | list: maximum rows |
-| `offset` | integer | no | list: rows to skip |
+| `action` | `list` | no | Always `list` (the default) |
+| `limit` | integer | no | Maximum rows |
+| `offset` | integer | no | Rows to skip |
 
-Output:
+Output: `total`, `returned`, `offset`, `has_more`, `items` (each
+`object_id`, `name`, `class_identifier`, `original_parent_node_id`).
 
-- `list`: `total`, `returned`, `offset`, `has_more`, `items` (each
-  `object_id`, `name`, `class_identifier`, `original_parent_node_id`).
-- `restore`: `action`, `object_id`, `node_id`, `parent_node_id`, `name`,
-  `performed: true`. Follows the kernel's own restore sequence (reassign,
-  back to draft, restore attributes, republish, drop the trash entry). If a
-  workflow halts the publish, the object stays in the trash and the result
-  says so.
-- `purge` without `confirm: true`: `performed: false` and an `error` that
-  repeats the object name and asks for `"confirm": true`. With it:
-  `performed: true`. Purging is irreversible.
-
-On a read-only server: `{"error": "'purge' needs write access, which is off: the --allow-write command line flag was not given."}`
-(the reasons list whichever gates are closed).
-
-Restore checks the `restore` policy, purge the `remove` policy, of the write
-account. Both write an AUDIT line.
+Any other `action` is answered with an error naming `exp_trash_write`.
 
 ### exp_user_get
 
@@ -484,7 +606,9 @@ One account, read back as the system sees it. Use it to check what
 Output: `user_id`, `login`, `email`, `enabled`, `hash_type` (the name of
 the password hash type), `name`, `class_identifier`, `groups` (each
 `node_id` and `object_id` of the group, `name`, `user_node_id`, `is_main`),
-`roles` (each `id`, `name`). **The password hash is never returned.**
+`roles` (each `id`, `name`). **The password hash is never returned.** The
+e-mail address is `[redacted email]` while `[Privacy] RedactPersonalData` is on; the
+login, which the caller asked by, is kept.
 
 Group membership is read from the tree, not from the user policy cache,
 which can lag a write in the long-lived server process.
@@ -517,6 +641,9 @@ Output:
   `creator_id`, `created`, `modified` (ISO 8601).
 - `get`: the same version fields plus `language` and `attributes`
   (identifier => `datatype`, `value`; values truncated to 2000 characters).
+  Values are masked as in `exp_content_get`: never a password hash, and while
+  `[Privacy] RedactPersonalData` is on no account login or e-mail and no
+  `ezemail` value (in bridge mode the whole account value is `[redacted]`).
 - `drafts` / `pending`: `status` and a page (`total`, `offset`, `limit`,
   `returned`, `has_more`, `items`) of versions with `object_id`,
   `object_name` and `class_identifier`; with an object named, only its own.
@@ -618,7 +745,7 @@ Output:
   => its tags: `id`, `keyword`, `parent_id`, `main_tag_id`, `remote_id`);
   without, a page of tags below `parent_tag_id` (synonyms left out).
 
-`tags` needs the eztags extension; without it the action answers with an
+`tags` needs the eztags extension, active for the siteaccess; without it the action answers with an
 error naming the missing extension and the other actions are unaffected.
 
 ### exp_siteaccess
@@ -641,7 +768,7 @@ Output:
   `content_language`, `site_language_list`, `show_untranslated`),
   `access_extensions`, `database` (`implementation`, `database` — name
   only, never credentials), `root_node`, `requires_login`, `related`,
-  `view_caching`.
+  `view_caching` (`site.ini [ContentSettings] ViewCaching`).
 - `match`: `url`, `host`, `port`, `path`, `siteaccess`, `type` (uri, host,
   host_uri, port, ...; `default` when nothing matched), `matched_by`,
   `uri_part`, `unmatched`, `allowed`.
@@ -673,7 +800,9 @@ Output: `login`, `user_id`, `node_id`, `object_id`, `function`,
 `required`, `handler`; a policy with no limitation is one the user does not
 have at all), `error` (null, or the kernel's reason it could not check).
 
-Where the kernel has no `expContentAccessReport`, the tool says so.
+`function` is an `enum` in the schema; any other value is refused before the
+tool runs. Where the kernel has no `expContentAccessReport`, the tool is not
+registered (`exp_system_info` names it under `tools.not_registered`).
 
 ### exp_module
 
@@ -711,11 +840,20 @@ Output:
 
 - `list`: `siteaccess`, `total`, `global`, `access` and `extensions`
   (each `position`, `name`, `source` — `global` for ActiveExtensions,
-  `access` for ActiveAccessExtensions of this siteaccess —, `version`).
+  `access` for ActiveAccessExtensions of this siteaccess —, `version`, and
+  `metadata` when the extension does not describe itself fully: `no metadata`
+  (no `extension.xml` or `ezinfo.php` that yields anything) or
+  `incomplete extension.xml` (no `<metadata><software>`)).
 - `info`: `name`, `path`, `active`, `position`, `metadata` (from
-  `extension.xml` or `ezinfo.php`), `load_order` (`before`, `after`),
+  `extension.xml` or `ezinfo.php`), `metadata_status` (`ok`, `no metadata`
+  or `incomplete extension.xml`), `load_order` (`before`, `after`),
   `settings` (INI files and siteaccess directories), `modules`, `designs`,
   `autoload_classes` (classes in the extension autoload array).
+
+The kernel reads `extension.xml` without checking that `<metadata>` and
+`<software>` exist and warns on every call when they do not; the tool
+catches those warnings for the call and reports the status instead of
+filling the error log.
 
 The load order is the kernel's own, dependencies applied; it is also the
 order in which the extensions' settings override each other.
@@ -748,10 +886,14 @@ runs the MCP server (the command line), not the web server's.
 
 ### exp_search
 
-**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode runs as the current user instead of `[Services] ServiceUserLogin` (`as_user` is `(current user)`), and every hit is checked once more against his read access (`withheld` counts what that check removed).
+**Bridge-safe** ([bridge.md](bridge.md)): in bridge mode runs as the current user instead of `[Services] ServiceUserLogin` (`as_user` is `(current user)`), every hit is checked once more against his read access (`withheld` counts what that check removed on this page), and a `subtree` node he may not read counts as unknown.
 
-The site search through the configured engine (the built-in one, Solr
-through eZ Find, ...).
+Full-text search through `eZSearch::search()`, the same call as the
+content/search view, with the configured engine (eZ Find/Solr or the built-in
+one). It is **not** the ezfind/search page: that page's vector re-ranking is
+not applied, so the order can differ from the site's search page. Use
+`exp_content_query` for a structured listing without full text (by parent,
+class, attribute filter) and `exp_solr_query` for raw index diagnostics.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -760,11 +902,40 @@ through eZ Find, ...).
 | `class_identifier` | string[] | no | Only these classes |
 | `section_id` | int | no | Only this section |
 | `sort` | string | no | `relevance` (default), `published`, `modified`, `name` — where the engine supports it |
+| `collapse` | bool | no | Fold child documents (PDF pages, text chunks) into their object. Default `true`; Solr only |
 | `limit`, `offset` | int | no | Paging |
 
-Output: `engine` (class name), `text`, `as_user`, `sort` and a page of
-`items` (each `node_id`, `object_id`, `name`, `class_identifier`, `url`),
-plus `stop_words` when the engine reports some.
+**Text syntax with Solr:** plain words; `"a phrase"` in quotes; fuzzy
+`word~`; wildcard `wor*`; `AND`, `OR` and `-word`. Quotes, `~`, `*`, AND/OR
+and a leading `-` switch the query parser, so use them deliberately.
+
+**Collapse.** Child documents (`pdf_page`, `ezcontentobject_chunk`) are
+separate Solr documents of the same object; without folding, an article with
+six matching chunks is six hits. With `collapse` (the default) the tool sets
+ezfind's `ezfindcollapse` filter, as ezfind/search does behind
+`[SearchFilters] CollapseChildDocs`, so every object appears once and `total`
+counts objects. Where the engine is not eZ Find or the filter is not
+registered, nothing is folded; `collapsed` in the answer says what applied.
+
+Output: `engine` (class name), `text`, `as_user`, `sort`, `collapsed`, and a
+page (`total`, `offset`, `limit`, `returned`, `has_more`, `items`). Each item:
+`node_id`, `object_id`, `name`, `class_identifier`, `url` (URL alias),
+`language`, `modified` (ISO 8601), and with eZ Find `score_percent` and
+`snippet` (the engine's highlight as plain text, at most 200 characters;
+e-mail addresses masked while `[Privacy] RedactPersonalData` is on; `null`
+when the engine has none). Further: `stop_words` when the engine reports
+some, `withheld` in bridge mode, and a `hint` when there are no hits (try
+`word~` or `wor*`, leave out the filters, check the index with
+`exp_solr_query`). `total` is the engine's count; hits withheld in bridge mode
+are not subtracted from it, because a hit withheld on one page says nothing
+about the others.
+
+Errors: an empty text; an unknown `subtree` node id (`Unknown subtree node
+id(s): ...`), an unknown class identifier, an unknown `section_id`, each with a
+`hint`; a failed search (`The search failed: <the engine's message>`, with
+`engine`, `text` and a `hint`: with Solr check that it runs and try the query
+with `exp_solr_query`, which reports Solr's own message; unbalanced quotes or
+brackets can make the parser fail).
 
 Runs as `expmcp.ini [Services] ServiceUserLogin` (the anonymous user when
 empty) and puts the previous user back afterwards: the hits are what that
@@ -944,18 +1115,20 @@ Output:
 
 ### exp_audit
 
-The audit trail (`expAudit`), where the kernel has one.
+The audit trail (`expAudit`), where the kernel has one; without it the tool
+is not registered.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `action` | string | no | `recent` (default), `event`, `count`, `chain_status` |
 | `id` | string | no | `event`: the event id (a ULID) |
-| `channel` | string | no | `content`, `access`, `system`, `commerce`, `read` |
+| `channel` | string (enum) | no | `content`, `access`, `system`, `commerce`, `read` |
 | `name` | string | no | Taxonomy name or pattern, e.g. `content.node.*` |
 | `user_id` | integer | no | Only events of this user |
 | `object` | string | no | Only events about `type:id`, e.g. `node:2` |
-| `result`, `severity`, `from`, `to`, `q` | string | no | Further filters, as in the audit console |
-| `limit`, `offset` | integer | no | Paging, at most 100 per page |
+| `severity` | string (enum) | no | `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert`, `emergency` |
+| `result`, `from`, `to`, `q` | string | no | Further filters, as in the audit console |
+| `limit`, `offset` | integer | no | Paging, at most 100 per page (`maximum: 100` in the schema; a bridge call asking for more gets 100 and `applied_limit`/`requested_limit`) |
 
 Output: `recent` a page of events (`name`, `label`, `channel`, `time_utc`, `severity`, `user_id`,
 `object`, `target`, `result`, `reason`, `request`, `siteaccess`, `module_view`, ...) and `redacted`;
@@ -1008,8 +1181,8 @@ The shop. Customer data is redacted while `[Privacy] RedactPersonalData` is on.
 Output:
 
 - `orders`: page of `id`, `order_nr`, `created`, `status_id`, `status_name`, `is_archived`, `user_id`,
-  `total_ex_vat`, `total_inc_vat`, `account_identifier`, `email` and `account_name` (both
-  `"[redacted]"`), and `redacted`.
+  `total_ex_vat`, `total_inc_vat`, `account_identifier`, `email` (`"[redacted email]"`) and
+  `account_name` (`"[redacted]"`), and `redacted`.
 - `order`: the same with `items` (`node_id`, `object_name`, `item_count`, prices, VAT, discount) and
   `account_information`, whose every value is `"[redacted]"` (it holds the customer's address under keys
   that differ per account handler).
@@ -1059,8 +1232,9 @@ Output:
 
 ### exp_service
 
-The read side of the expservices bridge ([services.md](services.md)). Off until `[Services] Enabled=true`;
-without expservices it answers why.
+The read side of the expservices bridge ([services.md](services.md)). Not registered without the
+extension expservices (active for the siteaccess); with it but without `[Services] Enabled=true` it is
+registered and answers why it serves nothing.
 
 | Argument | Type | Meaning |
 |---|---|---|
@@ -1071,29 +1245,55 @@ without expservices it answers why.
 | `limit`, `offset` | int | describe: paging |
 
 `call` answers the service envelope `{ok, data, meta}` or `{ok: false, error: {code, message}}`; it runs as
-`[Services] ServiceUserLogin`, refuses write services, and calls a native ezjscore function only when
-`[Services] AllowedNativeFunctions[]` names it.
+`[Services] ServiceUserLogin` and refuses write services (they are `exp_service_write`).
+
+A native ezjscore server function (`<class>::<function>` on `[Services] AllowedNativeFunctions[]`) may
+write and reads the request itself, so it is treated like a write: it runs only behind the write gate
+(never in bridge mode), **as the write account** (`[Security] WriteUserLogin`, refused when that account
+is missing or disabled), and leaves an `AUDIT service.native` line. On a read-only server the call is
+refused with the reasons the gate is closed.
 
 ## Write tools
 
-Registered only when all three gate conditions hold. They act as the
-account in `[Security] WriteUserLogin`, checked with that account's own
-roles and policies. Every completed write is logged as an `AUDIT` line, and
-the in-process object and view caches of the touched objects are dropped
-afterwards so the next read is not stale.
+Registered only when all three gate conditions hold (`[Security] AllowWrite=true`,
+`--allow-write`, stdio); on a read-only server `exp_system_info` lists each of
+them under `tools.not_registered` with `write gate closed: <reasons>`. They act
+as the account in `[Security] WriteUserLogin`, checked with that account's own
+roles and policies the way the matching kernel view checks them; a disabled
+write account is refused like a missing one. Every completed write is logged
+as an `AUDIT` line, and the in-process object and view caches of the touched
+objects are dropped afterwards so the next read is not stale.
 
-| Tool | Does |
-|---|---|
-| [`exp_content_write`](#exp_content_write) | `create` / `update` / `delete` content |
-| [`exp_class_write`](#exp_class_write) | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class |
-| [`exp_user_write`](#exp_user_write) | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
-| [`exp_cache_clear`](#exp_cache_clear) | Lists caches, or clears some or all |
-| [`exp_autoload_regen`](#exp_autoload_regen) | Runs `bin/php/ezpgenerateautoloads.php -e` |
-| [`exp_location_write`](#exp_location_write) | `move` / `copy` / `add_location` / `remove_location` / `set_main` / `hide` / `unhide` / `swap` / `set_priority` / `set_sort` |
-| [`exp_content_meta_write`](#exp_content_meta_write) | Sections, states, translations, always-available, initial language, relations, drafts, restoring a version, reindexing |
-| [`exp_url_write`](#exp_url_write) | URL aliases and wildcards: add and remove |
-| [`exp_role_write`](#exp_role_write) | Role assignments and policies; off unless `[Security] AllowRoleWrite=true` |
-| [`exp_service_write`](#exp_service_write) | One allowlisted write service of expservices |
+Policy checks that depend on a language are made for that language, as the
+kernel's views do: `exp_content_write` `create` checks `content/create` for
+the language the object is created in (`language`, default the installation's
+default language), `update` checks `content/edit` for the object's initial
+language (the translation it changes). A role limited by Language therefore
+refuses here as it does in the administration interface.
+
+The write account cannot change its own standing through these tools: it
+never changes its own groups (`exp_user_write` `assign_group` /
+`remove_group`), never moves, swaps or adds or removes locations of itself or
+of a group above it (`exp_location_write`), and never assigns roles to or
+from itself or its groups (`exp_role_write`).
+
+| Tool | Title | Destructive | Idempotent | Does |
+|---|---|---|---|---|
+| [`exp_content_write`](#exp_content_write) | Create, update or delete content | yes | no | `create` / `update` / `delete` content |
+| [`exp_class_write`](#exp_class_write) | Change content classes | yes | no | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class |
+| [`exp_user_write`](#exp_user_write) | Create or change user accounts | yes | no | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` / `kill_sessions` / `unlock` on accounts |
+| [`exp_cache_clear`](#exp_cache_clear) | Clear caches | no | yes | Lists caches and tags, or clears some or all |
+| [`exp_autoload_regen`](#exp_autoload_regen) | Regenerate autoloads | no | yes | Runs `bin/php/ezpgenerateautoloads.php -e` |
+| [`exp_trash_write`](#exp_trash_write) | Restore or purge trashed content | yes | no | `restore` / `purge` / `purge_all` |
+| [`exp_content_job_write`](#exp_content_job_write) | Cancel a content job | yes | yes | `cancel` a background content job |
+| [`exp_location_write`](#exp_location_write) | Move, copy, hide or reorder content | yes | no | `move` / `copy` / `add_location` / `remove_location` / `set_main` / `hide` / `unhide` / `swap` / `set_priority` / `set_sort` |
+| [`exp_content_meta_write`](#exp_content_meta_write) | Change sections, states, translations and relations | yes | no | Sections, states, translations, always-available, initial language, relations, drafts, restoring a version, reindexing |
+| [`exp_url_write`](#exp_url_write) | Change URL aliases and wildcards | yes | no | URL aliases and wildcards: add and remove |
+| [`exp_role_write`](#exp_role_write) | Change roles and policies | yes | no | Role assignments and policies; off unless `[Security] AllowRoleWrite=true` |
+| [`exp_service_write`](#exp_service_write) | Remote services (write) | yes | no | One allowlisted write service of expservices (not registered without expservices) |
+
+"Destructive" and "Idempotent" are the MCP annotations `destructiveHint` and
+`idempotentHint`; none of the write tools has `readOnlyHint`.
 
 ### exp_content_write
 
@@ -1113,20 +1313,35 @@ afterwards so the next read is not stale.
 Results:
 
 - `create`: `action`, `object_id`, `node_id`, `name`, `remote_id`.
-  Permission is checked as `content/create` of that class under the parent.
+  Permission is checked as `content/create` of that class under the parent,
+  for the language of the new object (`language`, default the installation's
+  default language).
 - `update`: `action`, `object_id`, `name`, `version_before`,
-  `version_after`, `updated_attributes`. Permission: `content/edit`.
+  `version_after`, `updated_attributes`. Permission: `content/edit` for the
+  object's initial language, which is the translation the update changes.
 - `delete`: `action`, `node_id`, `object_id`, `name`, `affected_nodes`,
-  `move_to_trash`, `performed`. Permission: `content/remove`.
+  `move_to_trash`, `performed`. Permission: `content/remove` on the object,
+  then the kernel's own removal check (below).
 
 Safety rules:
 
 - **Deletion counts first.** The node count includes the whole subtree.
   When it is more than 1 and `confirm_nodes` does not equal it, nothing is
-  deleted: the result has `performed: false`, `affected_nodes` and an
-  `error` asking to repeat the call with `"confirm_nodes": <count>`. A wrong
+  deleted: the result has `performed: false`, `affected_nodes`,
+  `confirmation_required: true` and a `message` asking to repeat the call
+  with `"confirm_nodes": <count>`. A wrong
   number is refused the same way. A single node with no children is deleted
   on the first call.
+- **The kernel's removal check applies.** Before removing, the tool asks
+  `eZContentObjectTreeNode::subtreeRemovalInformation()`, as content/removeobject
+  does before it offers the button. It refuses (with `performed: false`) when
+  an object in the subtree is pending (being published), when the write
+  account may not remove a node or every node below it, or when a node has
+  more descendants than `content.ini [RemoveSettings] MaxNodesRemoveSubtree`
+  (default 100); then remove smaller parts first.
+- **Never the write account.** `delete` refuses the write account's object
+  and every group or ancestor it takes its roles from (as `exp_location_write`
+  does). `update` of the account's own object is allowed.
 - **Unknown attribute identifiers are an error**, with the list of valid
   ones in `available`. The kernel would otherwise ignore them silently and
   report success.
@@ -1160,7 +1375,8 @@ Results:
   to every existing object), `performed`. Unknown datatypes are refused with
   the registered ones in `available`; an existing identifier is refused.
 - `remove_attribute`: first call returns `performed: false`,
-  `affected_objects`, `datatype` and an `error` asking for
+  `affected_objects`, `datatype`, `confirmation_required: true` and a
+  `message` asking for
   `"confirm_objects": <count>`. **The count is required even when it is 0**:
   a missing `confirm_objects` never counts as confirming zero objects. With
   the matching count the attribute and its stored value in every object of
@@ -1178,7 +1394,7 @@ Creates accounts and changes them. `exp_content_write` cannot do this: the
 
 | Argument | Type | Used by | Meaning |
 |---|---|---|---|
-| `action` | `create` \| `set_password` \| `assign_group` \| `remove_group` \| `set_enabled` | all, required | Operation |
+| `action` | `create` \| `set_password` \| `assign_group` \| `remove_group` \| `set_enabled` \| `kill_sessions` \| `unlock` | all, required | Operation |
 | `login` | string | all | create: the new login; otherwise the account to act on |
 | `user_id` | integer | all but create | The account to act on, instead of `login` |
 | `password` | string | create, set_password | Plain password, hashed with `[UserSettings] HashType` |
@@ -1187,16 +1403,34 @@ Creates accounts and changes them. `exp_content_write` cannot do this: the
 | `group_node_id` | integer | assign_group, remove_group | User group node |
 | `enabled` | boolean | set_enabled | `false` disables the account and drops its sessions |
 | `attributes` | object | create | Other attributes of the user class, e.g. `first_name` |
+| `confirm` | boolean | kill_sessions, unlock | Must be `true` |
 
 Results carry `action`, `user_id`, `login` and `performed`, plus: `create`
 `email`, `name`, `node_id`, `enabled`, `hash_type`, `groups`;
 `set_password` `hash_type`; `assign_group` `group_node_id`, `node_id`,
 `groups`; `remove_group` `group_node_id`, `removed_node_id`, `groups`;
-`set_enabled` `enabled`, `enabled_before`.
+`set_enabled` `enabled`, `enabled_before`; `unlock`
+`failed_login_attempts_before`, `failed_login_attempts`, `locked`. Without
+`confirm: true`, `kill_sessions` and `unlock` change nothing and answer with
+`performed: false`, `confirmation_required: true` and a `message` asking for
+it (`unlock` also reports
+`failed_login_attempts`).
 
-Permissions, as the kernel locates them: `create` and `assign_group` need
-`content/create` on the group node, `set_password` and `set_enabled`
-`content/edit` on the user object, `remove_group` `content/remove` on it.
+`kill_sessions` ends every session of the account (as the session view
+setup/session). `unlock`
+resets the failed-login counter that locks an account (the Reset button of
+the user/setting view).
+
+Permissions, as the kernel views check them:
+
+| Action | Needs |
+|---|---|
+| `create` | `content/create` of the user class on the group node |
+| `set_password`, `set_enabled` | `content/edit` on the user object |
+| `assign_group` | `content/edit` on the account or the `content/manage_locations` policy (as content/action AddAssignment), and `content/create` of the account's class below the group |
+| `remove_group` | `content/edit` on the account or `content/manage_locations` (as RemoveAssignment), then `canRemove` or `canRemoveLocation` on that location |
+| `kill_sessions` | the `setup/administrate` policy |
+| `unlock` | the `user/preferences` policy ("setting" is a view, not a policy function) |
 
 Safety rules:
 
@@ -1208,7 +1442,9 @@ Safety rules:
   line or any error message.
 - **Removing the last group is refused**, because an account with no
   location cannot be reached from the administration interface.
-- **Disabling the write account itself is refused.**
+- **Disabling the write account itself is refused**, and so is changing its
+  groups (`assign_group`, `remove_group`): the groups decide its roles.
+  `kill_sessions` on the write account itself is refused as well.
 - The per-user policy cache and the in-process account handle are purged
   after every write.
 
@@ -1218,49 +1454,112 @@ Safety rules:
 |---|---|---|
 | `cache_id` | string[] | Cache ids to clear, e.g. `["content","template"]` |
 | `all` | boolean | Clear every cache (like `ezcache.php --clear-all`) |
+| `tag` | string[] | Clear every cache with these tags, e.g. `["template"]` (like `ezcache.php --clear-tag`) |
+| `node_id` | integer | Clear the view cache of this node's object and of the nodes that depend on it, as a publish clears it |
+| `image_aliases_for_object` | integer | Object id: remove the generated image aliases of its image attributes; the originals stay, and the aliases are made again when next shown |
 
 - **No arguments lists the caches and clears nothing**: `cleared: false`,
-  `available_caches` (each `id`, `name`, `enabled`), `hint`. That is how the
-  ids are discovered.
+  `available_caches` (each `id`, `name`, `enabled`), `available_tags`,
+  `hint`. That is how the ids and tags are discovered; listing needs no
+  policy.
+- Every clearing call needs the **`setup/managecache`** policy of the write
+  account (the policy of the cache view). One kind of clearing per call, in
+  this order of precedence: `node_id`, `image_aliases_for_object`, `tag`,
+  `all`, `cache_id`.
+- `node_id`: `cleared: true`, `scope: "node"`, `node_id`, `object_id`.
+- `image_aliases_for_object`: `cleared: true`, `scope: "image_aliases"`,
+  `object_id`, `attributes`; an object without an image attribute is an error.
+- `tag`: `cleared: true`, `tags`. Unknown tags are refused with
+  `available_tags`, and nothing is cleared.
+- `all: true`: `cleared: true`, `scope: "all"`.
 - `cache_id`: `cleared: true`, `scope` (the ids). Unknown ids are refused
   with `available_caches`, and nothing is cleared.
-- `all: true`: `cleared: true`, `scope: "all"`.
 
 Clearing the content cache on a busy site causes a rebuild load spike.
 
 ### exp_autoload_regen
 
-No arguments. Runs `bin/php/ezpgenerateautoloads.php -e` in a separate
-process (with the PHP binary the server runs on) and returns `exit_code`,
-`success`, `output` (colour codes removed, cut at 4000 characters) and a
-`note`: classes added by the run are not visible to the running server
-until it is restarted.
+No arguments. Needs the **`setup/setup`** policy of the write account, as the
+extensions view of the administration interface ("Regenerate autoload
+arrays"); without it the answer is `success: false` and an `error`. Runs
+`bin/php/ezpgenerateautoloads.php -e` in a separate process (with the PHP
+binary the server runs on) and returns `exit_code`, `success`, `output`
+(colour codes removed, cut at 4000 characters) and a `note`: classes added by
+the run are not visible to the running server until it is restarted.
+
+### exp_trash_write
+
+Restores or purges trashed content. `exp_trash` lists what is there.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `action` | `restore` \| `purge` \| `purge_all` | yes | Operation |
+| `object_id` | integer | restore, purge | The trashed object |
+| `parent_node_id` | integer | no | restore: where to restore. Default: the original parent |
+| `confirm` | boolean | purge | Must be `true`; purging is irreversible |
+| `confirm_objects` | integer | purge_all | The number of objects in the trash, as a call without it reports |
+
+Results:
+
+- `restore`: `action`, `object_id`, `node_id`, `parent_node_id`, `name`,
+  `performed: true`. Needs `content/restore` on the object **and
+  `content/create` of its class below the target node**, as
+  kernel/content/restore.php checks it; `content/restore` alone is not
+  enough. Follows the kernel's own restore sequence (reassign, back to draft,
+  restore attributes, republish, drop the trash entry). If a workflow halts
+  the publish, the object stays in the trash and the result says so.
+- `purge` without `confirm: true`: `performed: false`,
+  `confirmation_required: true` and a `message` that repeats the object name
+  and asks for `"confirm": true`. With it:
+  `performed: true`. Needs `content/remove`.
+- `purge_all`: empties the whole trash in batches of 50, each a transaction
+  (the kernel's trash service, as `bin/php/trashpurge.php`). Needs the
+  `content/cleantrash` policy and `confirm_objects` equal to the current
+  number of trashed objects; a call without it reports the number and
+  changes nothing.
+
+Every completed action writes an AUDIT line.
 
 ## Tier 3 write tools in detail
 
-All of them except the read half of `exp_content_job` are registered only behind the write gate
-(`[Security] AllowWrite=true`, `--allow-write`, stdio), run as `[Security] WriteUserLogin`, check that
-account's rights the way the matching kernel view does, write an `AUDIT <area>.<action>` line to the server
-log and the audit event `system.mcp.<area>.<action>` where the kernel has an audit trail, and drop the
-in-process caches of the objects they touched.
+All of them are registered only behind the write gate (`[Security] AllowWrite=true`, `--allow-write`,
+stdio), run as `[Security] WriteUserLogin`, check that account's rights the way the matching kernel view
+does, write an `AUDIT <area>.<action>` line to the server log and the audit event
+`system.mcp.<area>.<action>` where the kernel has an audit trail, and drop the in-process caches of the
+objects they touched.
 
 Operations on a subtree touch every node below the one named. Above one node they need `confirm_nodes`
-equal to that number (a call without it answers with `affected_nodes` and changes nothing). From
+equal to that number (a call without it answers with `affected_nodes`, `confirmation_required: true` and
+changes nothing; the same holds for `confirm: true` of `remove_translation`, `remove_drafts` and
+`restore_version`). From
 `content.ini [ContentJobSettings] SynchronousLimit` nodes on they run as a background content job: the
 answer then is `{mode: "job", job_id, state, nodes}` and `exp_content_job` follows it. `mode` chooses:
 `auto` (default), `now` (refused above `NowLimit` nodes) or `job`.
 
-### exp_content_job (hybrid)
+### exp_content_job
 
-Background content jobs of the kernel (`expContentJob`).
+Background content jobs of the kernel (`expContentJob`). Read-only. Not registered where the kernel
+has no content jobs.
 
 | Action | Arguments | Answer |
 |---|---|---|
-| `list` (default) | `state`, `mine` (the write account's own; needs write access), `limit`, `offset` | `{synchronous_limit, total, offset, limit, returned, has_more, items: [{job_id, type, state, description, user_id, progress, created, finished, error, can_cancel}]}` |
-| `status` | `job_id`, `log_lines` (default 20, at most 200) | the job with progress, result, `worker_alive` and the last log lines |
-| `cancel` | `job_id` | needs write access; the write account's own jobs, or any with `content/jobs`; a running job stops after its current batch |
+| `list` (default) | `state` (`queued`, `running`, `done`, `failed`, `cancelled`), `mine` (the write account's own; needs write access), `limit`, `offset` | `{synchronous_limit, total, offset, limit, returned, has_more, items: [{job_id, type, state, description, user_id, progress, created, finished, error, can_cancel}]}` |
+| `status` | `job_id`, `log_lines` (default 20, 0 to 200) | the job with progress, result, `worker_alive` and the last log lines |
 
-Where the kernel has no content jobs, every action answers that it is not available.
+A job record carries an `error` field of its own (why a failed job failed); that is data, not a failed
+call (`job_id` marks the answer as a record, see [Errors](#conventions-shared-by-all-tools)). Asked for
+`cancel`, the tool answers that cancelling is `exp_content_job_write`.
+
+### exp_content_job_write
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `action` | `cancel` | yes | Always `cancel` |
+| `job_id` | string | yes | The job to cancel |
+
+Stops a queued, running or failed job; a running job stops after the worker's current batch. Allowed
+for the write account's own jobs, or with the `content/jobs` policy. Not registered where the kernel
+has no content jobs.
 
 ### exp_location_write
 
@@ -1273,11 +1572,16 @@ Where the kernel has no content jobs, every action answers that it is not availa
 | `set_main` | `node_id` | operation `content/updatemainassignment` | edit on the object |
 | `hide` / `unhide` | `node_id`, `confirm_nodes`, `mode` | operation `content/hide`; job types `hide` / `reveal` | `canHide` |
 | `swap` | `node_id`, `other_node_id` | operation `content/swap` | `canSwap` on both; never with an ancestor or descendant |
-| `set_priority` | `node_id`, `priority` | operation `content/updatepriority` | edit on the node |
+| `set_priority` | `node_id`, `priority` | operation `content/updatepriority` | edit on the **parent** node (priorities belong to the parent's list of children, as content/action UpdatePriorityButton) |
 | `set_sort` | `node_id`, `sort_field`, `sort_order` | operation `content/sort` | edit on the node |
 
 Every answer carries `action`, `mode` and the changed node(s) as
 `{node_id, parent_node_id, object_id, name, is_main, hidden, invisible, priority, sort_field, sort_order, path_string, url_alias}`.
+
+`move`, `add_location`, `remove_location` and `swap` refuse the write account's own object and every
+user group above it (`Object N is the write account '...' or a group above it; expmcp never moves it
+...`): its locations decide its groups and with them its roles. Do that in the administration
+interface.
 
 ### exp_content_meta_write
 
@@ -1300,12 +1604,14 @@ Name the object with `node_id`, `object_id` or `remote_id`.
 | Action | Arguments | Rights checked |
 |---|---|---|
 | `alias_add` | `path`, `node_id` (alias of a node) or `destination` (a system URL, e.g. `content/search`), `language`, `redirect`, `force` | edit on the node's object (content/urlalias), or `content/urltranslator` for a system URL |
-| `alias_remove` | `path` | as above, by what the alias leads to |
+| `alias_remove` | `path` | for every target the path holds: edit on the node it leads to, or `content/urltranslator` for an alias to a module URL or to a node that is gone |
 | `wildcard_add` | `source` (with `*`), `destination` (`{1}`, `{2}` ... for the stars), `type` forward or direct, `force` | `content/urltranslator` |
 | `wildcard_remove` | `source` | `content/urltranslator` |
 
 A path or source that is taken is refused unless `force: true`, and even then only a custom alias or
-wildcard is replaced. A node's generated URL (and its history) is never replaced or removed; it follows the
+wildcard is replaced. Replacing removes the old alias, so `force` needs the right `alias_remove` would
+need on **every** target the path held, checked before anything changes; the view cache of each
+replaced target is expired as well. A node's generated URL (and its history) is never replaced or removed; it follows the
 node's name. Calls `eZURLAliasML::storePath()` / `removeSingleEntry()` and `eZURLWildcard`, then expires the
 node's view cache or the wildcard cache.
 
@@ -1325,22 +1631,9 @@ holds. The kernel's `PreventPrivilegeEscalation` (`expRoleGrantCheck`) applies a
 role/edit. After a change the role caches are expired, the affected accounts' policy caches purged and the
 content view cache cleared, as the role views do.
 
-### Changes to existing tools
-
-- **exp_cache_clear**: new `tag` (cache tags, as `ezcache.php --clear-tag`), `node_id` (the view cache of one
-  node's object and what depends on it, as a publish clears it) and `image_aliases_for_object` (removes the
-  generated image aliases of an object's image attributes; the originals stay). Called without arguments it
-  also lists the tags. Every clearing call now needs the `setup/managecache` policy of the write account.
-- **exp_user_write**: new actions `kill_sessions` (ends every session of the account) and `unlock` (resets
-  the failed-login counter, as the Reset button of user/setting), both with `user/setting` and
-  `confirm: true`; the write account's own sessions are not ended.
-- **exp_trash**: new action `purge_all`: empties the trash in batches of 50, each a transaction (the
-  kernel's trash service, as `bin/php/trashpurge.php`); needs `content/cleantrash`, write access and
-  `confirm_objects` equal to the current number of trashed objects.
-
 ### exp_service_write
 
-Calls one write service of expservices as the write account, only when `[Services] AllowedWriteServices[]`
+Not registered without the extension expservices. Calls one write service of expservices as the write account, only when `[Services] AllowedWriteServices[]`
 lists it (`<domain>::<method>`, patterns allowed; empty refuses all). `domain` and `method` are required,
 `args` are the URL arguments by name or in order, `post` the POST fields. The answer is the service
 envelope. Audited as `service.call`, and by expservices as `service.<domain>.<method>`. See
@@ -1355,12 +1648,17 @@ comes from the declared typed arguments, with `required` taken from the service 
 as `[Services] ServiceUserLogin`; write services exist only behind the write gate and on the allowlist.
 How names, schemas and permissions are derived: [services.md](services.md).
 
+Their annotations: `title` `<domain> service: <domain>_<method>`, `readOnlyHint` and `idempotentHint`
+true for read services, `destructiveHint` as the service declares it for write services, `openWorldHint`
+false. Their answers pass through the same dispatcher as the native tools: compact JSON, the
+`ResponseMaxBytes` net and `isError: true` for an error answer.
+
 List them:
 
 ```bash
-./console ext:expmcp:tools -s <siteaccess> --generated
-./console ext:expmcp:tools -s <siteaccess> --generated --profile=content --active
-./console ext:expmcp:call  -s <siteaccess> --tool=exp_service --args='{"action":"describe","domain":"node"}'
+php bin/php/console ext:expmcp:tools -s <siteaccess> --generated
+php bin/php/console ext:expmcp:tools -s <siteaccess> --generated --profile=content --active
+php bin/php/console ext:expmcp:call  -s <siteaccess> --tool=exp_service --args='{"action":"describe","domain":"node"}'
 ```
 
 The profile decides which of them a client sees ([profiles.md](profiles.md)).

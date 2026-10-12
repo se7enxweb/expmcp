@@ -2,21 +2,21 @@
 
 Commands run from the **installation root** unless a step says otherwise.
 Siteaccess names in angle brackets (`<siteaccess>`) are placeholders; where
-an example uses a concrete name such as `admin`, it stands for your
-administration siteaccess.
+an example uses a concrete name such as `exponential_admin`, it stands for
+your administration siteaccess.
 
 ## 1. Requirements
 
 - Exponential 6 (legacy kernel) with a working command line
   (`php bin/php/ezcache.php` runs).
-- **PHP 8.1 or later**, command line binary. The server runs as a PHP CLI
-  process, separately from the web server.
-- Composer, to install the extension's own dependencies.
-- The installation's root `vendor/autoload.php` (present in every Composer
-  based Exponential installation).
+- **PHP 8.1 to 8.5**, command line binary, with `json` and `mbstring`. The
+  server runs as a PHP CLI process, separately from the web server.
+- Composer, and the installation's root `vendor/autoload.php` (present in
+  every Composer based Exponential installation).
 - Optional: `ezfind` with a running Solr for `exp_solr_query`;
-  `ezformtoken` for the admin console and self-test (both refuse to run
-  without it).
+  `ezformtoken`, active with its event listener, for the admin console, the
+  self-test and the settings view's refresh (every form action there is
+  refused without it).
 
 ## 2. Put the extension in place
 
@@ -26,20 +26,28 @@ The extension lives in `extension/expmcp/`, for example as a Git checkout:
 git clone https://github.com/ekked/ezmcp.git extension/expmcp
 ```
 
-## 3. Install the dependencies (inside the extension)
+## 3. Install the dependencies (in the installation root)
+
+PHP dependencies live **once**, in the installation's root `vendor/`. Add
+the MCP SDK to the root project:
 
 ```bash
-cd extension/expmcp
-composer install
-cd ../..
+composer require php-mcp/server:^3.3
 ```
 
-This installs `php-mcp/server` 3.3 with ReactPHP and `opis/json-schema` into
-`extension/expmcp/vendor/` (not committed). Run Composer **inside
-`extension/expmcp`, not in the installation root**: the extension brings its
-own `composer.json` and lock file, and the root project's dependencies stay
-untouched. The server loads the root autoloader first and then the
-extension's.
+This installs `php-mcp/server` 3.3 with ReactPHP, `php-mcp/schema` and
+`opis/json-schema` into the root `vendor/`. An installation whose root
+`composer.json` already requires `php-mcp/server` needs only
+`composer install`. The server loads the root `vendor/autoload.php` and finds
+the SDK there.
+
+**Standalone variant.** The extension's own `composer.json` (type `library`:
+PHP `>=8.1 <8.6`, `ext-json`, `ext-mbstring`, `php-mcp/server` `^3.3`,
+`psr/log`) exists for an installation whose root project cannot take the
+dependency. Then run `composer install` inside `extension/expmcp`; the
+dependencies land in `extension/expmcp/vendor/` (not committed). The server
+loads that autoloader only when the root one does not provide the SDK, so
+the two copies are never mixed. Use one place, not both.
 
 ## 4. Activate the extension
 
@@ -153,15 +161,17 @@ The probe checks the server against `tests/acceptance-cases.json` and ends with
 and a `FAIL` line for every check that failed. Then:
 
 ```bash
-./console ext:expmcp:status -s <siteaccess>
-./console ext:expmcp:selftest -s <siteaccess> --summary
+php bin/php/console ext:expmcp:status -s <siteaccess>
+php bin/php/console ext:expmcp:selftest -s <siteaccess> --summary
 ```
 
 ```
-PASS self-test on <siteaccess>: 42 ok, 0 failed, 0 skipped, 2.9 s
+PASS self-test on <siteaccess>: 84 ok, 0 failed, 16 skipped, 3.3 s
 ```
 
-(On an installation without the root `./console`, run
+The skipped checks are tools the configured profile does not register, or
+whose optional part the installation lacks; the full output names each.
+(On an installation without the console script `bin/php/console`, run
 `php extension/expmcp/bin/php/status.php -s <siteaccess>` and so on.)
 
 In the administration interface, open **Setup > MCP**.
@@ -198,9 +208,44 @@ a dialog) depends on the MCP client.
   command and configuration with it.
 - Afterwards the client should list the server as connected, with its tools.
 
-For a remote installation behind an authenticating reverse proxy (see
-[doc/security.md](doc/security.md)), configure the client for the HTTP
-transport with the server URL and the header it must send on every request:
+The server registers the tool profile `[Tools] Profile` (default `core`,
+28 tools with the write gate open, 22 without). For another selection add
+`--profile=<name>` to the arguments; see [doc/profiles.md](doc/profiles.md).
+The `initialize` answer tells the client the siteaccess, the profile and
+whether the server may write.
+
+### HTTP transport
+
+stdio needs no further setting. The HTTP transport is **off** unless
+`[TransportSettings] AllowHttp=true`; without it the server refuses to start.
+Turned on, it listens on a loopback address only and checks every request:
+
+- the `Host` header, and the `Origin` header when one is sent, must name a
+  host on `[TransportSettings] AllowedHosts[]` (default `localhost`,
+  `127.0.0.1`, `[::1]`), otherwise 403;
+- with `[TransportSettings] HttpToken` set, the request must carry
+  `Authorization: Bearer <token>`, otherwise 401. Without a token the server
+  starts with a warning: every local process can call the tools.
+- `Access-Control-Allow-Origin` names the checked origin, never `*`.
+
+```php
+<?php /* #?ini charset="utf-8"?
+
+[TransportSettings]
+AllowHttp=true
+HttpToken=<a long random secret>
+
+*/ ?>
+```
+
+Keep `HttpToken` out of shared settings files (a secrets extension or
+`settings/override`). Start the server with `--transport=http`; write tools
+are never available over HTTP. For a remote installation, put a reverse
+proxy in front that terminates TLS and authenticates (see
+[doc/security.md](doc/security.md)); the proxy reaches the server on
+loopback, so the `Host` header it forwards must be on `AllowedHosts[]`.
+Configure the client with the URL and the header it must send on every
+request:
 
 ```text
 URL:    https://mcp.example.com/mcp
@@ -257,7 +302,7 @@ Use a siteaccess where expmcp is active. Details in
 After pulling a new version:
 
 ```bash
-cd extension/expmcp && composer install && cd ../..
+composer install            # in the root; standalone variant: inside extension/expmcp
 php bin/php/ezpgenerateautoloads.php -e
 php bin/php/ezcache.php --clear-tag=ini
 php bin/php/ezcache.php --clear-id=template,template-override,design_base

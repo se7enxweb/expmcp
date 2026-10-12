@@ -157,8 +157,15 @@ function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30
 /**
  * Calls a tool and returns everything a case may assert on: the decoded
  * payload, and whether and how the call was refused. A tool reports ordinary
- * failures as data ("error" in the payload); the transport reports them as
- * isError or as a JSON-RPC error. All three count as a refusal.
+ * failures as data ("error" in the payload), which the server sends with
+ * isError: true; the SDK reports invalid arguments and unknown tools as a
+ * JSON-RPC error. All count as a refusal. The refusal text is the payload's
+ * "error" where there is one, so a case matches the message, not its JSON
+ * escaping.
+ *
+ * "text" is the payload pretty-printed as the SDK used to send it: the
+ * server now sends compact JSON, and the expect_absent_text fragments of the
+ * contract are written for the pretty form ('"ip": "1').
  */
 function callToolRaw( array $pipes, string $name, array $arguments = array() )
 {
@@ -173,6 +180,10 @@ function callToolRaw( array $pipes, string $name, array $arguments = array() )
 
     $text = (string)( $response['result']['content'][0]['text'] ?? '' );
     $data = json_decode( $text, true );
+    if ( is_array( $data ) )
+    {
+        $text = (string)json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+    }
 
     $errorText = null;
     if ( !is_array( $response ) )
@@ -183,13 +194,13 @@ function callToolRaw( array $pipes, string $name, array $arguments = array() )
     {
         $errorText = (string)( $response['error']['message'] ?? 'JSON-RPC error' );
     }
-    elseif ( ( $response['result']['isError'] ?? true ) !== false )
-    {
-        $errorText = $text;
-    }
     elseif ( is_array( $data ) && isset( $data['error'] ) && is_string( $data['error'] ) )
     {
         $errorText = $data['error'];
+    }
+    elseif ( ( $response['result']['isError'] ?? true ) !== false )
+    {
+        $errorText = $text;
     }
 
     return array(
@@ -535,6 +546,27 @@ foreach ( $expected as $name )
     }
 }
 check( 'every tool carries a description', $undescribed === array(), implode( ', ', $undescribed ) );
+
+// Annotations: every native tool says whether it only reads; a write tool
+// never claims to, and none reaches beyond this installation.
+$unannotated = array();
+$wrongHints  = array();
+foreach ( $toolNames as $name )
+{
+    $hints = $schemas[$name]['annotations'] ?? null;
+    if ( !is_array( $hints ) || !isset( $hints['title'], $hints['readOnlyHint'] ) || !array_key_exists( 'openWorldHint', $hints ) )
+    {
+        $unannotated[] = $name;
+        continue;
+    }
+    $isWrite = ( $contract['tools'][$name]['mode'] ?? '' ) === 'write';
+    if ( ( $isWrite && $hints['readOnlyHint'] !== false ) || $hints['openWorldHint'] !== false )
+    {
+        $wrongHints[] = $name;
+    }
+}
+check( 'every tool carries annotations (title, readOnlyHint, openWorldHint)', $unannotated === array(), implode( ', ', $unannotated ) );
+check( 'no write tool is annotated read-only, none open-world', $wrongHints === array(), implode( ', ', $wrongHints ) );
 check( 'required inputs match the contract', $wrongInput === array(), implode( '; ', $wrongInput ) );
 
 check(
@@ -755,6 +787,33 @@ else
     }
 }
 
+// ── error answers ────────────────────────────────────────────────────────────
+//
+// A tool that refuses answers with "error" in its payload, and the server
+// marks that answer isError: true; a successful answer is never marked.
+fwrite( STDOUT, "\n-- error answers --\n" );
+$refusal = rpc( $pipes, array(
+    'jsonrpc' => '2.0',
+    'id'      => ++$nextId,
+    'method'  => 'tools/call',
+    'params'  => array( 'name' => 'exp_class_describe', 'arguments' => array( 'identifier' => 'no_such_class_xyz' ) ),
+), $nextId );
+$refusalData = json_decode( (string)( $refusal['result']['content'][0]['text'] ?? '' ), true );
+check(
+    'a refusal as data is sent with isError: true and its JSON intact',
+    ( $refusal['result']['isError'] ?? null ) === true && is_array( $refusalData ) && isset( $refusalData['error'] ),
+    (string)json_encode( $refusal )
+);
+$success = rpc( $pipes, array(
+    'jsonrpc' => '2.0',
+    'id'      => ++$nextId,
+    'method'  => 'tools/call',
+    'params'  => array( 'name' => 'exp_system_info', 'arguments' => new stdClass() ),
+), $nextId );
+$successText = (string)( $success['result']['content'][0]['text'] ?? '' );
+check( 'a successful answer is sent with isError: false', ( $success['result']['isError'] ?? null ) === false );
+check( 'answers are compact JSON', $successText !== '' && !str_contains( $successText, "\n    " ) );
+
 // ── calls that depend on an earlier answer ───────────────────────────────────
 fwrite( STDOUT, "\n-- chained --\n" );
 
@@ -791,26 +850,52 @@ $others = array_values( array_intersect(
 ) );
 $other  = $others[0] ?? null;
 
+// Language siteaccesses share the SiteName of their main siteaccess, so the
+// alternation needs one whose SiteName differs; without one only the answer
+// itself is checked.
+$iniOther = null;
+$differs  = false;
+foreach ( $others as $candidate )
+{
+    $answer = callTool( $pipes, 'exp_ini_resolve', array(
+        'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
+        'siteaccess' => $candidate,
+    ) );
+    if ( $iniOther === null || ( $answer['value'] ?? null ) !== ( $ini['value'] ?? null ) )
+    {
+        $other    = $candidate;
+        $iniOther = $answer;
+    }
+    if ( ( $answer['value'] ?? null ) !== ( $ini['value'] ?? null ) )
+    {
+        $differs = true;
+        break;
+    }
+}
+
 if ( $other === null )
 {
     fwrite( STDOUT, "  skip  siteaccess alternation (allowlist holds only {$siteAccess})\n" );
 }
 else
 {
-    $iniOther = callTool( $pipes, 'exp_ini_resolve', array(
-        'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
-        'siteaccess' => $other,
-    ) );
     check(
         "exp_ini_resolve answers for {$other}",
         ( $iniOther['siteaccess'] ?? null ) === $other && isset( $iniOther['value'] ),
         'got: ' . var_export( $iniOther, true )
     );
-    check(
-        "exp_ini_resolve reports a different SiteName for {$other}",
-        ( $iniOther['value'] ?? null ) !== ( $ini['value'] ?? null ),
-        'both siteaccesses reported ' . var_export( $ini['value'] ?? null, true )
-    );
+    if ( $differs )
+    {
+        check(
+            "exp_ini_resolve reports a different SiteName for {$other}",
+            true,
+            ''
+        );
+    }
+    else
+    {
+        fwrite( STDOUT, "  skip  different SiteName (every allowed siteaccess reports " . var_export( $ini['value'] ?? null, true ) . ")\n" );
+    }
 
     $iniBack = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',

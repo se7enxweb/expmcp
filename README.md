@@ -4,30 +4,54 @@ An MCP server that exposes the running Exponential kernel as tools for an AI
 agent. It reports **runtime state** — resolved configuration, actual content,
 index contents — which is not derivable from reading the source tree.
 
-Built on [`php-mcp/server`](https://github.com/php-mcp/server) (MIT). Both the
-stdio and the streamable HTTP transport serve the same tool set.
+Built on [`php-mcp/server`](https://github.com/php-mcp/server) 3.3.0 (MIT),
+MCP protocol version `2025-03-26`. Both the stdio and the streamable HTTP
+transport serve the same read tools; writes are confined to stdio.
 
 ## Status
 
-Version 0.3.1. **47 native tools** (37 read-only, 10 write tools behind a
+Version 0.3.2. **49 native tools** (37 read-only, 12 write tools behind a
 three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
 a client with a tool cap sees a fitting selection: `core` (the default, 28
-tools), `content`, `users`, `system`, `shop`, `services`, `all`. Both transports
-verified end to end against a live kernel. Ten read tools are **bridge-safe**:
+tools on a plain installation with the write gate open), `content`, `users`,
+`system`, `shop`, `services`, `all`. A tool whose optional part the
+installation lacks (`exp_access_check`, `exp_audit`, `exp_content_job`,
+`exp_content_job_write`, `exp_service`, `exp_service_write`) is not registered
+at all; `exp_system_info` names it under `tools.not_registered` with the reason.
+Both transports verified end to end against a live kernel.
+
+What a client sees of every tool:
+
+- **Annotations** (`title`, `readOnlyHint`, `destructiveHint`,
+  `idempotentHint`, `openWorldHint`) from one table, `expMcpToolTable`, which
+  both the server and the admin module's tool list read.
+- **Input schemas with bounds.** `limit` carries `minimum` 1, `maximum`
+  `[ToolSettings] MaxLimit` and `default` `DefaultLimit`, `offset` `minimum` 0;
+  a `limit` above the maximum is refused before the tool runs.
+- **Compact JSON answers**, at most `[ToolSettings] ResponseMaxBytes` (default
+  100000) bytes; a larger answer keeps the rows of its biggest list that fit
+  and says so under `response_truncated`.
+- **`isError: true` for error answers**: an answer with a non-empty top-level
+  `error` is sent marked as an error, its JSON (hints included) intact.
+  Exceptions are answers that say they did their work (`performed: true`) and
+  records that carry an error field of their own (`found`, `job_id`).
+- **Instructions** in the `initialize` answer that name the siteaccess, the
+  profile with its tool count and whether the server may write. Ten read tools are **bridge-safe**:
 another extension can call them in process as the signed-in user, limited to
 what that user may read ([doc/bridge.md](doc/bridge.md)).
 
 Around the server: an administration module (Setup > MCP) with dashboard,
 tool list, console, log viewer, resolved settings and self-test; command line
-tools (`./console ext:expmcp:*`); and a cronjob part `mcp` for log rotation,
+tools (`php bin/php/console ext:expmcp:*`); and a cronjob part `mcp` for log rotation,
 cleanup and a periodic self-test. See [Administration](#administration).
 
 Up to 0.2.0 the extension was called **ezmcp**, its tools `ez_*` and its
-settings file `ezmcp.ini`. Old tool names, `ezmcp.ini` files and the old
-entry point keep working through `[Compatibility]` in `expmcp.ini`; see
-[doc/upgrading.md](doc/upgrading.md).
+settings file `ezmcp.ini`. `ezmcp.ini` files and the old entry point keep
+working through `[Compatibility]` in `expmcp.ini`; the old tool names only
+when `[Compatibility] LegacyToolNames` is enabled, which since 0.3.2 it is not
+by default. See [doc/upgrading.md](doc/upgrading.md).
 
 No eep code is bundled. eep was read as a reference for kernel call sequences
 and its bootstrap shape; everything here is written fresh, which keeps expmcp at
@@ -35,23 +59,25 @@ GPL-2.0 as declared in `extension.xml` rather than inheriting eep's GPL-3.
 
 ## Installation
 
-Requires PHP 8.1+. All commands run from the **repository root**.
+Requires PHP 8.1 to 8.5 with `json` and `mbstring`. All commands run from the
+**installation root**. [INSTALL.md](INSTALL.md) has the long form.
 
-**1. Install the dependency.**
+**1. Install the dependency** into the root `vendor/`, where the
+installation's PHP dependencies live:
 
 ```bash
-composer install
+composer require php-mcp/server:^3.3     # or composer install, when the root composer.json already requires it
 ```
 
-This pulls `php-mcp/server:^3.3` and ReactPHP. `expmcp` has no dependency on
+This pulls `php-mcp/server` 3.3 and ReactPHP. `expmcp` has no dependency on
 other extensions — `exp_solr_query` needs `ezfind` to be active for the
 siteaccess, but reports that as an error rather than failing to start, so load
 order does not matter here.
 
-Alternatively, install the dependency into the extension itself
-(`cd extension/expmcp && composer install`), using its own `composer.json`.
-The server loads `extension/expmcp/vendor/autoload.php` after the root
-autoloader, so the root project needs no change.
+Only where the root project cannot take the dependency: the extension's own
+`composer.json` is the standalone variant (`cd extension/expmcp && composer
+install`). The server loads `extension/expmcp/vendor/autoload.php` only when
+the root autoloader does not provide the SDK, so the two are never mixed.
 
 **2. Activate the extension** in `settings/override/site.ini.append.php`:
 
@@ -142,24 +168,30 @@ below; the startup log names whichever one is missing.
 `--allow-write --transport=http` is refused outright, not downgraded — see
 [Security](#security) for why.
 
+The console of the admin module always starts the server without
+`--allow-write`. It and `ext:expmcp:call` start the server with
+`--profile=all` when the tool asked for lies outside the configured profile,
+so every read-only tool can be tried there.
+
 ## Running
 
 ```bash
 # stdio — for a local agent that launches the server itself
 php extension/expmcp/bin/php/server.php --siteaccess=exponential
 
-# streamable HTTP — for a remote server
+# streamable HTTP — needs [TransportSettings] AllowHttp=true (and preferably HttpToken)
 php extension/expmcp/bin/php/server.php --siteaccess=exponential --transport=http --port=8080
 ```
 
 | Option | Meaning |
 |---|---|
 | `--siteaccess=<name>` | Siteaccess to run under (required) |
-| `--transport=stdio\|http` | Default from `expmcp.ini` |
+| `--transport=stdio\|http` | Default from `expmcp.ini`; `http` only with `[TransportSettings] AllowHttp=true` |
 | `--host=<ip>` | HTTP only; loopback addresses only, see below |
 | `--port=<n>` | HTTP only, default 8080 |
 | `--path=<path>` | HTTP only, default `/mcp` |
-| `--allow-write` | Arms write tools — also needs `[Security] AllowWrite=true` |
+| `--allow-write` | Arms write tools — also needs `[Security] AllowWrite=true` and stdio |
+| `--profile=<name>` | Tool profile, default `[Tools] Profile` ([doc/profiles.md](doc/profiles.md)) |
 
 ### Registering with an MCP client
 
@@ -187,35 +219,49 @@ second entry is how the admin siteaccess becomes reachable for the other tools.
 The two processes are independent: each boots its own kernel and holds its own
 caches, and neither can see the other's state.
 
-For a remote instance, point at the proxied HTTPS URL instead:
+For a remote instance, point at the proxied HTTPS URL instead, with the
+bearer token the proxy (or `[TransportSettings] HttpToken`) expects; how a
+client takes the header depends on the client:
 
 ```json
-{ "mcpServers": { "expmcp": { "url": "https://mcp.example.com/mcp" } } }
+{ "mcpServers": { "expmcp": { "url": "https://mcp.example.com/mcp",
+                              "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
 ## Security
 
-### ⚠️ The HTTP transport has no authentication and no Origin check
+### The HTTP transport: off by default, gated when on
 
-This is a property of `php-mcp/server` 3.3.0, not a configuration mistake:
+`php-mcp/server` 3.3.0 by itself authenticates nobody: its transport checks
+no `Host` or `Origin` header and answers with
+`Access-Control-Allow-Origin: *`. A web page open in a browser on the same
+machine could drive such an endpoint, and DNS rebinding makes even a
+loopback binding reachable — the scenario the MCP specification tells
+servers to defend against.
 
-- The transport hardcodes `Access-Control-Allow-Origin: *`
-  (`StreamableHttpServerTransport.php:157`) and validates no `Origin` header.
-- Its request handler is `private`, and the version installed here accepts no
-  middleware, so expmcp cannot insert an auth check of its own.
+expmcp therefore:
 
-**Consequence:** binding to loopback does *not* make the HTTP transport safe on
-a workstation. Any web page open in a browser on that machine can POST to
-`http://127.0.0.1:8080/mcp` and drive the server — the exact DNS-rebinding
-scenario the MCP specification tells servers to defend against. Once Phase 2
-lands write tools, that becomes write access to the CMS.
+- **does not start the HTTP transport** unless
+  `[TransportSettings] AllowHttp=true` (default `false`);
+- puts a gate in front of the SDK's request handler (`expMcpHttpTransport`,
+  a ReactPHP middleware — the one hook the SDK leaves open): the `Host`
+  header, and an `Origin` header when sent, must name a host on
+  `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`,
+  `[::1]`), else **403**; with `[TransportSettings] HttpToken` set, every
+  request needs `Authorization: Bearer <token>`, else **401**. Without a
+  token the server starts with a warning on stderr and in the log;
+- answers with `Access-Control-Allow-Origin` set to the checked origin, not
+  `*`;
+- binds loopback addresses only (the specification prohibits `0.0.0.0`);
+- never carries write tools over HTTP.
 
 Therefore:
 
 - **On a workstation, prefer the stdio transport.** It has no network surface.
-- **On a server, terminate at a reverse proxy** that validates `Origin`,
-  requires credentials, and does TLS. The entry point refuses to bind anything
-  but a loopback address to keep the proxy in the path.
+- **On a server, terminate at a reverse proxy** that does TLS and
+  authenticates, and set `HttpToken` as a second line. The entry point refuses
+  to bind anything but a loopback address to keep the proxy in the path; the
+  `Host` header the proxy forwards must be on `AllowedHosts[]`.
 
 Sketch:
 
@@ -224,6 +270,8 @@ location /mcp {
     if ($http_origin !~ "^https://(app\.example\.com)$") { return 403; }
     auth_request /mcp-auth;            # or a static bearer check
     proxy_pass http://127.0.0.1:8080/mcp;
+    proxy_set_header Host localhost;   # a host on [TransportSettings] AllowedHosts[]
+    proxy_set_header Origin "";        # the browser origin was checked above
     proxy_http_version 1.1;
     proxy_buffering off;               # required if EnableJsonResponse=false
 }
@@ -238,16 +286,19 @@ they are not registered at all — they do not exist to the client:
 2. `--allow-write` on the command line, and
 3. the **stdio** transport.
 
-Condition 3 follows from the HTTP finding above: a transport that authenticates
-nobody must not carry write access. Passing `--allow-write --transport=http`
+Condition 3 follows from the HTTP section above: over HTTP the server knows no
+caller identity — at most a shared token — and every local process can reach
+the port, so that transport must not carry write access. Passing `--allow-write --transport=http`
 does not silently downgrade to read-only — the server refuses to start and says
 why, because an operator who believes they have write access and does not is
 worse off than one who gets an error.
 
-The startup log states which condition closed the gate:
+The startup log states which condition closed the gate, and
+`exp_system_info` lists every write tool under `tools.not_registered` with
+`write gate closed: …`:
 
 ```
-INFO  Read-only: [Security] AllowWrite is not "true" in expmcp.ini
+INFO  Read-only: [Security] AllowWrite is not "true" in expmcp.ini; the --allow-write command line flag was not given
 ```
 
 Write operations run as `[Security] WriteUserLogin` through the regular
@@ -271,7 +322,9 @@ The console and the self-test of Setup > MCP start the server as a separate
 process, without `--allow-write`, so the administration interface cannot run a
 write tool; the console additionally refuses every tool that the factory
 registers as a write tool or `tests/acceptance-cases.json` names as one.
-Running anything needs the `mcp/console` policy and a valid form token.
+Running anything needs the `mcp/console` policy and a valid form token, and
+it is fail-closed: unless ezformtoken is active with its event listener, every
+form action of the module is refused.
 
 ### Siteaccess allowlist
 
@@ -288,7 +341,8 @@ answer.
 ### Secrets are redacted in every answer (#756)
 
 Whatever a tool returns ends up verbatim in the calling model's context, and
-from there in session transcripts. Until #756 `ez_ini_resolve` handed out API
+from there in session transcripts. Until #756 (then still under the 0.2.0
+names) `ez_ini_resolve` handed out API
 keys, `SearchServerUserPass`, `MargeriteSecret` and the database password in
 clear, `ez_content_get` on a user object returned the password hash, and
 `ez_log_tail` any line in which a header or `password=` had been logged.
@@ -304,7 +358,7 @@ called from `expMcpToolBase::guard()` — the one path all tools take:
   `passphrase`, `cookie`, `sessid` or `dsn` (plural included) — so `ApiKey`, `APIKey`, `api_key`,
   `X-Api-Key` and `SearchServerUserPass` all match. The same applies to the
   `value` beside a `setting`/`element`/`identifier`/`name`/`field` that carries
-  such a name, which is how `ez_ini_resolve` and `ez_content_get` report
+  such a name, which is how `exp_ini_resolve` and `exp_content_get` report
   values. Arrays keep their keys and shape; only the leaves are masked.
 - **In free text** (log lines, error messages, INI values, Solr fields):
   credentials in URLs (`https://user:pass@host` → `https://[redacted]@host`),
@@ -326,11 +380,11 @@ called from `expMcpToolBase::guard()` — the one path all tools take:
   string), the whole text is replaced rather than passed through unchecked.
 
 Tool-specific parts, because only the tool knows the structure:
-`ez_ini_resolve` masks a secret setting itself so that `defined_in` and
+`exp_ini_resolve` masks a secret setting itself so that `defined_in` and
 `origins` stay readable — "which layer sets `MargeriteSecret`" is still
-answered. `ez_content_get` drops the hash field from the `ezuser` datatype's
+answered. `exp_content_get` drops the hash field from the `ezuser` datatype's
 `login|email|hash|hash_type|enabled` string (an md5 hash of the old hash types
-looks like any `remote_id`; no text pattern could find it). `ez_log_tail`
+looks like any `remote_id`; no text pattern could find it). `exp_log_tail`
 applies its `contains` filter to the redacted line, so the filter cannot be
 used to guess a secret character by character, and it carries a PEM state
 across lines (`expMcpRedactor::redactLines()`/`redactLine()`, #818): a private
@@ -340,7 +394,17 @@ too much rather than too little: an `-----END … PRIVATE KEY-----` marker that
 appears in prose (a log line quoting it) also blanks the window lines before it. Text is redacted before it is
 truncated, so a cut cannot leave a fragment the patterns no longer recognise.
 
-**There is no switch to turn this off** — no tool parameter, no INI setting.
+**Personal data** is masked as well while `[Privacy] RedactPersonalData` is
+on (the default): login and e-mail of an account attribute (`ezuser`) and the
+address of an `ezemail` attribute in `exp_content_get` and
+`exp_content_versions`, e-mail and IP addresses in `exp_log_tail`, e-mail
+addresses in `exp_solr_query` (whose documents of user classes then show only
+their meta fields), the e-mail in `exp_user_get`, customer data in
+`exp_commerce`, logins, IPs and user agents in `exp_audit`, and the values of
+`exp_info_collection`. Unlike the secrets, this one can be switched off; see
+[doc/configuration.md](doc/configuration.md).
+
+**There is no switch to turn the secret redaction off** — no tool parameter, no INI setting.
 `[RedactionSettings] AdditionalSecretNames[]` in `expmcp.ini` can only *extend*
 the list; exemptions (`CharsPerToken`, `PublicKey`, …) live in
 `expMcpRedactor::NON_SECRET_NAMES` / `NON_SECRET_SUFFIXES`, where a review sees
@@ -358,11 +422,15 @@ would output past the redaction.
 
 ## Tools
 
-### Read-only — always available
+### Read-only
+
+Registered when the profile has them (all of them with `--profile=all`) and,
+for the six marked *needs*, only where the installation has the part they
+need; `exp_render` is switched off by the shipped `[Tools] Disabled[]`.
 
 | Tool | Answers |
 |---|---|
-| `exp_system_info` | Siteaccesses, active extensions, database handler and connection state, versions |
+| `exp_system_info` | Siteaccesses, active extensions, database handler and connection state, versions, the tool profile with registered and not registered tools, optional features (`features`) |
 | `exp_ini_resolve` | What is setting X for siteaccess Y, **and which file it came from** — `siteaccess` may name any allowlisted one |
 | `exp_template_resolve` | Which `.tpl` actually renders this, which candidates were tried, which override wins — for the started siteaccess only |
 | `exp_class_list` | What content classes exist |
@@ -373,18 +441,18 @@ would output past the redaction.
 | `exp_solr_query` | What is actually in the Solr index |
 | `exp_log_tail` | What the running system logged |
 | `exp_role_describe` | Roles, policies, and **why an account may or may not do something** |
-| `exp_trash` | What is in the trash (`list`; `restore`/`purge` need write access) |
+| `exp_trash` | What is in the trash (`list`); restoring and purging is `exp_trash_write` |
 | `exp_user_get` | One account: email, enabled state, groups, roles, hash type — never the hash |
 | `exp_content_versions` | The versions of an object, one version's values, drafts and pending versions |
 | `exp_content_relations` | Locations of an object, what it relates to, what relates to it |
 | `exp_url` | Where a path leads, the aliases of a node, wildcards, external links |
 | `exp_content_meta` | Sections, object states, languages, tags, and where one object stands |
 | `exp_siteaccess` | The siteaccesses, the settings of an allowed one, which one an address reaches |
-| `exp_access_check` | Whether a user may read/edit/remove content, and which limitation refuses it |
+| `exp_access_check` | Whether a user may read/edit/remove content, and which limitation refuses it (*needs* the kernel class `expContentAccessReport`) |
 | `exp_module` | Modules, their views and policy functions |
-| `exp_extension` | Active extensions in load order, and what one ships |
+| `exp_extension` | Active extensions in load order, and what one ships, with its metadata |
 | `exp_cache_info` | Caches with size on disk, OPcache and APCu state |
-| `exp_search` | The site search, as the service account sees it |
+| `exp_search` | The site search through `eZSearch::search()` as `content/search` runs it (no vector re-ranking), as the service account sees it; child documents folded into their object (`collapse`) |
 | `exp_workflow` | Workflows, triggers, processes, pending actions, the publishing queue |
 | `exp_cronjob` | Cronjob parts, last runs, stale content jobs |
 | `exp_catalog` | Datatypes, template operators and functions, workflow event types, image aliases, limitations |
@@ -392,13 +460,13 @@ would output past the redaction.
 | `exp_render` | A node or template rendered (off by default) |
 | `exp_db_schema` | Tables, DDL as text, difference to the shipped schema |
 | `exp_system_check` | Setup tests, file consistency, schema, translations, PHP |
-| `exp_audit` | The audit trail, personal data redacted |
+| `exp_audit` | The audit trail, personal data redacted (*needs* `expAudit`) |
 | `exp_media` | Image aliases and files of an object, missing binaries |
 | `exp_commerce` | Orders, products, currencies, VAT, customer data redacted |
 | `exp_info_collection` | Information collections, values hidden |
 | `exp_inventory` | Packages, RSS, notification handlers, session counts |
-| `exp_service` | The expservices domains and services; calls read services |
-| `exp_content_job` | Content jobs: list, status; cancel needs write access |
+| `exp_service` | The expservices domains and services; calls read services (*needs* expservices) |
+| `exp_content_job` | Content jobs: `list`, `status`; cancelling is `exp_content_job_write` (*needs* `expContentJob`) |
 
 Notes on behaviour that is easy to get wrong:
 
@@ -426,16 +494,25 @@ Notes on behaviour that is easy to get wrong:
   but placement records and merged values do not correspond one to one —
   `ResetArrays[]` and overrides make the counts diverge, which the tool states
   explicitly rather than papering over.
-- **`exp_solr_query` defaults `fl` to `*`.** Without an explicit field list this
-  core's request handler returns documents with no fields, which reads as
-  "found but empty". Dense vector fields are replaced by
-  `<vector, N dimensions>` so a page of floats cannot swamp the response.
+- **`exp_solr_query` defaults to a narrow field list and 10 rows.** Without
+  `fl` it asks for id, document type, object and node ids, name, class,
+  language and URL alias; `["*"]` gives every stored field. Long and
+  multi-valued values are cut, vector fields appear only as
+  `<vector, N dimensions>`, and the answer is capped at
+  `[ToolSettings] SolrMaxResponseBytes` (default 60000; then `truncated`,
+  with a `hint`). `q` goes through edismax; local params such as `{!knn …}`
+  belong in `fq`. Transformers and other pseudo fields in `fl` (anything with
+  `[`, `]` or `{` except `score` and `[explain]`) and joins into other cores
+  (`fromIndex`, `shards`) are refused.
 - **`exp_fetch` only executes fetches declared read-only** in their
   `function_definition.php`. Anything else is described but refused.
-- **`exp_log_tail` is confined to `var/log`** by real-path containment, so a
-  name like `../../settings/...` is rejected rather than served.
-- All list-style tools clamp to `[ToolSettings]` limits (default 25, max 200)
-  and report `total` separately from what they returned.
+- **`exp_log_tail` is confined to `var/log`** (subdirectories included) by
+  real-path containment, so a name like `../../settings/...` is rejected
+  rather than served.
+- **List-style tools** default to `[ToolSettings] DefaultLimit` (25); a
+  `limit` above `MaxLimit` (200) is refused by the input schema. They report
+  `total` separately from what they returned, and `applied_limit` /
+  `requested_limit` where a tool used another limit than the one asked for.
 
 ### Write — only when the gate is open
 
@@ -450,10 +527,13 @@ Notes on behaviour that is easy to get wrong:
 | `exp_content_meta_write` | Section, state, translations, always-available, initial language, relations, drafts, restore a version, reindex |
 | `exp_url_write` | URL aliases and wildcards |
 | `exp_role_write` | Role assignments and policies, only with `[Security] AllowRoleWrite=true` |
-| `exp_service_write` | One write service of expservices, only when `[Services] AllowedWriteServices[]` lists it |
+| `exp_service_write` | One write service of expservices, only when `[Services] AllowedWriteServices[]` lists it (*needs* expservices) |
+| `exp_trash_write` | `restore` (needs `content/restore` and `content/create` below the target node) / `purge` / `purge_all` |
+| `exp_content_job_write` | `cancel` a content job (*needs* `expContentJob`) |
 
 Subtree changes from `content.ini [ContentJobSettings] SynchronousLimit` nodes on
-run as content jobs; `exp_content_job` follows them.
+run as content jobs; `exp_content_job` follows them, `exp_content_job_write`
+cancels one.
 
 ### Generated — one tool per expservices service
 
@@ -464,7 +544,7 @@ and pass the service's own access check; writes exist only behind the write gate
 and when `[Services] AllowedWriteServices[]` lists them. On a full Exponential 6
 installation that is 838 read and 305 write services in 68 domains. See
 [doc/services.md](doc/services.md); list them with
-`./console ext:expmcp:tools --generated`.
+`php bin/php/console ext:expmcp:tools -s <siteaccess> --generated`.
 
 Safety behaviour that is deliberate, not incidental:
 
@@ -495,8 +575,10 @@ Safety behaviour that is deliberate, not incidental:
 - Class changes are checked against the `class/update` policy, not an object
   policy, since that is where eZ locates them.
 
-`exp_trash` is the recovery path for `exp_content_write`'s delete. `purge` is
-irreversible and requires `confirm: true`.
+`exp_trash` and `exp_trash_write` are the recovery path for
+`exp_content_write`'s delete. `purge` is irreversible and requires
+`confirm: true`; `purge_all` requires `confirm_objects` equal to the number of
+trashed objects and the `content/cleantrash` policy.
 
 ### Accounts
 
@@ -531,7 +613,10 @@ never authenticates. `exp_user_write` owns that sequence instead:
   Refusing is cheaper than recovering. `assign_group` first, or
   `exp_content_write` `delete` if the account is meant to go.
 - **Disabling the write account itself is refused,** because the tool would go
-  down with it and could not be used to undo the change.
+  down with it and could not be used to undo the change. Changing its groups
+  (`assign_group`, `remove_group`) is refused as well: its groups decide its
+  roles, so the account could otherwise widen its own rights. A disabled
+  write account is refused for every write.
 - **The account caches are purged explicitly.** `expMcpWriteGuard::invalidate()`
   covers the content object and its view caches, but an account has two layers
   it does not know about: the per-user policy cache under `var/cache`
@@ -545,8 +630,8 @@ Which policy each action checks — determined from the kernel, not assumed:
 |---|---|---|
 | `create` | `content/create` on the group node | `assertCanCreate()`, same as any content create |
 | `set_password` | `content/edit` on the user object | The administration interface changes a password by editing the user object. `user/password` gates the self-service view in `kernel/user/password.php`, which refuses any target but the current user, so checking it here would check the wrong thing. `user/register` likewise gates public self-registration, not administrative creation. |
-| `assign_group` | `content/create` on the group node | `eZContentOperationCollection::addAssignment()` checks exactly that — and *skips* nodes it may not create in, reporting success while changing nothing, which is why the check is made explicitly first |
-| `remove_group` | `content/remove` on the user object | `kernel/content/action.php`'s `RemoveAssignment` gate |
+| `assign_group` | `content/edit` on the user object or `content/manage_locations`, plus `content/create` for the user class on the group node | `kernel/content/action.php`'s `AddAssignment` gate; `eZContentOperationCollection::addAssignment()` *skips* nodes it may not create in, reporting success while changing nothing, which is why the create check is made explicitly first |
+| `remove_group` | `content/edit` on the user object or `content/manage_locations`, plus removing that location (`canRemove()` or `canRemoveLocation()`) | `kernel/content/action.php`'s `RemoveAssignment` gate |
 | `set_enabled` | `content/edit` on the user object | Enabling is an edit of the account |
 
 ## Testing
@@ -592,17 +677,19 @@ The probe then demands:
 
 Adding a tool therefore means adding its entry and a case in the same change.
 
-The self-test of Setup > MCP, `./console ext:expmcp:selftest` and the cronjob
+The self-test of Setup > MCP, `php bin/php/console ext:expmcp:selftest` and the cronjob
 part `mcp` run this same probe in read-only mode and keep its result for the
-dashboard; the `skip` lines of excluded tools are counted, not failed.
+dashboard; the `skip` lines of excluded tools, and of tools the server does
+not register (not in the profile, `[Tools] Disabled[]`, optional part
+missing), are counted, not failed.
 
 Write mode changes nothing in the database: `exp_content_write`,
 `exp_class_write` and `exp_user_write` are called only with arguments they must
 refuse, `exp_cache_clear` only without arguments (which lists the caches) or
-with an unknown cache id, and `exp_autoload_regen` not at all. The write actions
-of `exp_trash` (`restore`, `purge`) are not called in this mode either: whether
-they change anything depends on what happens to be in the trash. Their refusal
-is tested in read-only mode.
+with an unknown cache id, and `exp_autoload_regen` not at all.
+`exp_trash_write` (`restore`, `purge`, `purge_all`) is not called in this mode
+either: whether it changes anything depends on what happens to be in the
+trash.
 
 Environment-dependent facts do not fail it: if Solr is down, `exp_solr_query` is
 required to *say so*, not to succeed.
@@ -625,8 +712,8 @@ allowlist, so both directions are covered by the same code.
 | View | URL | Policy | Shows |
 |---|---|---|---|
 | Dashboard | `mcp/dashboard` | `mcp/dashboard` | SDK version, where the extension is active, the allowlist, the three write-gate conditions, transport, the log, the last self-test, and the ready server command and JSON client configuration for every allowed siteaccess |
-| Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments; write tools marked as gated, and which tools a started server really registered |
-| Console | `mcp/console` | `mcp/console` | Runs one **read-only** tool on one allowed siteaccess and shows the JSON result |
+| Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments; write tools marked as gated, whether the chosen profile registers each tool and why not, and which tools a started server really registered |
+| Console | `mcp/console` | `mcp/console` | Runs one **read-only** tool on one allowed siteaccess (on a server started with `--profile=all` when the profile lacks it) and shows the JSON result |
 | Log | `mcp/log` | `mcp/dashboard` | The end of `var/log/expmcp.log`, newest first, with level filter, search, paging and AUDIT lines highlighted |
 | Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved on each allowed siteaccess, with the file every value comes from |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs `tests/probe_stdio.php` for one allowed siteaccess and keeps the result for the dashboard |
@@ -639,13 +726,13 @@ process. Details in [doc/admin-module.md](doc/admin-module.md).
 ### Command line
 
 ```bash
-./console ext:expmcp:status     -s <siteaccess>            # dashboard as text (--json)
-./console ext:expmcp:tools      -s <siteaccess>            # tools and arguments (--name, --json, --read-only)
-./console ext:expmcp:call       -s <siteaccess> --tool=exp_system_info [--args='{...}'] [--raw]
-./console ext:expmcp:selftest   -s <siteaccess>            # the probe, result kept for the dashboard
-./console ext:expmcp:log        -s <siteaccess> --level=warning --audit --grep=<text>
-./console ext:expmcp:log-rotate -s <siteaccess> --dry-run
-./console ext:expmcp:prune      -s <siteaccess> --dry-run
+php bin/php/console ext:expmcp:status     -s <siteaccess>            # dashboard as text (--json)
+php bin/php/console ext:expmcp:tools      -s <siteaccess>            # tools and arguments (--name, --json, --read-only)
+php bin/php/console ext:expmcp:call       -s <siteaccess> --tool=exp_system_info [--args='{...}'] [--raw]
+php bin/php/console ext:expmcp:selftest   -s <siteaccess>            # the probe, result kept for the dashboard
+php bin/php/console ext:expmcp:log        -s <siteaccess> --level=warning --audit --grep=<text>
+php bin/php/console ext:expmcp:log-rotate -s <siteaccess> --dry-run
+php bin/php/console ext:expmcp:prune      -s <siteaccess> --dry-run
 ```
 
 Each is a script in `bin/php/` and can also be run as

@@ -59,13 +59,18 @@ class expMcpExtensionTool extends expMcpToolBase
         $rows = array();
         foreach ( array_values( $order ) as $position => $extension )
         {
-            $info   = $this->metadata( $extension );
-            $rows[] = array(
+            $info   = $this->metadata( $extension, $status );
+            $row    = array(
                 'position' => $position + 1,
                 'name'     => (string)$extension,
                 'source'   => in_array( $extension, $global, true ) ? 'global' : ( in_array( $extension, $access, true ) ? 'access' : 'other' ),
                 'version'  => isset( $info['version'] ) ? (string)$info['version'] : ( isset( $info['Version'] ) ? (string)$info['Version'] : null ),
             );
+            if ( $status !== self::METADATA_OK )
+            {
+                $row['metadata'] = $status;
+            }
+            $rows[] = $row;
         }
 
         return array(
@@ -132,7 +137,8 @@ class expMcpExtensionTool extends expMcpToolBase
             'path'         => $this->relativePath( $path ),
             'active'       => $active,
             'position'     => $active ? array_search( $name, $order, true ) + 1 : null,
-            'metadata'     => $this->redact( (array)$this->metadata( $name ) ),
+            'metadata'     => $this->redact( (array)$this->metadata( $name, $status ) ),
+            'metadata_status' => $status,
             'load_order'   => is_array( $load ) ? $load : null,
             'settings'     => $settings,
             'modules'      => $modules,
@@ -141,19 +147,63 @@ class expMcpExtensionTool extends expMcpToolBase
         );
     }
 
-    private function metadata( $name )
+    /** The extension describes itself (extension.xml or ezinfo.php). */
+    const METADATA_OK = 'ok';
+
+    /** No extension.xml and no ezinfo.php, or neither yields anything. */
+    const METADATA_NONE = 'no metadata';
+
+    /**
+     * extension.xml without <metadata> or without <software>: the kernel
+     * reads past the missing element (ezpExtension::getInfo() warns "Attempt
+     * to read property on null") and returns what it found.
+     */
+    const METADATA_INCOMPLETE = 'incomplete extension.xml';
+
+    /**
+     * The extension's metadata, as ezpExtension::getInfo() reads it.
+     *
+     * getInfo() reads $xml->metadata->software->uses without checking that
+     * the elements exist, so an extension.xml without them makes the kernel
+     * warn on every call -- on stderr of the server and in the error log.
+     * The kernel stays as it is; the warnings are caught here, for this one
+     * call, and the extension is marked instead.
+     *
+     * @param string      $name
+     * @param string|null $status set to one of the METADATA_* constants
+     * @return array
+     */
+    private function metadata( $name, &$status = null )
     {
+        $status   = self::METADATA_OK;
+        $warnings = 0;
+        set_error_handler( static function ( $errno, $message ) use ( &$warnings ) {
+            $warnings++;
+            return true;
+        }, E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE | E_DEPRECATED );
         try
         {
             $info = ezpExtension::getInstance( (string)$name )->getInfo();
         }
         catch ( Throwable $e )
         {
+            $info = null;
+        }
+        finally
+        {
+            restore_error_handler();
+        }
+
+        if ( !is_array( $info ) || $info === array() )
+        {
+            $status = $warnings > 0 ? self::METADATA_INCOMPLETE : self::METADATA_NONE;
             return array();
         }
-        if ( !is_array( $info ) )
+        if ( $warnings > 0 && !$this->hasSoftwareList( (string)$name ) )
         {
-            return array();
+            // Only the list of bundled software is missing; the fields the
+            // kernel did find are still worth showing.
+            $status = self::METADATA_INCOMPLETE;
         }
         foreach ( $info as $key => $value )
         {
@@ -164,5 +214,25 @@ class expMcpExtensionTool extends expMcpToolBase
         }
 
         return $info;
+    }
+
+    /**
+     * Whether extension.xml carries <metadata><software>, the element whose
+     * absence makes the kernel warn.
+     */
+    private function hasSoftwareList( $name )
+    {
+        $path = eZExtension::extensionPath( $name );
+        $file = $path === false ? '' : $path . '/extension.xml';
+        if ( $file === '' || !is_readable( $file ) )
+        {
+            return true;
+        }
+        $previous = libxml_use_internal_errors( true );
+        $xml      = simplexml_load_file( $file );
+        libxml_clear_errors();
+        libxml_use_internal_errors( $previous );
+
+        return $xml !== false && isset( $xml->metadata->software );
     }
 }

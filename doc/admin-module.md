@@ -86,15 +86,17 @@ Detection of per-siteaccess activation reads the line
 ## Tools
 
 Every tool with its description and argument table (name, type, required,
-description), read from the server's own registrations, so it is always in
-step with the code. Write tools are listed and marked as gated. When the
+description), read from `expMcpToolTable`, the table the server registers
+from, so it is always in step with the code. Write tools are listed and marked as gated. When the
 console or the self-test has started a server for a siteaccess, the view
 also shows which tools that server really registered, and when.
 
 The **profiles** table lists every `[ToolProfile_<name>]` with how many read and
 write tools it registers; choose one (`mcp/tools/(profile)/<name>`) to see, for
 every native tool, whether that profile registers it and why not
-(`not in profile core`, `[Tools] Disabled[]=exp_render`). The **generated
+(`not in profile core`, `[Tools] Disabled[]=exp_render`, or a missing part
+of the installation such as `needs content jobs (expContentJob), which this
+installation does not have`). The **generated
 service tools** (one per expservices service) follow, grouped by domain, with
 their state for the chosen profile; with `[Services] Enabled` off the view says
 that none is registered. The dashboard shows the configured profile, the
@@ -105,8 +107,14 @@ personal data is redacted and role writes are allowed.
 
 Runs one **read-only** tool on one allowed siteaccess through the real
 server and shows the JSON it returned. Generated read tools are offered when
-`[Services] Enabled` is on. A tool outside the configured profile runs on a
-server started with the profile `all` (still read-only).
+`[Services] Enabled` is on. The console starts its server with
+`--profile=all`, so a read tool outside the configured profile runs there
+too. That is intended: the console is a diagnostic for holders of
+`mcp/console`, and the server is still read-only and limited to the
+allowlisted siteaccess. It offers only what such a server registers: a tool
+in `[Tools] Disabled[]` or one whose optional part is missing is not in the
+list. A tool that must stay out of the console belongs in `Disabled[]`, not
+merely outside the profile.
 
 1. Pick the tool and the siteaccess. The form starts with example
    arguments, so a first run shows something.
@@ -118,7 +126,10 @@ server started with the profile `all` (still read-only).
 The result shows the request, the decoded result (pretty printed, with a
 copy button), its size, the time of the call and of the whole server run,
 the server name and version, how many tools it registered, anything the
-server wrote to stderr, and the command that was run.
+server wrote to stderr, and the command that was run. Only the first text
+item of the answer is decoded as the result; further items (such as the
+deprecation note of an old `ez_*` name) are shown apart as notes. An error
+answer (`isError`) is shown with its hints.
 
 A tool and a siteaccess can be preselected in the URL:
 
@@ -131,8 +142,15 @@ as a separate process (at `nice` priority, with `[AdminSettings] ConsoleTimeout`
 does the handshake, `tools/list` and one `tools/call` over stdio, and closes
 it. It never starts the server with `--allow-write`, so write tools are not
 registered in it; a write tool name posted by hand is refused before
-anything starts. Running needs a POST with the form token of `ezformtoken`;
-without that extension active the console runs nothing.
+anything starts. Running needs a POST with the form token of `ezformtoken`,
+and the console acts on a POST only when ezformtoken really checks it: the
+extension is in `ActiveExtensions[]`, its listener
+`request/input@ezxFormToken::input` is registered in `site.ini [Event]
+Listeners[]` and it is not switched off. That the class can be loaded is not
+enough (the autoload map knows it also when the extension is inactive).
+Otherwise the console runs nothing and says so: *The form token extension
+(ezformtoken) is not active, so nothing is run.* The self-test and the
+refresh button of the settings view follow the same rule.
 
 ## Log
 

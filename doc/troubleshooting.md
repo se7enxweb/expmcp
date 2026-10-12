@@ -4,9 +4,9 @@ Start with the status and the self-test; between them they name most
 problems:
 
 ```bash
-./console ext:expmcp:status -s <siteaccess>
-./console ext:expmcp:selftest -s <siteaccess>
-./console ext:expmcp:log -s <siteaccess> --level=warning --lines=20
+php bin/php/console ext:expmcp:status -s <siteaccess>
+php bin/php/console ext:expmcp:selftest -s <siteaccess>
+php bin/php/console ext:expmcp:log -s <siteaccess> --level=warning --lines=20
 ```
 
 The server writes start-up errors to stderr as one line beginning with
@@ -26,7 +26,12 @@ to connect"; run the same command in a terminal to see the line.
 - **The log view is empty.** The log is now `var/log/expmcp.log`; the old
   entries stay in `var/log/ezmcp.log`.
 - **Answers end with "Deprecated tool name".** The client or a prompt still
-  calls an `ez_*` name. Replace `ez_` by `exp_`.
+  calls an `ez_*` name, and `[Compatibility] LegacyToolNames=enabled` keeps
+  it working. Replace `ez_` by `exp_`.
+- **"Tool 'ez_…' not found."** Since 0.3.2 `[Compatibility] LegacyToolNames`
+  is `disabled` by default, so the old names are not registered. Call the
+  `exp_*` name, or set `LegacyToolNames=enabled` while clients still use the
+  old ones.
 - **Classes are missing or the wrong ones load.** `extension/ezmcp` and
   `extension/expmcp` are both complete copies; both carry `expMcpAdmin` and the
   module `mcp`. Keep only expmcp (the stand-in directory with nothing but
@@ -38,16 +43,19 @@ Symptoms: `ext:expmcp:status` shows `SDK  NOT INSTALLED (composer install in ext
 the dashboard says "None found. Run composer install in extension/expmcp.";
 the server stops with a class-not-found error for a `PhpMcp\...` class.
 
-Fix:
+Fix: the SDK belongs into the installation's root `vendor/`, like every
+other PHP dependency. Require it in the root `composer.json` and install
+there:
 
 ```bash
-cd extension/expmcp
+composer require php-mcp/server:^3.3
 composer install
 ```
 
-Run it inside `extension/expmcp`, **not** in the installation root. The
-extension's `vendor/` is not committed, so every fresh checkout needs this
-step.
+Only a standalone installation, whose root does not provide the SDK, runs
+`composer install` inside `extension/expmcp` (the messages above still name
+that variant). The server loads the root `vendor/autoload.php` first and the
+extension's only when the root has no SDK.
 
 The server also needs the installation's own root `vendor/autoload.php`. If
 that is missing it stops at once:
@@ -92,7 +100,7 @@ If you added the siteaccess and it is still refused, check what that
 siteaccess really resolves:
 
 ```bash
-./console ext:expmcp:call -s <allowed siteaccess> --tool=exp_ini_resolve \
+php bin/php/console ext:expmcp:call -s <allowed siteaccess> --tool=exp_ini_resolve \
     --args='{"file":"expmcp.ini","block":"Security","setting":"AllowedSiteAccesses"}'
 ```
 
@@ -134,6 +142,9 @@ INFO      Read-only: [Security] AllowWrite is not "true" in expmcp.ini
 INFO      Read-only: the http transport cannot authenticate callers, so writes are confined to stdio
 ```
 
+A read-only server registers no write tool. `exp_system_info` lists each
+one under `not_registered` with the reason (`write gate closed: …`).
+
 When the gate is open:
 
 ```
@@ -156,12 +167,51 @@ A write that is refused although the tools exist is a policy question:
 `--allow-write` with `--transport=http` does not start at all; that is
 intended (see [security.md](security.md#the-write-gate)).
 
+## "Tool '…' not found" / Method not found
+
+A client that calls a tool the server did not register gets the JSON-RPC
+error *Method not found* (`-32601`) with the message `Tool '<name>' not
+found.` A tool is not registered when
+
+- `[Tools] Disabled[]` names or matches it (`exp_render` is listed there by
+  default);
+- the profile does not select it (`[Tools] Profile`, `--profile`);
+- it is a write tool and the write gate is closed (previous section);
+- the part of the installation it needs is missing. These tools are then
+  left out of every profile: `exp_content_job` and `exp_content_job_write`
+  (content jobs, `expContentJob`), `exp_service` and `exp_service_write`
+  (the extension expservices), `exp_access_check`
+  (`expContentAccessReport`), `exp_audit` (the audit trail, `expAudit`). A
+  part that ships in an extension counts only while that extension is
+  active on the siteaccess;
+- it is an old `ez_*` name and `[Compatibility] LegacyToolNames` is
+  disabled (the default).
+
+`exp_system_info` names every tool left out under `not_registered`, with the
+reason. `ext:expmcp:tools --profile=<name>` says the same per tool, and
+`ext:expmcp:call` refuses such a tool before starting a server:
+
+```
+FAIL exp_render is switched off by [Tools] Disabled[]=exp_render in expmcp.ini, so no server registers it. Remove that entry (settings/override/expmcp.ini.append.php) to call it.
+FAIL exp_audit is not registered: it needs the audit trail (expAudit), which this installation does not have.
+```
+
+## A tool call comes back with isError
+
+Since 0.3.2 a tool that refuses or fails answers with `isError: true`; the
+text is still the JSON with `error` and, where there is one, a `hint`.
+Clients that showed such answers as successful results before now show them
+as failed calls. The rule: a top-level `error` string makes an answer an
+error, unless it says `"performed": true` or carries `found` or `job_id`.
+An answer cut to `[ToolSettings] ResponseMaxBytes` is no error; it says so
+under `response_truncated`.
+
 ## The client disconnects or reports a protocol error (stdout discipline)
 
 With stdio, a single byte on stdout that is not JSON-RPC breaks the
 connection. expmcp captures kernel output, but check:
 
-- `./console ext:expmcp:log -s <siteaccess> --grep="Stray output"` or
+- `php bin/php/console ext:expmcp:log -s <siteaccess> --grep="Stray output"` or
   `--grep="wrote to stdout"` — captured output is logged as a warning, with
   the text. It points at the code that printed.
 - PHP's own start-up messages (a missing module, a deprecation from
@@ -175,6 +225,37 @@ Run the probe; it reports a malformed answer as a failed handshake or check:
 ```bash
 php extension/expmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
 ```
+
+## HTTP: the server does not start
+
+```
+expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and preferably [TransportSettings] HttpToken; it is reachable by every local process and, without the Host/Origin check, by web pages in a browser. The stdio transport needs neither.
+```
+
+The HTTP transport is off by default. Set, in your override:
+
+```ini
+[TransportSettings]
+AllowHttp=true
+HttpToken=<a long random string>
+```
+
+Without `HttpToken` the server starts, but warns on stderr and in the log:
+`HTTP transport without [TransportSettings] HttpToken; every local process
+can call the tools.`
+
+## HTTP: 401 or 403
+
+The gate in front of the HTTP endpoint answers with a JSON-RPC error body:
+
+| Status | Message | Cause |
+|---|---|---|
+| 403 | `Host not allowed.` | The host of the `Host` header is not on `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`, `[::1]`). Behind a proxy: pass a `Host` header that is on the list, or add the name |
+| 403 | `Origin not allowed.` | The request carries an `Origin` header whose host is not on `AllowedHosts[]`, typically a web page in a browser |
+| 401 | `A valid bearer token is required.` | `HttpToken` is set and the request has no `Authorization: Bearer <token>`, or a different one |
+
+Each refusal is logged as `HTTP request refused` with status, reason, host
+and origin.
 
 ## HTTP: the port is in use
 
@@ -196,7 +277,7 @@ or pass `--port=<n>`. Find the owner of a port with `ss -ltnp | grep :8080`.
 
 The server binds only `127.0.0.1`, `::1` or `localhost`. That is a security
 decision, not a bug: put a reverse proxy in front (see
-[security.md](security.md#the-http-transport-has-no-authentication-and-no-origin-check)).
+[security.md](security.md#the-http-transport)).
 
 ## Results are stale after a change made elsewhere
 
@@ -223,7 +304,7 @@ write to it. They still work, but do not log; the dashboard shows "Not
 writable for the web server".
 
 Fix: run the CLI commands and the cronjob as the web server's user, or let
-`./console ext:expmcp:log-rotate -s <siteaccess> --force` recreate the log
+`php bin/php/console ext:expmcp:log-rotate -s <siteaccess> --force` recreate the log
 writable for every user.
 
 ## The console or self-test times out

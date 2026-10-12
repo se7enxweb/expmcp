@@ -225,6 +225,22 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
+        <source>HTTP transport</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On, with bearer token and Host/Origin check</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On without a bearer token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off ([TransportSettings] AllowHttp=false)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -301,7 +317,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/expmcp.</source>
+        <source>None found. Run composer install in the installation root.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

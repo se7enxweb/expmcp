@@ -31,25 +31,28 @@ php runcronjobs.php -s <siteaccess> mcp
 ```
 
 ```
+Using extension siteaccess exponential_admin for cronjob
 Running cronjob part 'mcp'
-Running extension/expmcp/cronjobs/mcp_log_rotate.php at: 10/11/2026 05:35 am
-expmcp log var/log/expmcp.log (63.9 KB): not rotated, below RotateSize
-Completing extension/expmcp/cronjobs/mcp_log_rotate.php at: 10/11/2026 05:35 am
+Running extension/expmcp/cronjobs/mcp_log_rotate.php at: 12.10.2026 12:55
+expmcp log var/log/expmcp.log (647.4 KB): not rotated, below RotateSize
+Completing extension/expmcp/cronjobs/mcp_log_rotate.php at: 12.10.2026 12:55
 Elapsed time: 00:00:00
 
-Running extension/expmcp/cronjobs/mcp_prune.php at: 10/11/2026 05:35 am
-expmcp state var/mcp: 0 stale file(s) removed, 5 kept
-Completing extension/expmcp/cronjobs/mcp_prune.php at: 10/11/2026 05:35 am
+Running extension/expmcp/cronjobs/mcp_prune.php at: 12.10.2026 12:55
+expmcp state var/mcp: 0 stale file(s) removed, 7 kept
+Completing extension/expmcp/cronjobs/mcp_prune.php at: 12.10.2026 12:55
 Elapsed time: 00:00:00
 
-Running extension/expmcp/cronjobs/mcp_selftest.php at: 10/11/2026 05:35 am
-expmcp self-test on admin: passed, 42 ok, 0 failed, 0 skipped, 2.3 s
-Completing extension/expmcp/cronjobs/mcp_selftest.php at: 10/11/2026 05:35 am
-Elapsed time: 00:00:02
+Running extension/expmcp/cronjobs/mcp_selftest.php at: 12.10.2026 12:55
+expmcp self-test on exponential_admin: passed, 84 ok, 0 failed, 16 skipped, 3.2 s
+Completing extension/expmcp/cronjobs/mcp_selftest.php at: 12.10.2026 12:55
+Elapsed time: 00:00:03
 ```
 
-On an installation with the root `./console`, the part is also listed as
-`cron:mcp`.
+(The date format follows the locale of the siteaccess.)
+
+On an installation with the console script `bin/php/console`, the part is
+also listed there as `cron:mcp` (`php bin/php/console list | grep mcp`).
 
 Which siteaccess the self-test checks: `[AdminSettings] CronSelfTestSiteAccess`
 if set; otherwise the siteaccess `runcronjobs.php` runs with, when it is on

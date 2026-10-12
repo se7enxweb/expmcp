@@ -34,7 +34,8 @@ expmcp detects it and stays fully usable without it.
 | an argument marked `POST` | a property, sent as a POST field |
 | (write services) `POST: field, ...` in the summary | a `post` object for further POST fields, its description listing them |
 | required | an argument the service's own code reads without a default (`self::arg( $args, n, 'type' )`, `self::post( 'name', 'type' )`) is `required`; the declaration itself does not say, the code does |
-| `write => false` / `true` | annotations: `readOnlyHint` for reads; writes are marked destructive when the method removes, deletes, purges, empties, revokes, cancels, kills or clears |
+| `write => false` / `true`, method name | read or write, see [Read or write](#read-or-write) below |
+| (every tool) | annotations: title `<domain> service: <method>`, `readOnlyHint` and `idempotentHint` for reads, `openWorldHint: false`; writes are marked destructive when the method removes, deletes, purges, empties, revokes, cancels, kills or clears |
 
 The descriptors are cached in `var/cache/expmcp-<uid>/catalogue-<hash>.json`, keyed by the
 modification times of the domain class files, so a server start reads them in a few milliseconds and a
@@ -46,6 +47,25 @@ a handler with its own parameter names. expmcp writes one handler per distinct p
 names matching `[a-z_][a-z0-9_]*` reach that file; anything else stops the generation. The file is
 rewritten under a new name when the lists change; the cache directory is per system user, since the web
 server, the command line and Velocity may run as different users.
+
+## Read or write
+
+Reading has to be shown; writing is the default. A service counts as a
+**read** only when
+
+- its declaration says `write => false` or `read => true`, or
+- its method name starts with a reading verb: `get`, `list`, `fetch`, `find`,
+  `search`, `count`, `describe`, `read`, `show`, `has`, `is`, `exists`,
+  `resolve`, `check`, `info`.
+
+A declaration `write => true`, or a method name starting with a writing verb
+(`set`, `add`, `remove`, `delete`, `update`, `create`, `move`, `publish`,
+`purge`, `clear`, `unlock`, `run`, ... the list is
+`expMcpServiceCatalog::WRITE_VERBS`), makes a service a write **whatever else
+is declared**. Everything else is a write too. A missing or wrong
+declaration thus costs a read, never an unguarded write. (Up to 0.3.1 it was
+the other way round: a service was a read unless declared or named as a
+write.)
 
 ## Security model
 
@@ -86,7 +106,11 @@ without the checks the service itself makes.
 **Native ezjscore functions** (`ezjsc::time`, ...) are not expservices services and read the web
 request themselves. `exp_service` calls one only when `[Services] AllowedNativeFunctions[]` names it as
 `<class>::<function>`, and only behind the write gate (`AllowWrite=true`, `--allow-write`, stdio): a native
-function may write, and nothing declares whether it does. The list is empty by default.
+function may write, and nothing declares whether it does. The list is empty by default. A native
+function runs as `[Security] WriteUserLogin` (not as `ServiceUserLogin`), for that one call; the account
+needs `ezjscore/call` and ezjscore's own `Functions[]` policy for the function, and a missing or disabled
+write account is refused. Every call drops the in-process object cache and leaves the line
+`AUDIT service.native` (function and arguments) in the expmcp log.
 
 ## Settings
 
@@ -109,11 +133,11 @@ service answers 403, through the bridge too.
 ## Listing them
 
 ```sh
-./console ext:expmcp:tools --generated                 # every generated tool, with why it is or is not registered
-./console ext:expmcp:tools --generated --profile=all --active
-./console ext:expmcp:call --tool=exp_service --args='{"action":"domains"}'
-./console ext:expmcp:call --tool=exp_service --args='{"action":"describe","domain":"node"}'
-./console ext:expmcp:call --tool=exp_svc_node_children --args='{"node_id":2,"limit":5}'
+php bin/php/console ext:expmcp:tools --generated                 # every generated tool, with why it is or is not registered
+php bin/php/console ext:expmcp:tools --generated --profile=all --active
+php bin/php/console ext:expmcp:call --tool=exp_service --args='{"action":"domains"}'
+php bin/php/console ext:expmcp:call --tool=exp_service --args='{"action":"describe","domain":"node"}'
+php bin/php/console ext:expmcp:call --tool=exp_svc_node_children --args='{"node_id":2,"limit":5}'
 ```
 
 The admin view Setup > MCP > Tools lists the generated tools by domain, with their state for the

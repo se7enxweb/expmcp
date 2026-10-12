@@ -225,6 +225,22 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
+        <source>HTTP transport</source>
+        <translation>HTTP-Transport</translation>
+    </message>
+    <message>
+        <source>On, with bearer token and Host/Origin check</source>
+        <translation>An, mit Bearer-Token und Host-/Origin-Prüfung</translation>
+    </message>
+    <message>
+        <source>On without a bearer token</source>
+        <translation>An, ohne Bearer-Token</translation>
+    </message>
+    <message>
+        <source>Off ([TransportSettings] AllowHttp=false)</source>
+        <translation>Aus ([TransportSettings] AllowHttp=false)</translation>
+    </message>
+    <message>
         <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
         <translation>Mit expmcp kann ein KI-Client (jeder MCP-Client) diese Installation über das Model Context Protocol untersuchen: aufgelöste Einstellungen, Inhalte, Klassen, Templates, Rollen und Protokolle. Der Client startet den Server selbst, auf diesem Rechner, für einen Siteaccess.</translation>
     </message>
@@ -301,8 +317,8 @@
         <translation>%count Pakete</translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/expmcp.</source>
-        <translation>Keiner gefunden. Führen Sie composer install in extension/expmcp aus.</translation>
+        <source>None found. Run composer install in the installation root.</source>
+        <translation>Keiner gefunden. Führen Sie composer install im Wurzelverzeichnis der Installation aus.</translation>
     </message>
     <message>
         <source>Server</source>

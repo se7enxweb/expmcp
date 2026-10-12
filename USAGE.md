@@ -41,10 +41,14 @@ Good habits for prompts:
   the admin siteaccess") when the source tree would suggest a different one.
 - For INI questions, ask for the *file a value came from*. That is the part
   reading the settings directory by hand gets wrong.
-- For large trees, ask for a class filter and a depth; results are capped
-  at `[ToolSettings] MaxLimit` (default 200) and say when there is more.
-- A result with an `error` key is an answer, not a crash. The agent is
-  expected to read the hint and try again.
+- For large trees, ask for a class filter and a depth. A `limit` above
+  `[ToolSettings] MaxLimit` (default 200) is refused by the input schema;
+  results say when there is more (`has_more`, `truncated`), and an answer
+  larger than `[ToolSettings] ResponseMaxBytes` (default 100000 bytes) is cut
+  to the rows that fit, with `response_truncated` saying so.
+- A result with an `error` key is sent with `isError: true`, but it is an
+  answer, not a crash: the JSON is intact, usually with a `hint`. The agent
+  is expected to read the hint and try again.
 
 One server answers for one siteaccess; only `exp_ini_resolve` can be asked
 about another allowed one (`"siteaccess"`). Register a second server for the
@@ -61,15 +65,15 @@ they reported:
 |---|---|
 | "Create a folder 'Archive' below node 2." | `exp_content_write` `create` with `parent_node_id`, `class_identifier` and `attributes` (`{"name":"Archive"}`). Checked against `content/create` of the write account. Unknown attribute names are refused with the valid list |
 | "Change the title of node X." | `exp_content_write` `update`. Publishes a new version; reports `version_before` and `version_after` |
-| "Delete node X." | First call: `performed: false`, `affected_nodes: N` (the whole subtree) and the request to repeat with `"confirm_nodes": N`. Second call with that number deletes, to the trash by default. A single node without children is deleted at once |
-| "Restore what was just deleted." | `exp_trash` `list`, then `restore` with `object_id` (optionally `parent_node_id`) |
-| "Empty that object from the trash." | `exp_trash` `purge` needs `"confirm": true`; it is irreversible |
+| "Delete node X." | First call: `performed: false`, `affected_nodes: N` (the whole subtree) and the request to repeat with `"confirm_nodes": N`. Second call with that number deletes, to the trash by default. A single node without children is deleted at once. Refused, as the administration interface refuses it, when the write account may not remove every node of the subtree, an object in it is being published, or the subtree has more nodes than `content.ini [RemoveSettings] MaxNodesRemoveSubtree` |
+| "Restore what was just deleted." | `exp_trash` (`list`, read-only), then `exp_trash_write` `restore` with `object_id` (optionally `parent_node_id`). The write account needs `content/restore` and `content/create` for the class below the target node |
+| "Empty that object from the trash." | `exp_trash_write` `purge` needs `"confirm": true`; it is irreversible. `purge_all` empties the whole trash and asks for the count first (`confirm_objects`) |
 | "Remove the attribute X from class Y." | First call reports `affected_objects: N` and asks for `"confirm_objects": N`, **even when N is 0**. The attribute's data in every object is deleted, without trash |
 | "Add a text line attribute 'subtitle' to the article class." | `exp_class_write` `add_attribute` with `datatype: "ezstring"`; the attribute is added to every existing object |
 | "Set the naming pattern of the folder class." | `exp_class_write` `set_field` with `field: "contentobject_name"` |
 | "Clear the template cache." | `exp_cache_clear` without arguments lists the cache ids and clears nothing; then `{"cache_id":["template"]}`. `{"all":true}` clears everything |
 | "Create an account for <name> in the editors group." | `exp_user_write` `create` with `login`, `password`, `email`, `parent_node_id` (the group node) and `attributes` (`first_name`, `last_name`). The password is hashed with the configured hash type and never appears in the result or the log; check with `exp_user_get` |
-| "Move this account to another group." | `exp_user_write` `assign_group`, then `remove_group`; removing the last group is refused |
+| "Move this account to another group." | `exp_user_write` `assign_group`, then `remove_group`; checked as the administration interface checks it (edit on the account or `content/manage_locations`, and creating its class below the group). Removing the last group is refused, and so is changing the groups of the write account itself |
 | "Make the search ignore attribute X of class Y." | `exp_class_write` `set_attribute_field` with `attribute_field: "is_searchable"`, `value: "0"` |
 | "Regenerate the autoloads." | `exp_autoload_regen`. New classes are visible to the running server only after it restarts |
 
@@ -77,7 +81,7 @@ Review what the agent proposes before it repeats a call with a
 confirmation number. Every completed write is an AUDIT line in the log:
 
 ```bash
-./console ext:expmcp:log -s <siteaccess> --audit
+php bin/php/console ext:expmcp:log -s <siteaccess> --audit
 ```
 
 ## In the administration interface (Setup > MCP)
@@ -92,7 +96,9 @@ Open **Setup > MCP** (policy `mcp/dashboard`). The tabs:
 2. **Tools** — every tool with its arguments. Write tools are marked as
    gated.
 3. **Console** (policy `mcp/console`) — pick a read-only tool and an allowed
-   siteaccess, fill in the arguments (form or JSON) and run it. You see
+   siteaccess (a tool outside the configured profile runs on a server started
+   with `--profile=all`; tools switched off by `[Tools] Disabled[]` or whose
+   optional part is missing are not offered), fill in the arguments (form or JSON) and run it. You see
    exactly the JSON an agent would get, the time it took and the command
    that ran. Example: tool `exp_class_list`, JSON `{"limit": 2}` returns
    `total`, `returned: 2` and two classes.
@@ -116,43 +122,44 @@ Full reference: [doc/cli.md](doc/cli.md).
 
 ```bash
 # Is everything in place?
-./console ext:expmcp:status -s <siteaccess>
+php bin/php/console ext:expmcp:status -s <siteaccess>
 
 # Which tools are there, and what arguments do they take?
-./console ext:expmcp:tools -s <siteaccess> --read-only
-./console ext:expmcp:tools -s <siteaccess> --name=exp_template_resolve
+php bin/php/console ext:expmcp:tools -s <siteaccess> --read-only
+php bin/php/console ext:expmcp:tools -s <siteaccess> --name=exp_template_resolve
 
 # Ask the server something, exactly as an agent would
-./console ext:expmcp:call -s <siteaccess> --tool=exp_system_info
-./console ext:expmcp:call -s <siteaccess> --tool=exp_ini_resolve \
+php bin/php/console ext:expmcp:call -s <siteaccess> --tool=exp_system_info
+php bin/php/console ext:expmcp:call -s <siteaccess> --tool=exp_ini_resolve \
     --args='{"file":"expmcp.ini","block":"Security"}'
-./console ext:expmcp:call -s <siteaccess> --tool=exp_template_resolve \
+php bin/php/console ext:expmcp:call -s <siteaccess> --tool=exp_template_resolve \
     --args='{"template":"node/view/full.tpl","conditions":{"class_identifier":"folder"}}'
-./console ext:expmcp:call -s <siteaccess> --tool=exp_content_query \
+php bin/php/console ext:expmcp:call -s <siteaccess> --tool=exp_content_query \
     --args='{"parent_node_id":2,"depth":2,"limit":3}'
-./console ext:expmcp:call -s <siteaccess> --tool=exp_role_describe \
+php bin/php/console ext:expmcp:call -s <siteaccess> --tool=exp_role_describe \
     --args='{"login":"anonymous","module":"content","function":"read"}'
 
 # The whole JSON-RPC response instead of the decoded result
-./console ext:expmcp:call -s <siteaccess> --tool=exp_class_list --args='{"limit":2}' --raw
+php bin/php/console ext:expmcp:call -s <siteaccess> --tool=exp_class_list --args='{"limit":2}' --raw
 
 # Health and housekeeping
-./console ext:expmcp:selftest -s <siteaccess> --summary
-./console ext:expmcp:log -s <siteaccess> --level=warning --lines=20
-./console ext:expmcp:log-rotate -s <siteaccess> --dry-run
-./console ext:expmcp:prune -s <siteaccess> --dry-run
+php bin/php/console ext:expmcp:selftest -s <siteaccess> --summary
+php bin/php/console ext:expmcp:log -s <siteaccess> --level=warning --lines=20
+php bin/php/console ext:expmcp:log-rotate -s <siteaccess> --dry-run
+php bin/php/console ext:expmcp:prune -s <siteaccess> --dry-run
 ```
 
 `ext:expmcp:call --allow-write` runs a write tool through a write-enabled
 server (it still needs `[Security] AllowWrite=true`). It changes the CMS;
 use it with the same care as the admin interface.
 
-Without the root `./console`, call the scripts directly, for example
+Without the console script `bin/php/console`, call the scripts directly, for example
 `php extension/expmcp/bin/php/call.php -s <siteaccess> --tool=exp_system_info`.
 
 ## Reading results
 
-A typical answer, from `exp_ini_resolve`:
+The server sends every answer as compact JSON; `ext:expmcp:call` and the
+console print it indented. A typical answer, from `exp_ini_resolve`:
 
 ```json
 {
@@ -166,13 +173,18 @@ A typical answer, from `exp_ini_resolve`:
 }
 ```
 
-and a refusal, from `exp_trash` on a read-only server:
+and an error answer, from `exp_class_describe` (sent with `isError: true`):
 
 ```json
 {
-    "error": "'purge' needs write access, which is off: the --allow-write command line flag was not given."
+    "error": "No content class with identifier 'no_such_class'.",
+    "hint": "Use exp_class_list to see what exists."
 }
 ```
+
+On a read-only server the write tools are not registered at all; calling
+one ends in a JSON-RPC error (`Tool '<name>' not found.`, code -32601), and `exp_system_info` lists it under
+`tools.not_registered` with `write gate closed: ...`.
 
 List results carry `total`, `returned` and `truncated` or `has_more`; ask
 for the next page with `offset` or narrow the query.

@@ -8,7 +8,7 @@
  *
  * Usage:
  *   php extension/expmcp/bin/php/prune.php --siteaccess=<name> [--age=<seconds>] [--dry-run]
- *   (or ./console ext:expmcp:prune)
+ *   (or php bin/php/console ext:expmcp:prune)
  *   --help shows the options.
  *
  * @copyright Copyright (C) 2026 the expmcp contributors.

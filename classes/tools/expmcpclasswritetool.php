@@ -354,7 +354,8 @@ class expMcpClassWriteTool extends expMcpToolBase
                 'datatype'             => (string)$target->attribute( 'data_type_string' ),
                 'affected_objects'     => $objectCount,
                 'performed'            => false,
-                'error'                => sprintf(
+                'confirmation_required' => true,
+                'message'              => sprintf(
                     'Removing "%s" deletes its stored value from %d object(s) of class "%s". This is '
                     . 'irreversible and does not go to trash. Repeat with "confirm_objects": %d to proceed.',
                     $identifier,

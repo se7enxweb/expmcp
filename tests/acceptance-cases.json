@@ -48,6 +48,8 @@
         "exp_info_collection": { "mode": "read_only", "required": [] },
         "exp_inventory": { "mode": "read_only", "required": [] },
         "exp_content_job": { "mode": "read_only", "required": [] },
+        "exp_trash_write": { "mode": "write", "required": ["action"] },
+        "exp_content_job_write": { "mode": "write", "required": ["action", "job_id"] },
         "exp_location_write": { "mode": "write", "required": ["action"] },
         "exp_content_meta_write": { "mode": "write", "required": ["action"] },
         "exp_url_write": { "mode": "write", "required": ["action"] },
@@ -63,7 +65,9 @@
         "exp_location_write": "Every successful call moves, copies, hides or reorders content in the database the probe runs against. Only refusals are tested.",
         "exp_content_meta_write": "Every successful call changes sections, states, translations, relations or versions of content. Only refusals are tested.",
         "exp_url_write": "Every successful call adds or removes URL aliases or wildcards visitors are routed by. Only refusals are tested.",
-        "exp_role_write": "Every successful call changes who may do what, and the tool is off unless [Security] AllowRoleWrite=true. Only refusals are tested."
+        "exp_role_write": "Every successful call changes who may do what, and the tool is off unless [Security] AllowRoleWrite=true. Only refusals are tested.",
+        "exp_trash_write": "Every successful call restores trashed content into the tree or deletes it for good. Only refusals are tested.",
+        "exp_content_job_write": "Every successful call stops a running content job. Only refusals are tested."
     },
 
     "generated": {
@@ -301,11 +305,11 @@
             "expect_present": [ "total", "items" ]
         },
         {
-            "name": "trash refuses restore on a read-only server",
-            "tool": "exp_trash",
+            "name": "restore is not registered on a read-only server",
+            "tool": "exp_trash_write",
             "modes": [ "read_only" ],
             "arguments": { "action": "restore", "object_id": 1 },
-            "error_contains": "write access"
+            "error_contains": "not found"
         },
 
         {
@@ -659,7 +663,7 @@
                 "node_id": 2,
                 "function": "no_such_function"
             },
-            "error_contains": "no_such_function"
+            "error_contains": "allowed values"
         },
         {
             "name": "the content module has views and policy functions",
@@ -771,6 +775,38 @@
                 ]
             },
             "error_contains": "no_such_class_xyz"
+        },
+        {
+            "name": "an unknown subtree node is refused",
+            "tool": "exp_search",
+            "arguments": { "text": "a", "subtree": [ 999999999 ] },
+            "error_contains": "999999999"
+        },
+        {
+            "name": "an unknown section is refused",
+            "tool": "exp_search",
+            "arguments": { "text": "a", "section_id": 999999999 },
+            "error_contains": "Unknown section id"
+        },
+        {
+            "name": "solr refuses transformers in fl",
+            "tool": "exp_solr_query",
+            "arguments": { "q": "*:*", "fl": [ "id", "[subquery fromIndex=other]" ] },
+            "error_contains": "Refused fl entries"
+        },
+        {
+            "name": "solr refuses a join into another core",
+            "tool": "exp_solr_query",
+            "arguments": { "q": "*:*", "fq": [ "{!join from=id to=id fromIndex=other}*:*" ] },
+            "error_contains": "another core"
+        },
+        {
+            "name": "solr shows no e-mail address of a user document",
+            "tool": "exp_solr_query",
+            "arguments": { "q": "meta_class_identifier_ms:user", "fl": [ "*" ], "limit": 20 },
+            "expect_one_of": [ "num_found", "error" ],
+            "expect_absent_text": [ "@" ],
+            "note": "Holds while [Privacy] RedactPersonalData is on (the default)."
         },
         {
             "name": "content query sorts and counts children",
@@ -1297,8 +1333,8 @@
             "error_contains": "no job"
         },
         {
-            "name": "content job cancel is refused on a read-only server",
-            "tool": "exp_content_job",
+            "name": "content job cancel is not registered on a read-only server",
+            "tool": "exp_content_job_write",
             "modes": [
                 "read_only"
             ],
@@ -1306,11 +1342,11 @@
                 "action": "cancel",
                 "job_id": "nosuchjob357"
             },
-            "error_contains": "needs write access"
+            "error_contains": "not found"
         },
         {
             "name": "content job cancel of an unknown job is reported as data",
-            "tool": "exp_content_job",
+            "tool": "exp_content_job_write",
             "modes": [
                 "write"
             ],
@@ -1469,7 +1505,7 @@
             "error_contains": "does not exist"
         },
         {
-            "name": "user unlock without confirm reports and changes nothing",
+            "name": "user unlock without confirm asks for it and changes nothing",
             "tool": "exp_user_write",
             "modes": [
                 "write"
@@ -1478,11 +1514,14 @@
                 "action": "unlock",
                 "login": "anonymous"
             },
-            "error_contains": "confirm"
+            "expect_subset": {
+                "performed": false,
+                "confirmation_required": true
+            }
         },
         {
             "name": "trash purge_all with a count that cannot match is refused or reports an empty trash",
-            "tool": "exp_trash",
+            "tool": "exp_trash_write",
             "modes": [
                 "write"
             ],
@@ -1495,8 +1534,8 @@
             ]
         },
         {
-            "name": "trash purge_all is refused on a read-only server",
-            "tool": "exp_trash",
+            "name": "trash purge_all is not registered on a read-only server",
+            "tool": "exp_trash_write",
             "modes": [
                 "read_only"
             ],
@@ -1504,7 +1543,7 @@
                 "action": "purge_all",
                 "confirm_objects": 1
             },
-            "error_contains": "needs write access"
+            "error_contains": "not found"
         }
     ],
 

@@ -6,7 +6,7 @@
  * @description Run the MCP self-test (protocol probe) for a siteaccess and record the result for the dashboard
  *
  * Usage:
- *   php extension/expmcp/bin/php/selftest.php --siteaccess=<name> [--summary]   (or ./console ext:expmcp:selftest)
+ *   php extension/expmcp/bin/php/selftest.php --siteaccess=<name> [--summary]   (or php bin/php/console ext:expmcp:selftest)
  *   --help shows the options.
  *
  * Exit code 0 when every check passed, 1 otherwise.

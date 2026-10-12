@@ -313,8 +313,10 @@ class expMcpAdmin
             'path'      => (string)self::setting( 'TransportSettings', 'Path', '/mcp' ),
             'json'      => self::setting( 'TransportSettings', 'EnableJsonResponse', 'true' ) !== 'false',
             'stateless' => self::setting( 'TransportSettings', 'Stateless', 'false' ) === 'true',
+            'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
+            'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.3.1' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.3.2' ),
         );
     }
 

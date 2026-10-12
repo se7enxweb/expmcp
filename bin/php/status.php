@@ -6,7 +6,7 @@
  * @description Show the MCP server status: SDK, siteaccesses, allowlist, write gate, transport, log, last self-test
  *
  * Usage:
- *   php extension/expmcp/bin/php/status.php --siteaccess=<name> [--json]   (or ./console ext:expmcp:status)
+ *   php extension/expmcp/bin/php/status.php --siteaccess=<name> [--json]   (or php bin/php/console ext:expmcp:status)
  *   --help shows the options.
  *
  * Exit code 0 when the SDK is installed and the --siteaccess is on [Security] AllowedSiteAccesses, 1 otherwise
@@ -37,7 +37,7 @@ $report = expMcpAdmin::statusReport();
 $problems = array();
 if ( !$report['sdk']['installed'] )
 {
-    $problems[] = 'the MCP SDK is not installed (composer install in extension/expmcp)';
+    $problems[] = 'the MCP SDK is not installed (composer install in the installation root)';
 }
 if ( !$report['allowed'] )
 {
@@ -66,7 +66,7 @@ $l   = $report['log'];
 $cli->output( 'MCP server (' . $t['name'] . ' ' . $t['version'] . '), siteaccess ' . $report['current_siteaccess'] );
 $cli->output();
 $cli->output( 'Server software' );
-$row( 'SDK', $report['sdk']['installed'] ? 'php-mcp/server ' . $report['sdk']['server_version'] . ', php-mcp/schema ' . $report['sdk']['schema_version'] : 'NOT INSTALLED (composer install in extension/expmcp)' );
+$row( 'SDK', $report['sdk']['installed'] ? 'php-mcp/server ' . $report['sdk']['server_version'] . ', php-mcp/schema ' . $report['sdk']['schema_version'] : 'NOT INSTALLED (composer install in the installation root)' );
 $row( 'Autoloader', $report['sdk']['autoload'] ?: '-' );
 $row( 'Entry point', $report['server_script'] );
 $row( 'PHP binary', $report['php_binary'] ?: 'none found' );
@@ -79,7 +79,10 @@ $row( 'Profile', $report['tools']['profile'] . ' (' . $report['tools']['source']
 $cli->output();
 $cli->output( 'Transport' );
 $row( 'Default', $t['default'] );
-$row( 'HTTP', $t['host'] . ':' . $t['port'] . $t['path'] . ( $t['json'] ? ', plain JSON' : ', SSE' ) . ( $t['stateless'] ? ', stateless' : ', with sessions' ) );
+$row( 'HTTP', !$t['allow_http']
+    ? 'off ([TransportSettings] AllowHttp=false)'
+    : $t['host'] . ':' . $t['port'] . $t['path'] . ( $t['json'] ? ', plain JSON' : ', SSE' ) . ( $t['stateless'] ? ', stateless' : ', with sessions' )
+      . ( $t['http_token'] ? ', bearer token required' : ', NO token' ) );
 $cli->output();
 $c = $report['compatibility'];
 $cli->output( 'Compatibility with ezmcp 0.2.0' );

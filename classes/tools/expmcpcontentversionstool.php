@@ -158,9 +158,15 @@ class expMcpContentVersionsTool extends expMcpToolBase
         $list       = $version->contentObjectAttributes( $code );
         foreach ( is_array( $list ) ? $list : array() as $attribute )
         {
+            // Same text as exp_content_get: no password hash, no login or
+            // e-mail while [Privacy] RedactPersonalData is on, and in bridge
+            // mode no account value at all.
+            $datatype = (string)$attribute->attribute( 'data_type_string' );
             $attributes[(string)$attribute->attribute( 'contentclass_attribute_identifier' )] = array(
-                'datatype' => (string)$attribute->attribute( 'data_type_string' ),
-                'value'    => $this->truncate( (string)$attribute->toString() ),
+                'datatype' => $datatype,
+                'value'    => ( $this->runAsCurrentUser && $datatype === 'ezuser' && $this->redacting() )
+                    ? '[redacted]'
+                    : $this->truncate( expMcpContentTool::attributeText( $attribute, $datatype, $this->redactor(), $this->redacting() ) ),
             );
         }
 

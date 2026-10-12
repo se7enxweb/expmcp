@@ -33,6 +33,37 @@ class expMcpToolSelection
 
     const DEFAULT_PROFILE = 'core';
 
+    /**
+     * The 0.2.0 name of a tool (exp_trash -> ez_trash). Only the tools of
+     * ORIGINAL_TOOLS had one; exp_trash_write and the other tools added
+     * since never had another name.
+     *
+     * @return string|null
+     */
+    public static function legacyName( $name )
+    {
+        $name = (string)$name;
+
+        return in_array( $name, self::ORIGINAL_TOOLS, true ) ? 'ez_' . substr( $name, strlen( 'exp_' ) ) : null;
+    }
+
+    /**
+     * The current name of an old ez_* name, or null when it never was one.
+     *
+     * @return string|null
+     */
+    public static function currentName( $legacyName )
+    {
+        $legacyName = (string)$legacyName;
+        if ( !str_starts_with( $legacyName, 'ez_' ) )
+        {
+            return null;
+        }
+        $current = 'exp_' . substr( $legacyName, strlen( 'ez_' ) );
+
+        return in_array( $current, self::ORIGINAL_TOOLS, true ) ? $current : null;
+    }
+
     /** @var eZINI */
     private $ini;
 

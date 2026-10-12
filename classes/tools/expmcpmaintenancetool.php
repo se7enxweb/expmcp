@@ -249,7 +249,8 @@ class expMcpMaintenanceTool extends expMcpToolBase
     {
         return 'Regenerates the extension class autoload map by running bin/php/ezpgenerateautoloads.php -e. '
              . 'Required after adding or renaming extension classes, otherwise the new classes stay '
-             . 'invisible to the kernel. Returns the generator output.';
+             . 'invisible to the kernel. Needs the setup/setup policy, as the extensions view of the admin. '
+             . 'Returns the generator output.';
     }
 
     public static function autoloadInputSchema()
@@ -270,6 +271,17 @@ class expMcpMaintenanceTool extends expMcpToolBase
             if ( !file_exists( $script ) )
             {
                 return array( 'error' => 'bin/php/ezpgenerateautoloads.php not found.' );
+            }
+
+            // The policy of the view that regenerates the autoload arrays in
+            // the admin (setup/extensions, "Regenerate autoload arrays").
+            try
+            {
+                $this->guardian->assertPolicy( 'setup', 'setup' );
+            }
+            catch ( RuntimeException $e )
+            {
+                return array( 'success' => false, 'error' => $e->getMessage() );
             }
 
             // Run out of process: the generator writes autoload files and

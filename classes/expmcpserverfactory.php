@@ -94,14 +94,13 @@ class expMcpServerFactory
 
         $builder = Server::make()
             ->withServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                              $this->setting( 'ServerSettings', 'Version', '0.3.1' ) )
+                              $this->setting( 'ServerSettings', 'Version', '0.3.2' ) )
             ->withCapabilities( ServerCapabilities::make(
                 tools: true,
                 resources: false,
                 prompts: false
             ) )
             ->withLogger( $this->logger )
-            ->withInstructions( $this->instructions() )
             ->withSession( 'array', $this->sessionTtl() )
             ->withPaginationLimit( max( 10, (int)$this->setting( 'ServerSettings', 'ListPageSize', '1000' ) ) );
 
@@ -118,9 +117,14 @@ class expMcpServerFactory
         else
         {
             $this->logger->info( 'Read-only: ' . implode( '; ', $this->security->writeBlockedReasons() ) );
+            $this->reportClosedWriteGate();
         }
 
         $this->registerServiceTools( $builder );
+
+        // After the registration: the instructions name the profile and how
+        // many tools it came to.
+        $builder->withInstructions( $this->instructions() );
 
         $this->logger->info( 'Tools registered', array(
             'profile'         => $this->selection->profile() . ' (' . $this->selection->source() . ')',
@@ -137,7 +141,36 @@ class expMcpServerFactory
             ) );
         }
 
-        return $builder->build();
+        $server = $builder->build();
+
+        // Compact JSON, a size limit and isError for error answers; see
+        // expMcpDispatcher.
+        expMcpDispatcher::install( $server, $this->responseMaxBytes() );
+
+        return $server;
+    }
+
+    /**
+     * [ToolSettings] ResponseMaxBytes: the most bytes one tool answer may
+     * have (0: no limit).
+     */
+    public function responseMaxBytes()
+    {
+        return max( 0, (int)$this->setting( 'ToolSettings', 'ResponseMaxBytes', (string)expMcpDispatcher::DEFAULT_MAX_BYTES ) );
+    }
+
+    /**
+     * On a read-only server the write tools are not registered at all;
+     * exp_system_info still names them, with the reason.
+     */
+    private function reportClosedWriteGate()
+    {
+        $reasons = implode( '; ', $this->security->writeBlockedReasons() );
+        foreach ( expMcpToolTable::writeNames() as $name )
+        {
+            $decision = $this->selection->decide( $name );
+            $this->skipped[$name] = $decision['active'] ? 'write gate closed: ' . $reasons : $decision['reason'];
+        }
     }
 
     /** @var string[] Legacy ez_* names registered as aliases. */
@@ -149,30 +182,45 @@ class expMcpServerFactory
      * ez_system_info), so AI clients and scripts that still call the old
      * names keep working.
      *
-     * $make builds the handler. It is called once per registered name with
-     * the function the tool's result is passed through: unchanged for the
-     * current name, with a deprecation note added for the old one. The SDK
-     * binds arguments to the handler's parameter names, so the alias has to
-     * be the same closure with the same signature, not a wrapper around it.
+     * Description, input schema, annotations and the optional part the tool
+     * needs come from expMcpToolTable, the table the admin module's tool
+     * catalog reads as well. A tool whose part is missing is not registered;
+     * exp_system_info names it under not_registered with the reason.
      *
-     * The named arguments name, description and inputSchema are kept side by
-     * side as with withTool(): the tool catalog of the admin module reads
-     * them from this file.
+     * $make builds the handler. It is called once per registered name with
+     * the function the tool's result is passed through: expMcpDispatcher::
+     * present() (compact JSON, size limit, isError) for the current name, the
+     * same plus a deprecation note for the old one. The SDK binds arguments
+     * to the handler's parameter names, so the alias has to be the same
+     * closure with the same signature, not a wrapper around it.
      */
-    private function addTool( $builder, Closure $make, string $name, string $description, array $inputSchema )
+    private function addTool( $builder, Closure $make, string $name )
     {
+        $entry    = expMcpToolTable::entry( $name );
         $decision = $this->selection->decide( $name );
         if ( !$decision['active'] )
         {
             $this->skipped[$name] = $decision['reason'];
             return;
         }
+        $missing = expMcpToolTable::missingFeature( $name );
+        if ( $missing !== null )
+        {
+            $this->skipped[$name] = $missing;
+            return;
+        }
         $this->registered[$name] = $decision['reason'];
 
+        $description = expMcpToolTable::description( $name );
+        $inputSchema = expMcpToolTable::schema( $name, $this->defaultLimit(), $this->maxLimit() );
+        $maxBytes    = $this->responseMaxBytes();
+        $present     = static function ( $result ) use ( $maxBytes ) { return expMcpDispatcher::present( $result, $maxBytes ); };
+
         $builder->withTool(
-            $make( static function ( $result ) { return $result; } ),
+            $make( $present ),
             name: $name,
             description: $description,
+            annotations: self::annotations( $name ),
             inputSchema: $inputSchema
         );
 
@@ -183,16 +231,62 @@ class expMcpServerFactory
             return;
         }
 
-        $legacy = 'ez_' . substr( $name, strlen( 'exp_' ) );
+        $legacy = expMcpToolSelection::legacyName( $name );
         $builder->withTool(
-            $make( self::deprecatedAnswer( $legacy, $name, $this->logger ) ),
+            $make( self::deprecatedAnswer( $legacy, $name, $this->logger, $present ) ),
             name: $legacy,
             description: "Deprecated: the old name of {$name}. Call {$name} instead; this name is removed "
                        . "once [Compatibility] LegacyToolNames is disabled. " . $description,
+            annotations: self::annotations( $name, $entry['title'] . ' (deprecated name)' ),
             inputSchema: $inputSchema
         );
         $this->legacyNames[] = $legacy;
         $this->registered[$legacy] = 'alias of ' . $name;
+    }
+
+    /**
+     * The result of a call through an old tool name: the tool's own result,
+     * unchanged and first, followed by one text item that names the new tool.
+     * A client reading the first content item sees exactly what it saw
+     * before; the note is for the model and the person reading along.
+     */
+    private static function deprecatedAnswer( string $legacy, string $name, Psr\Log\LoggerInterface $logger, Closure $present ): Closure
+    {
+        return static function ( $result ) use ( $legacy, $name, $logger, $present ) {
+            $logger->warning( 'Deprecated tool name called', array( 'tool' => $legacy, 'renamed_to' => $name ) );
+
+            return array_merge( $present( $result ), array(
+                PhpMcp\Schema\Content\TextContent::make(
+                    "Deprecated tool name: {$legacy} was renamed to {$name}. Call {$name} instead."
+                ),
+            ) );
+        };
+    }
+
+    /**
+     * The SDK form of expMcpToolTable::annotations().
+     */
+    private static function annotations( string $name, ?string $title = null ): PhpMcp\Schema\ToolAnnotations
+    {
+        $hints = expMcpToolTable::annotations( $name );
+
+        return PhpMcp\Schema\ToolAnnotations::make(
+            title: $title ?? $hints['title'],
+            readOnlyHint: $hints['readOnlyHint'],
+            destructiveHint: $hints['destructiveHint'],
+            idempotentHint: $hints['idempotentHint'],
+            openWorldHint: $hints['openWorldHint']
+        );
+    }
+
+    private function defaultLimit()
+    {
+        return (int)$this->setting( 'ToolSettings', 'DefaultLimit', '25' );
+    }
+
+    private function maxLimit()
+    {
+        return (int)$this->setting( 'ToolSettings', 'MaxLimit', '200' );
     }
 
     /**
@@ -273,8 +367,10 @@ class expMcpServerFactory
                 name: $name,
                 description: $definition['description'],
                 annotations: PhpMcp\Schema\ToolAnnotations::make(
+                    title: ( $definition['domain'] ?? '' ) !== '' ? $definition['domain'] . ' service: ' . substr( $name, strlen( 'exp_svc_' ) ) : null,
                     readOnlyHint: !$definition['write'],
-                    destructiveHint: $definition['write'] ? $definition['destructive'] : null,
+                    destructiveHint: $definition['write'] ? (bool)$definition['destructive'] : false,
+                    idempotentHint: !$definition['write'],
                     openWorldHint: false
                 ),
                 inputSchema: $definition['schema']
@@ -282,26 +378,6 @@ class expMcpServerFactory
             $this->registered[$name] = $definition['decision'];
             $this->serviceCounts[$definition['write'] ? 'write' : 'read']++;
         }
-    }
-
-    /**
-     * The result of a call through an old tool name: the tool's own result,
-     * unchanged and first, followed by one text item that names the new tool.
-     * A client reading the first content item sees exactly what it saw
-     * before; the note is for the model and the person reading along.
-     */
-    private static function deprecatedAnswer( string $legacy, string $name, Psr\Log\LoggerInterface $logger ): Closure
-    {
-        return static function ( $result ) use ( $legacy, $name, $logger ) {
-            $logger->warning( 'Deprecated tool name called', array( 'tool' => $legacy, 'renamed_to' => $name ) );
-
-            return array(
-                $result,
-                PhpMcp\Schema\Content\TextContent::make(
-                    "Deprecated tool name: {$legacy} was renamed to {$name}. Call {$name} instead."
-                ),
-            );
-        };
     }
 
     /**
@@ -353,9 +429,7 @@ class expMcpServerFactory
         $this->addTool(
             $builder,
             static fn( Closure $answer ) => static function () use ( $systemInfo, $answer ) { return $answer( $systemInfo->run() ); },
-            name: 'exp_system_info',
-            description: expMcpSystemInfoTool::description(),
-            inputSchema: expMcpSystemInfoTool::inputSchema()
+            name: 'exp_system_info'
         );
 
         $iniResolve = new expMcpIniResolveTool( ...$args );
@@ -369,9 +443,7 @@ class expMcpServerFactory
             ) use ( $iniResolve, $answer ) {
                 return $answer( $iniResolve->run( $file, $block, $setting, $siteaccess ) );
             },
-            name: 'exp_ini_resolve',
-            description: expMcpIniResolveTool::description(),
-            inputSchema: expMcpIniResolveTool::inputSchema()
+            name: 'exp_ini_resolve'
         );
 
         $templateResolve = new expMcpTemplateResolveTool( ...$args );
@@ -380,9 +452,7 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function ( string $template, ?array $conditions = null, ?int $limit = null ) use ( $templateResolve, $answer ) {
                 return $answer( $templateResolve->run( $template, $conditions, $limit ) );
             },
-            name: 'exp_template_resolve',
-            description: expMcpTemplateResolveTool::description(),
-            inputSchema: expMcpTemplateResolveTool::inputSchema()
+            name: 'exp_template_resolve'
         );
 
         $classTool = new expMcpClassTool( ...$args );
@@ -391,18 +461,14 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function ( ?string $filter = null, ?int $limit = null ) use ( $classTool, $answer ) {
                 return $answer( $classTool->runList( $filter, $limit ) );
             },
-            name: 'exp_class_list',
-            description: expMcpClassTool::listDescription(),
-            inputSchema: expMcpClassTool::listInputSchema()
+            name: 'exp_class_list'
         );
         $this->addTool(
             $builder,
             static fn( Closure $answer ) => static function ( ?string $identifier = null, ?int $id = null ) use ( $classTool, $answer ) {
                 return $answer( $classTool->runDescribe( $identifier, $id ) );
             },
-            name: 'exp_class_describe',
-            description: expMcpClassTool::describeDescription(),
-            inputSchema: expMcpClassTool::describeInputSchema()
+            name: 'exp_class_describe'
         );
 
         $contentTool = new expMcpContentTool( ...$args );
@@ -425,9 +491,7 @@ class expMcpServerFactory
                     $sort_by, $attribute_filter, $name_contains, $main_node_only, $with_child_count
                 ) );
             },
-            name: 'exp_content_query',
-            description: expMcpContentTool::queryDescription(),
-            inputSchema: expMcpContentTool::queryInputSchema()
+            name: 'exp_content_query'
         );
         $this->addTool(
             $builder,
@@ -439,9 +503,7 @@ class expMcpServerFactory
             ) use ( $contentTool, $answer ) {
                 return $answer( $contentTool->runGet( $node_id, $object_id, $remote_id, $max_value_length ) );
             },
-            name: 'exp_content_get',
-            description: expMcpContentTool::getDescription(),
-            inputSchema: expMcpContentTool::getInputSchema()
+            name: 'exp_content_get'
         );
 
         $fetchTool = new expMcpFetchTool( ...$args );
@@ -456,9 +518,7 @@ class expMcpServerFactory
             ) use ( $fetchTool, $answer ) {
                 return $answer( $fetchTool->run( $module, $function, $execute, $parameters, $limit ) );
             },
-            name: 'exp_fetch',
-            description: expMcpFetchTool::description(),
-            inputSchema: expMcpFetchTool::inputSchema()
+            name: 'exp_fetch'
         );
 
         $solrTool = new expMcpSolrQueryTool( ...$args );
@@ -474,9 +534,7 @@ class expMcpServerFactory
             ) use ( $solrTool, $answer ) {
                 return $answer( $solrTool->run( $q, $fq, $fl, $sort, $limit, $offset ) );
             },
-            name: 'exp_solr_query',
-            description: expMcpSolrQueryTool::description(),
-            inputSchema: expMcpSolrQueryTool::inputSchema()
+            name: 'exp_solr_query'
         );
 
         $logTail = new expMcpLogTailTool( ...$args );
@@ -485,9 +543,7 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function ( ?string $file = null, ?int $lines = null, ?string $contains = null ) use ( $logTail, $answer ) {
                 return $answer( $logTail->run( $file, $lines, $contains ) );
             },
-            name: 'exp_log_tail',
-            description: expMcpLogTailTool::description(),
-            inputSchema: expMcpLogTailTool::inputSchema()
+            name: 'exp_log_tail'
         );
 
         $roleTool = new expMcpRoleTool( ...$args );
@@ -502,36 +558,27 @@ class expMcpServerFactory
             ) use ( $roleTool, $answer ) {
                 return $answer( $roleTool->run( $role, $login, $module, $function, $limit ) );
             },
-            name: 'exp_role_describe',
-            description: expMcpRoleTool::description(),
-            inputSchema: expMcpRoleTool::inputSchema()
+            name: 'exp_role_describe'
         );
 
-        // Trash listing is read-only, so the tool is always registered. Its
-        // restore and purge actions check for a write guard themselves and
-        // report why they are unavailable, which is more useful than the tool
-        // silently not existing when someone is looking for deleted content.
-        $trashTool = new expMcpTrashTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() );
+        // The trash listing. Restore and purge are exp_trash_write, behind
+        // the write gate (registerWriteTools).
+        $trashTool = new expMcpTrashTool( ...$args );
         $this->addTool(
             $builder,
             static fn( Closure $answer ) => static function (
                 ?string $action = null,
-                ?int $object_id = null,
-                ?int $parent_node_id = null,
-                ?bool $confirm = null,
                 ?int $limit = null,
-                ?int $offset = null,
-                ?int $confirm_objects = null
+                ?int $offset = null
             ) use ( $trashTool, $answer ) {
-                return $answer( $trashTool->run( $action, $object_id, $parent_node_id, $confirm, $limit, $offset, $confirm_objects ) );
+                return $answer( $trashTool->run( $action, $limit, $offset ) );
             },
-            name: 'exp_trash',
-            description: expMcpTrashTool::description(),
-            inputSchema: expMcpTrashTool::inputSchema()
+            name: 'exp_trash'
         );
 
-        // Content jobs: list and status are read-only, so the tool is always
-        // registered; cancel checks for the write guard itself.
+        // Content jobs: list and status. Cancel is exp_content_job_write.
+        // The write guard, where there is one, only names the write account
+        // for "mine".
         $contentJobTool = new expMcpContentJobTool( $this->security, $this->logger, $this->siteAccess, $this->ini, $this->writeGuard() );
         $this->addTool(
             $builder,
@@ -546,9 +593,7 @@ class expMcpServerFactory
             ) use ( $contentJobTool, $answer ) {
                 return $answer( $contentJobTool->run( $action, $job_id, $state, $mine, $log_lines, $limit, $offset ) );
             },
-            name: 'exp_content_job',
-            description: expMcpContentJobTool::description(),
-            inputSchema: expMcpContentJobTool::inputSchema()
+            name: 'exp_content_job'
         );
 
         // Accounts are content objects with a second table and a tree-shaped
@@ -560,14 +605,12 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function ( ?string $login = null, ?int $user_id = null ) use ( $userTool, $answer ) {
                 return $answer( $userTool->runGet( $login, $user_id ) );
             },
-            name: 'exp_user_get',
-            description: expMcpUserTool::getDescription(),
-            inputSchema: expMcpUserTool::getInputSchema()
+            name: 'exp_user_get'
         );
 
-        // The expservices bridge, read side. Registered also where expservices
-        // or [Services] Enabled is missing, and then says so: a client looking
-        // for a service learns why there is none.
+        // The expservices bridge, read side. Not registered without
+        // expservices (expMcpToolTable "feature"); with expservices but
+        // without [Services] Enabled it is, and says why it answers nothing.
         $serviceTool = new expMcpServiceTool( ...$args );
         $this->addTool(
             $builder,
@@ -581,9 +624,7 @@ class expMcpServerFactory
             ) use ( $serviceTool, $answer ) {
                 return $answer( $serviceTool->run( $action, $domain, $method, $args, $limit, $offset ) );
             },
-            name: 'exp_service',
-            description: expMcpServiceTool::description(),
-            inputSchema: expMcpServiceTool::inputSchema()
+            name: 'exp_service'
         );
 
         // Tier 1: read-only, high value, low risk.
@@ -602,9 +643,7 @@ class expMcpServerFactory
             ) use ( $versionsTool, $answer ) {
                 return $answer( $versionsTool->run( $action, $node_id, $object_id, $remote_id, $version, $language, $limit, $offset ) );
             },
-            name: 'exp_content_versions',
-            description: expMcpContentVersionsTool::description(),
-            inputSchema: expMcpContentVersionsTool::inputSchema()
+            name: 'exp_content_versions'
         );
 
         $relationsTool = new expMcpContentRelationsTool( ...$args );
@@ -621,9 +660,7 @@ class expMcpServerFactory
             ) use ( $relationsTool, $answer ) {
                 return $answer( $relationsTool->run( $action, $node_id, $object_id, $remote_id, $relation_type, $limit, $offset ) );
             },
-            name: 'exp_content_relations',
-            description: expMcpContentRelationsTool::description(),
-            inputSchema: expMcpContentRelationsTool::inputSchema()
+            name: 'exp_content_relations'
         );
 
         $urlTool = new expMcpUrlTool( ...$args );
@@ -640,9 +677,7 @@ class expMcpServerFactory
             ) use ( $urlTool, $answer ) {
                 return $answer( $urlTool->run( $action, $path, $node_id, $include_history, $invalid_only, $limit, $offset ) );
             },
-            name: 'exp_url',
-            description: expMcpUrlTool::description(),
-            inputSchema: expMcpUrlTool::inputSchema()
+            name: 'exp_url'
         );
 
         $metaTool = new expMcpContentMetaTool( ...$args );
@@ -659,9 +694,7 @@ class expMcpServerFactory
             ) use ( $metaTool, $answer ) {
                 return $answer( $metaTool->run( $action, $node_id, $object_id, $remote_id, $parent_tag_id, $limit, $offset ) );
             },
-            name: 'exp_content_meta',
-            description: expMcpContentMetaTool::description(),
-            inputSchema: expMcpContentMetaTool::inputSchema()
+            name: 'exp_content_meta'
         );
 
         $siteAccessTool = new expMcpSiteAccessTool( ...$args );
@@ -674,9 +707,7 @@ class expMcpServerFactory
             ) use ( $siteAccessTool, $answer ) {
                 return $answer( $siteAccessTool->run( $action, $siteaccess, $url ) );
             },
-            name: 'exp_siteaccess',
-            description: expMcpSiteAccessTool::description(),
-            inputSchema: expMcpSiteAccessTool::inputSchema()
+            name: 'exp_siteaccess'
         );
 
         $accessCheckTool = new expMcpAccessCheckTool( ...$args );
@@ -692,9 +723,7 @@ class expMcpServerFactory
             ) use ( $accessCheckTool, $answer ) {
                 return $answer( $accessCheckTool->run( $login, $user_id, $node_id, $object_id, $function, $language ) );
             },
-            name: 'exp_access_check',
-            description: expMcpAccessCheckTool::description(),
-            inputSchema: expMcpAccessCheckTool::inputSchema()
+            name: 'exp_access_check'
         );
 
         $moduleTool = new expMcpModuleTool( ...$args );
@@ -708,9 +737,7 @@ class expMcpServerFactory
             ) use ( $moduleTool, $answer ) {
                 return $answer( $moduleTool->run( $action, $module, $limit, $offset ) );
             },
-            name: 'exp_module',
-            description: expMcpModuleTool::description(),
-            inputSchema: expMcpModuleTool::inputSchema()
+            name: 'exp_module'
         );
 
         $extensionTool = new expMcpExtensionTool( ...$args );
@@ -722,9 +749,7 @@ class expMcpServerFactory
             ) use ( $extensionTool, $answer ) {
                 return $answer( $extensionTool->run( $action, $name ) );
             },
-            name: 'exp_extension',
-            description: expMcpExtensionTool::description(),
-            inputSchema: expMcpExtensionTool::inputSchema()
+            name: 'exp_extension'
         );
 
         $cacheInfoTool = new expMcpCacheInfoTool( ...$args );
@@ -737,9 +762,7 @@ class expMcpServerFactory
             ) use ( $cacheInfoTool, $answer ) {
                 return $answer( $cacheInfoTool->run( $action, $cache_id, $tag ) );
             },
-            name: 'exp_cache_info',
-            description: expMcpCacheInfoTool::description(),
-            inputSchema: expMcpCacheInfoTool::inputSchema()
+            name: 'exp_cache_info'
         );
 
         // Runs as [Services] ServiceUserLogin: hits are what that account may read.
@@ -753,13 +776,12 @@ class expMcpServerFactory
                 ?int $section_id = null,
                 ?string $sort = null,
                 ?int $limit = null,
-                ?int $offset = null
+                ?int $offset = null,
+                ?bool $collapse = null
             ) use ( $searchTool, $answer ) {
-                return $answer( $searchTool->run( $text, $subtree, $class_identifier, $section_id, $sort, $limit, $offset ) );
+                return $answer( $searchTool->run( $text, $subtree, $class_identifier, $section_id, $sort, $limit, $offset, $collapse ) );
             },
-            name: 'exp_search',
-            description: expMcpSearchTool::description(),
-            inputSchema: expMcpSearchTool::inputSchema()
+            name: 'exp_search'
         );
 
         // Tier 2: read-only, more work or more sensitive.
@@ -776,9 +798,7 @@ class expMcpServerFactory
             ) use ( $workflowTool, $answer ) {
                 return $answer( $workflowTool->run( $action, $workflow_id, $status, $pending, $limit, $offset ) );
             },
-            name: 'exp_workflow',
-            description: expMcpWorkflowTool::description(),
-            inputSchema: expMcpWorkflowTool::inputSchema()
+            name: 'exp_workflow'
         );
 
         $cronjobTool = new expMcpCronjobTool( ...$args );
@@ -787,9 +807,7 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function ( ?string $action = null, ?string $part = null ) use ( $cronjobTool, $answer ) {
                 return $answer( $cronjobTool->run( $action, $part ) );
             },
-            name: 'exp_cronjob',
-            description: expMcpCronjobTool::description(),
-            inputSchema: expMcpCronjobTool::inputSchema()
+            name: 'exp_cronjob'
         );
 
         $catalogTool = new expMcpCatalogTool( ...$args );
@@ -798,9 +816,7 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function ( ?string $action = null, ?string $module = null, ?string $filter = null ) use ( $catalogTool, $answer ) {
                 return $answer( $catalogTool->run( $action, $module, $filter ) );
             },
-            name: 'exp_catalog',
-            description: expMcpCatalogTool::description(),
-            inputSchema: expMcpCatalogTool::inputSchema()
+            name: 'exp_catalog'
         );
 
         $templateInspect = new expMcpTemplateInspectTool( ...$args );
@@ -816,9 +832,7 @@ class expMcpServerFactory
             ) use ( $templateInspect, $answer ) {
                 return $answer( $templateInspect->run( $action, $template, $file, $design, $limit, $offset ) );
             },
-            name: 'exp_template_inspect',
-            description: expMcpTemplateInspectTool::description(),
-            inputSchema: expMcpTemplateInspectTool::inputSchema()
+            name: 'exp_template_inspect'
         );
 
         // Off by default ([Tools] Disabled[]=exp_render): rendering runs
@@ -835,9 +849,7 @@ class expMcpServerFactory
             ) use ( $renderTool, $answer ) {
                 return $answer( $renderTool->run( $action, $node_id, $view_mode, $language, $template ) );
             },
-            name: 'exp_render',
-            description: expMcpRenderTool::description(),
-            inputSchema: expMcpRenderTool::inputSchema()
+            name: 'exp_render'
         );
 
         $dbSchema = new expMcpDbSchemaTool( ...$args );
@@ -852,9 +864,7 @@ class expMcpServerFactory
             ) use ( $dbSchema, $answer ) {
                 return $answer( $dbSchema->run( $action, $table, $filter, $limit, $offset ) );
             },
-            name: 'exp_db_schema',
-            description: expMcpDbSchemaTool::description(),
-            inputSchema: expMcpDbSchemaTool::inputSchema()
+            name: 'exp_db_schema'
         );
 
         $systemCheck = new expMcpSystemCheckTool( ...$args );
@@ -863,9 +873,7 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function ( ?string $action = null, ?int $limit = null ) use ( $systemCheck, $answer ) {
                 return $answer( $systemCheck->run( $action, $limit ) );
             },
-            name: 'exp_system_check',
-            description: expMcpSystemCheckTool::description(),
-            inputSchema: expMcpSystemCheckTool::inputSchema()
+            name: 'exp_system_check'
         );
 
         $auditTool = new expMcpAuditTool( ...$args );
@@ -888,9 +896,7 @@ class expMcpServerFactory
             ) use ( $auditTool, $answer ) {
                 return $answer( $auditTool->run( $action, $id, $channel, $name, $user_id, $object, $result, $severity, $from, $to, $q, $limit, $offset ) );
             },
-            name: 'exp_audit',
-            description: expMcpAuditTool::description(),
-            inputSchema: expMcpAuditTool::inputSchema()
+            name: 'exp_audit'
         );
 
         $mediaTool = new expMcpMediaTool( ...$args );
@@ -906,9 +912,7 @@ class expMcpServerFactory
             ) use ( $mediaTool, $answer ) {
                 return $answer( $mediaTool->run( $action, $node_id, $object_id, $kind, $limit, $offset ) );
             },
-            name: 'exp_media',
-            description: expMcpMediaTool::description(),
-            inputSchema: expMcpMediaTool::inputSchema()
+            name: 'exp_media'
         );
 
         $commerceTool = new expMcpCommerceTool( ...$args );
@@ -924,9 +928,7 @@ class expMcpServerFactory
             ) use ( $commerceTool, $answer ) {
                 return $answer( $commerceTool->run( $action, $order_id, $status_id, $archived, $limit, $offset ) );
             },
-            name: 'exp_commerce',
-            description: expMcpCommerceTool::description(),
-            inputSchema: expMcpCommerceTool::inputSchema()
+            name: 'exp_commerce'
         );
 
         $infoCollection = new expMcpInfoCollectionTool( ...$args );
@@ -942,9 +944,7 @@ class expMcpServerFactory
             ) use ( $infoCollection, $answer ) {
                 return $answer( $infoCollection->run( $action, $object_id, $collection_id, $include_values, $limit, $offset ) );
             },
-            name: 'exp_info_collection',
-            description: expMcpInfoCollectionTool::description(),
-            inputSchema: expMcpInfoCollectionTool::inputSchema()
+            name: 'exp_info_collection'
         );
 
         $inventoryTool = new expMcpInventoryTool( ...$args );
@@ -958,9 +958,7 @@ class expMcpServerFactory
             ) use ( $inventoryTool, $answer ) {
                 return $answer( $inventoryTool->run( $action, $name, $limit, $offset ) );
             },
-            name: 'exp_inventory',
-            description: expMcpInventoryTool::description(),
-            inputSchema: expMcpInventoryTool::inputSchema()
+            name: 'exp_inventory'
         );
 
     }
@@ -1013,9 +1011,7 @@ class expMcpServerFactory
                     $remote_id, $attributes, $language, $move_to_trash, $confirm_nodes
                 ) );
             },
-            name: 'exp_content_write',
-            description: expMcpContentWriteTool::description(),
-            inputSchema: expMcpContentWriteTool::inputSchema()
+            name: 'exp_content_write'
         );
 
         $maintenance = new expMcpMaintenanceTool( ...$args );
@@ -1030,18 +1026,14 @@ class expMcpServerFactory
             ) use ( $maintenance, $answer ) {
                 return $answer( $maintenance->runCacheClear( $cache_id, $all, $tag, $node_id, $image_aliases_for_object ) );
             },
-            name: 'exp_cache_clear',
-            description: expMcpMaintenanceTool::cacheDescription(),
-            inputSchema: expMcpMaintenanceTool::cacheInputSchema()
+            name: 'exp_cache_clear'
         );
         $this->addTool(
             $builder,
             static fn( Closure $answer ) => static function () use ( $maintenance, $answer ) {
                 return $answer( $maintenance->runAutoloadRegen() );
             },
-            name: 'exp_autoload_regen',
-            description: expMcpMaintenanceTool::autoloadDescription(),
-            inputSchema: expMcpMaintenanceTool::autoloadInputSchema()
+            name: 'exp_autoload_regen'
         );
 
         $classWrite = new expMcpClassWriteTool( ...$args );
@@ -1065,9 +1057,7 @@ class expMcpServerFactory
                     $attribute_field
                 ) );
             },
-            name: 'exp_class_write',
-            description: expMcpClassWriteTool::description(),
-            inputSchema: expMcpClassWriteTool::inputSchema()
+            name: 'exp_class_write'
         );
 
         // exp_content_write cannot create an account: the ezuser datatype takes
@@ -1093,9 +1083,7 @@ class expMcpServerFactory
                     $parent_node_id, $group_node_id, $enabled, $attributes, $confirm
                 ) );
             },
-            name: 'exp_user_write',
-            description: expMcpUserTool::writeDescription(),
-            inputSchema: expMcpUserTool::writeInputSchema()
+            name: 'exp_user_write'
         );
 
         $serviceWrite = new expMcpServiceWriteTool( ...$args );
@@ -1109,9 +1097,31 @@ class expMcpServerFactory
             ) use ( $serviceWrite, $answer ) {
                 return $answer( $serviceWrite->runWrite( $domain, $method, $args, $post ) );
             },
-            name: 'exp_service_write',
-            description: expMcpServiceWriteTool::writeDescription(),
-            inputSchema: expMcpServiceWriteTool::writeInputSchema()
+            name: 'exp_service_write'
+        );
+
+        $trashWrite = new expMcpTrashTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                ?int $object_id = null,
+                ?int $parent_node_id = null,
+                ?bool $confirm = null,
+                ?int $confirm_objects = null
+            ) use ( $trashWrite, $answer ) {
+                return $answer( $trashWrite->runWrite( $action, $object_id, $parent_node_id, $confirm, $confirm_objects ) );
+            },
+            name: 'exp_trash_write'
+        );
+
+        $contentJobWrite = new expMcpContentJobTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function ( string $action, string $job_id ) use ( $contentJobWrite, $answer ) {
+                return $answer( $contentJobWrite->runWrite( $action, $job_id ) );
+            },
+            name: 'exp_content_job_write'
         );
 
         // Tier 3: write tools.
@@ -1137,9 +1147,7 @@ class expMcpServerFactory
                     $priority, $sort_field, $sort_order, $confirm_nodes, $mode
                 ) );
             },
-            name: 'exp_location_write',
-            description: expMcpLocationWriteTool::description(),
-            inputSchema: expMcpLocationWriteTool::inputSchema()
+            name: 'exp_location_write'
         );
 
         $metaWrite = new expMcpContentMetaWriteTool( ...$args );
@@ -1166,9 +1174,7 @@ class expMcpServerFactory
                     $language, $value, $to_object_id, $version, $confirm, $confirm_nodes, $mode
                 ) );
             },
-            name: 'exp_content_meta_write',
-            description: expMcpContentMetaWriteTool::description(),
-            inputSchema: expMcpContentMetaWriteTool::inputSchema()
+            name: 'exp_content_meta_write'
         );
 
         $urlWrite = new expMcpUrlWriteTool( ...$args );
@@ -1187,9 +1193,7 @@ class expMcpServerFactory
             ) use ( $urlWrite, $answer ) {
                 return $answer( $urlWrite->run( $action, $path, $node_id, $destination, $language, $redirect, $source, $type, $force ) );
             },
-            name: 'exp_url_write',
-            description: expMcpUrlWriteTool::description(),
-            inputSchema: expMcpUrlWriteTool::inputSchema()
+            name: 'exp_url_write'
         );
 
         // Roles: refuses everything unless [Security] AllowRoleWrite=true,
@@ -1217,17 +1221,42 @@ class expMcpServerFactory
                     $module, $function, $limitations, $policy_id, $confirm, $confirm_users
                 ) );
             },
-            name: 'exp_role_write',
-            description: expMcpRoleWriteTool::description(),
-            inputSchema: expMcpRoleWriteTool::inputSchema()
+            name: 'exp_role_write'
         );
     }
 
+    /**
+     * The instructions of the initialize answer: what the tools are for,
+     * which profile this server registered and whether it may write.
+     */
     private function instructions()
     {
-        return 'Tools for inspecting a running Exponential 6 installation (the legacy PHP content management kernel). '
-             . 'They report runtime state — resolved configuration, actual content, index contents — '
-             . 'which is not derivable from the source tree. Prefer these over guessing from files.';
+        $native = 0;
+        foreach ( array_keys( $this->registered ) as $name )
+        {
+            if ( expMcpToolTable::has( $name ) )
+            {
+                $native++;
+            }
+        }
+        $generated = $this->serviceCounts['read'] + $this->serviceCounts['write'];
+
+        $text = 'Tools for inspecting a running Exponential 6 installation (the legacy PHP content management kernel). '
+              . 'They report runtime state — resolved configuration, actual content, index contents — '
+              . 'which is not derivable from the source tree. Prefer these over guessing from files. '
+              . sprintf( 'This server runs for the siteaccess %s with the tool profile "%s" (%d tools%s). ',
+                         $this->siteAccess, $this->selection->profile(), $native,
+                         $generated > 0 ? sprintf( ' and %d generated service tools', $generated ) : '' );
+
+        if ( $this->security->writeEnabled() )
+        {
+            return $text . sprintf( 'Write tools are enabled and act as the account "%s"; they change the installation. '
+                                  . 'Tools annotated readOnlyHint=false write; read before you write.', $this->security->writeUserLogin() );
+        }
+
+        return $text . 'It is read-only: no tool changes anything ('
+             . implode( '; ', $this->security->writeBlockedReasons() ) . '). '
+             . 'exp_system_info lists the tools left out and why.';
     }
 
     private function setting( $block, $key, $default )

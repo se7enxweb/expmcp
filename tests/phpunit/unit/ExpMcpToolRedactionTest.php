@@ -340,7 +340,8 @@ final class ExpMcpToolRedactionTest extends TestCase
 
         self::assertStringNotContainsString(substr($hash, 0, 6), $value);
         self::assertStringNotContainsString(substr($hash, -6), $value);
-        self::assertSame('admin|admin@example.org|[redacted: set, 32 chars]|md5_user|1', $value);
+        // [Privacy] RedactPersonalData is on by default: login and e-mail go too.
+        self::assertSame('[redacted]|[redacted email]|[redacted: set, 32 chars]|md5_user|1', $value);
 
         $plain = (new ReflectionMethod($tool, 'attributeValue'))->invoke($tool, $attr, 'ezstring');
         self::assertStringContainsString($hash, $plain, 'other datatypes are not touched here');
@@ -367,6 +368,32 @@ final class ExpMcpToolRedactionTest extends TestCase
             self::assertStringNotContainsString(self::SOLR_PASS, $e->getMessage());
             self::assertStringContainsString('solr.example.org', $e->getMessage());
         }
+    }
+
+    public function testEmailKeysSayWhatWasRedacted(): void
+    {
+        $row = expMcpToolBase::redactValue(['login' => 'jdoe', 'email' => 'j@example.org', 'nested' => ['E-Mail' => 'x@example.org']],
+                                           array_flip(expMcpToolBase::PERSONAL_KEYS));
+        self::assertSame('[redacted]', $row['login']);
+        self::assertSame('[redacted email]', $row['email']);
+        self::assertSame('[redacted email]', $row['nested']['E-Mail']);
+    }
+
+    public function testOwnLimitCeilingIsReportedAsAppliedLimit(): void
+    {
+        $ini  = new eZINI('expmcp.ini', ['Security' => ['AllowedSiteAccesses' => [self::SA]]]);
+        $tool = new class (new expMcpSecurity($ini, false), new NullLogger(), self::SA, $ini) extends expMcpToolBase {
+            public function run(?int $limit): mixed
+            {
+                return $this->guard(function () use ($limit) {
+                    return ['limit' => $this->clampLimitTo($limit, 100)];
+                });
+            }
+        };
+
+        self::assertSame(['limit' => 100, 'applied_limit' => 100, 'requested_limit' => 150], $tool->run(150));
+        self::assertSame(['limit' => 50], $tool->run(50));
+        self::assertSame(['limit' => 25], $tool->run(null));
     }
 
     public function testRefusalOfTheGateStaysUnchanged(): void

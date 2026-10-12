@@ -111,6 +111,7 @@ class expMcpLocationWriteTool extends expMcpToolBase
     private function move( eZContentObjectTreeNode $node, $targetId, $confirm, $mode )
     {
         $target = $this->node( $targetId, 'target_node_id' );
+        $this->writeGuard->assertNotWriteAccount( (int)$node->attribute( 'contentobject_id' ), 'moves', true );
         $this->writeGuard->assertCanNode( $node, 'moveFrom' );
         $this->assertCanPlace( $target, $node );
         $this->assertNotInside( $node, $target, 'moved' );
@@ -212,6 +213,7 @@ class expMcpLocationWriteTool extends expMcpToolBase
     {
         $target = $this->node( $targetId, 'target_node_id' );
         $object = $node->object();
+        $this->writeGuard->assertNotWriteAccount( (int)$object->attribute( 'id' ), 'adds locations to', true );
         $this->assertLocationRight( $object );
         $this->assertCanPlace( $target, $node );
         foreach ( $object->assignedNodes() as $assigned )
@@ -253,6 +255,7 @@ class expMcpLocationWriteTool extends expMcpToolBase
     private function removeLocation( eZContentObjectTreeNode $node )
     {
         $object = $node->object();
+        $this->writeGuard->assertNotWriteAccount( (int)$object->attribute( 'id' ), 'removes locations of', true );
         $this->assertLocationRight( $object );
         $this->writeGuard->activate();
         if ( !$node->canRemove() && !$node->canRemoveLocation() )
@@ -337,6 +340,8 @@ class expMcpLocationWriteTool extends expMcpToolBase
     private function swap( eZContentObjectTreeNode $node, $otherId )
     {
         $other = $this->node( $otherId, 'other_node_id' );
+        $this->writeGuard->assertNotWriteAccount( (int)$node->attribute( 'contentobject_id' ), 'swaps', true );
+        $this->writeGuard->assertNotWriteAccount( (int)$other->attribute( 'contentobject_id' ), 'swaps', true );
         $this->writeGuard->assertCanNode( $node, 'swap' );
         $this->writeGuard->assertCanNode( $other, 'swap' );
         $a = (int)$node->attribute( 'node_id' );
@@ -364,7 +369,10 @@ class expMcpLocationWriteTool extends expMcpToolBase
         {
             throw new RuntimeException( 'set_priority requires "priority".' );
         }
-        $this->writeGuard->assertCanNode( $node, 'edit' );
+        // content/action UpdatePriorityButton: priorities are a property of
+        // the parent's list of children, so edit on the parent node.
+        $parentNode = $this->node( (int)$node->attribute( 'parent_node_id' ), 'parent of node_id' );
+        $this->writeGuard->assertCanNode( $parentNode, 'edit' );
         $id     = (int)$node->attribute( 'node_id' );
         $parent = (int)$node->attribute( 'parent_node_id' );
         $prio   = (int)$priority;
@@ -470,7 +478,8 @@ class expMcpLocationWriteTool extends expMcpToolBase
             'node_id'        => (int)$node->attribute( 'node_id' ),
             'affected_nodes' => $size,
             'performed'      => false,
-            'error'          => sprintf( '%s affects %d nodes (the node and its subtree). Repeat the call with "confirm_nodes": %d to proceed.',
+            'confirmation_required' => true,
+            'message'        => sprintf( '%s affects %d nodes (the node and its subtree). Repeat the call with "confirm_nodes": %d to proceed.',
                                          $action, $size, $size ),
         );
     }

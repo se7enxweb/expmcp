@@ -12,8 +12,11 @@ Summary:
   conditions hold, one of them a command line flag.
 - **No permission model of its own.** Writes run as a named account and are
   checked with that account's roles and policies.
-- **The HTTP transport is unauthenticated.** Use stdio on a workstation;
-  put a reverse proxy in front of HTTP on a server.
+- **The HTTP transport is off by default.** When switched on it checks the
+  `Host` header, refuses every `Origin` not listed in full (none is by
+  default) and, with a token set, asks for a bearer token; it
+  never offers write tools. Use stdio on a workstation; put a reverse proxy
+  in front of HTTP on a server.
 - **Every completed write is an AUDIT log line.**
 
 ## The siteaccess allowlist
@@ -52,9 +55,11 @@ can read every content object, every role and the files under `var/log`.
 
 ## The write gate
 
-The five write tools (`exp_content_write`, `exp_class_write`, `exp_user_write`,
-`exp_cache_clear`, `exp_autoload_regen`) and the `restore`/`purge` actions of
-`exp_trash` need **all three** of:
+The write tools (`exp_content_write`, `exp_cache_clear`, `exp_autoload_regen`,
+`exp_class_write`, `exp_user_write`, `exp_trash_write`, `exp_content_job_write`,
+`exp_location_write`, `exp_content_meta_write`, `exp_url_write`,
+`exp_role_write`, `exp_service_write` and the generated write services) need
+**all three** of:
 
 1. `[Security] AllowWrite=true` in `expmcp.ini`,
 2. `--allow-write` on the server's command line,
@@ -70,6 +75,15 @@ INFO      Read-only: [Security] AllowWrite is not "true" in expmcp.ini
 WARNING   Write tools enabled {"siteaccess":"<siteaccess>","account":"<login>"}
 ```
 
+A server without write access registers no write tool at all;
+`exp_system_info` lists them under `not_registered` with the reason
+(`write gate closed: …`). Since 0.3.2 no tool mixes reading and writing:
+the read halves `exp_trash` (list) and `exp_content_job` (list, status) are
+separate tools from `exp_trash_write` and `exp_content_job_write`, so the
+tool list alone tells a client which calls change something. The MCP
+annotations say the same: `readOnlyHint` is true only for tools that change
+nothing, and every write tool carries `destructiveHint`/`idempotentHint`.
+
 Two switches in two places mean that a committed INI file alone cannot hand
 an agent write access, and neither can a command line alone.
 
@@ -78,7 +92,7 @@ silently downgraded, because someone who asked for write access and did not
 get it should find out at once:
 
 ```
-expmcp: --allow-write cannot be combined with the 'http' transport. This SDK version authenticates no HTTP caller and validates no Origin header, so any web page open in a browser could reach the endpoint; granting that write access to the CMS is not defensible. Use the stdio transport for write access.
+expmcp: --allow-write cannot be combined with the 'http' transport. Over HTTP the server knows no caller identity -- at most a shared token ([TransportSettings] HttpToken) -- and every local process can reach the port; granting that write access to the CMS is not defensible. Use the stdio transport for write access.
 ```
 
 The admin module never starts the server with `--allow-write`, and its
@@ -93,11 +107,18 @@ own policy checks decide:
 
 | Operation | Policy checked |
 |---|---|
-| create content | `content/create` for that class under the parent node |
-| update content | `content/edit` on the object |
-| delete content, purge trash | `content/remove` on the object |
-| restore from trash | `content/restore` on the object |
+| create content | `content/create` for that class under the parent node, in the language created in (the default language when none is given) |
+| update content | `content/edit` on the object, in its initial language (the one that is edited) |
+| delete content | `content/remove` on the object, then the kernel's removal information for the whole subtree (see below) |
+| purge one trashed object | `content/remove` on the object |
+| empty the trash (`purge_all`) | `content/cleantrash` |
+| restore from trash | `content/restore` on the object and `content/create` of its class below the target node (as content/restore) |
 | change a class | `class/update` |
+| add or remove a group of an account | `content/edit` on the account or `content/manage_locations`; for adding also `content/create` of the account's class below the group, for removing `canRemove`/`canRemoveLocation` on that location (as content/action) |
+| node priority | `content/edit` on the **parent** node (as content/action) |
+| end sessions | `setup/administrate` (the view setup/session) |
+| reset failed logins | `user/preferences` (the view user/setting; `setting` is a view, not a policy function) |
+| regenerate autoloads | `setup/setup` (the view setup/extensions) |
 
 A refusal names the account and the operation, for example:
 
@@ -111,8 +132,9 @@ Choose a dedicated account with exactly the rights the agent should have.
 Using an administrator account gives the agent administrator rights on the
 allowed siteaccesses.
 
-If `WriteUserLogin` is empty or names no account, the first write fails
-with an error that says so; read-only use is unaffected.
+If `WriteUserLogin` is empty, names no account or names a **disabled**
+account, the first write fails with an error that says so; read-only use is
+unaffected.
 
 ## Confirmations built into the write tools
 
@@ -121,50 +143,102 @@ size of the damage:
 
 - **`exp_content_write` delete** counts the nodes, subtree included. More
   than one node needs `confirm_nodes` equal to that count; a wrong number is
-  refused. Deletion goes to the trash unless `move_to_trash: false`.
+  refused. Before removing, it asks the kernel what content/removeobject
+  asks (`subtreeRemovalInformation()`) and refuses when any node of the
+  subtree may not be removed by the write account, an object in it is being
+  published, or a node has more descendants than `content.ini
+  [RemoveSettings] MaxNodesRemoveSubtree` (100 by default). Deletion goes to
+  the trash unless `move_to_trash: false`.
 - **`exp_class_write` remove_attribute** counts the objects of the class and
   needs `confirm_objects` equal to that count, **even when it is 0**. The
   data is removed from every object and does not go to the trash.
-- **`exp_trash` purge** needs `confirm: true`.
+- **`exp_trash_write` purge** needs `confirm: true`, `purge_all` needs
+  `confirm_objects` equal to the number of trashed objects.
 - **`exp_cache_clear` without arguments** only lists the caches.
 - **Unknown attribute identifiers** in `exp_content_write` are an error, not
   a silent no-op.
 - Settable class fields in `exp_class_write`, and the attribute fields of
   `set_attribute_field`, are enums in the schema.
-- **`exp_user_write`** refuses to remove an account's last group and to
-  disable the write account itself, and never returns, logs or audits a
-  password.
+- **`exp_user_write`** refuses to remove an account's last group, to
+  disable the write account itself and to change the groups of the write
+  account (`assign_group`, `remove_group`), and never returns, logs or
+  audits a password.
+- **`exp_location_write`** refuses `move`, `add_location`, `remove_location`
+  and `swap` on the write account's object and on every group or ancestor
+  it takes its roles from (its group list as `eZUser::groups()` builds it).
+- **`exp_content_write` delete** refuses the same objects: the write
+  account and every group or ancestor it takes its roles from. `update` of
+  the account's own object stays allowed; it changes no role and no group.
 
 These are checks against mistakes, not against a hostile caller: an agent
 that reads the count can repeat the call with it. The protection against a
 hostile caller is the gate and the write account's policies.
 
-## The HTTP transport has no authentication and no Origin check
+## The HTTP transport
 
-This is a property of `php-mcp/server` 3.3, not a configuration mistake:
+The streamable HTTP transport of `php-mcp/server` 3.3 authenticates nobody
+by itself, checks no `Host` or `Origin` header and answers with
+`Access-Control-Allow-Origin: *`. A web page open in a browser on the same
+machine could therefore POST to `http://127.0.0.1:<port>/mcp` and drive the
+server; DNS rebinding makes even the loopback binding reachable. expmcp
+closes this in three steps:
 
-- its streamable HTTP transport sends `Access-Control-Allow-Origin: *` and
-  validates no `Origin` header (verified in the response headers);
-- its request handler is private and the version accepts no middleware, so
-  expmcp cannot insert an authentication check of its own.
+1. **Off unless switched on.** `--transport=http` refuses to start until
+   `[TransportSettings] AllowHttp=true` is set:
 
-**Consequence:** binding to loopback does not make the HTTP transport safe
-on a workstation. Any web page open in a browser on that machine can POST to
-`http://127.0.0.1:<port>/mcp` and drive the server, the DNS rebinding
-scenario the MCP specification tells servers to defend against.
+   ```
+   expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and preferably [TransportSettings] HttpToken; it is reachable by every local process and, without the Host/Origin check, by web pages in a browser. The stdio transport needs neither.
+   ```
+
+2. **A gate in front of the SDK** (`expMcpHttpTransport`, a middleware
+   before the SDK's request handler) refuses with **403**
+   - every request whose `Host` header names a host outside
+     `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`,
+     `[::1]`; DNS rebinding);
+   - every request that carries an `Origin` header not listed in
+     `[TransportSettings] AllowedOrigins[]`. That list holds whole origins --
+     scheme, host and port, `http://localhost:3000` -- and is **empty by
+     default**, so every request a web page makes is refused. A host-only
+     check would not do: every other web application on `localhost`, on
+     whatever port, is the same host. MCP clients outside a browser send no
+     `Origin` and are not affected;
+
+   and, with `[TransportSettings] HttpToken` set, every request without
+   `Authorization: Bearer <token>` with **401** and
+   `WWW-Authenticate: Bearer`. A CORS preflight (`OPTIONS`) is answered by
+   the gate itself, with **204**, only for a listed origin and without the
+   token (browsers send none with a preflight); it never reaches the SDK.
+   Every other preflight gets **403**. Answers name the checked origin in
+   `Access-Control-Allow-Origin` instead of `*`.
+   Without a token the server starts, but logs and prints a warning: every
+   local process can then call the tools.
+
+   The gate reaches into private members of the SDK's transport. Before it
+   starts, expmcp checks with reflection that they are still there and that
+   the SDK starts a transport only through `listen()`; with another
+   `php-mcp/server` version that changed them the server does not start
+   (`The HTTP transport does not fit the installed php-mcp/server ...`)
+   instead of starting without the gate. The extension's `composer.json`
+   pins `php-mcp/server` to `~3.3.0` for the same reason.
+
+3. **Loopback only.** The server refuses to bind anything but a loopback
+   address (`127.0.0.1`, `::1`, `localhost`):
+
+   ```
+   expmcp: Refusing to bind 0.0.0.0. expmcp checks Host, Origin and the bearer token, but it speaks plain HTTP; on a routable interface the token would cross the network in clear text. Bind 127.0.0.1 and put a reverse proxy in front that terminates TLS.
+   ```
 
 Therefore:
 
 - **On a workstation, use the stdio transport.** It has no network surface.
-- **On a server, terminate HTTP at a reverse proxy** that checks `Origin`,
-  requires credentials and does TLS. The server refuses to bind anything but
-  a loopback address (`127.0.0.1`, `::1`, `localhost`), so the proxy cannot
-  be bypassed:
-
-  ```
-  expmcp: Refusing to bind 0.0.0.0. This SDK version has no middleware hook, so expmcp cannot authenticate HTTP callers itself; binding a routable interface would expose unauthenticated access to the CMS. Bind 127.0.0.1 and put a reverse proxy in front that terminates TLS and checks credentials.
-  ```
-
+- **If you need HTTP**, set `AllowHttp=true` and an `HttpToken` (in
+  `settings/override` or a secrets extension, not in the extension's own
+  INI), and keep `AllowedHosts[]` to the names the client really uses.
+  List an origin in `AllowedOrigins[]` only for a browser application
+  that is meant to call the tools.
+- **On a server, terminate HTTP at a reverse proxy** that does TLS and
+  checks credentials; it must pass a `Host` header that is on
+  `AllowedHosts[]`.
 - **Writes are never available over HTTP** (see the write gate).
 
 A proxy sketch (nginx):
@@ -181,9 +255,12 @@ location /mcp {
 
 ## Read-only tools that deserve a thought
 
-- **`exp_log_tail`** reads any file directly under `var/log`. Path traversal
-  is blocked by real-path containment, but the logs themselves may contain
-  personal data or internal details. Do not allow a siteaccess for agents
+- **`exp_log_tail`** reads any file below `var/log`, given relative to it
+  (subdirectories included, e.g. `expmcp/…`; the listing without `file`
+  shows only the files directly in `var/log`). Path traversal is blocked by
+  real-path containment. Secrets are always redacted and, while
+  `[Privacy] RedactPersonalData` is on, e-mail and IP addresses as well, but
+  the logs may still contain internal details or other personal data. Do not allow a siteaccess for agents
   that must not see them.
 - **`exp_content_query`** includes hidden and invisible nodes, and
   **`exp_content_get`** returns any object by id. Treat everything stored in
@@ -250,13 +327,13 @@ location /mcp {
 
 ## The write tools of 0.3.0
 
-- **Same gate as before.** exp_location_write, exp_content_meta_write, exp_url_write, exp_role_write and the
-  `cancel` action of exp_content_job exist only behind the three-way write gate and act as
+- **Same gate as before.** exp_location_write, exp_content_meta_write, exp_url_write, exp_role_write and
+  exp_content_job_write (`cancel`) exist only behind the three-way write gate and act as
   `[Security] WriteUserLogin`. expmcp adds no permission model: each action checks the write account's own
   rights as the matching kernel view does (node rights `canMoveFrom`, `canHide`, `canSwap`, `canRemove`,
   create below the target, `canAssignSection`, assignable states, `canVersionRemove`, edit, and the policies
   `content/manage_locations`, `content/urltranslator`, `content/cleantrash`, `content/jobs`,
-  `setup/managecache`, `user/setting`, `role/assign|update|create`).
+  `setup/managecache`, `setup/administrate`, `user/preferences`, `role/assign|update|create`).
 - **Counted confirmation.** A subtree change of more than one node needs `confirm_nodes` equal to the size
   the tool reported; destructive single changes (`remove_translation`, `remove_drafts`, `restore_version`,
   `kill_sessions`, `unlock`, every role change) need `confirm: true`; emptying the trash needs
@@ -264,16 +341,18 @@ location /mcp {
   model cannot confirm blind.
 - **Large changes run as content jobs** from `[ContentJobSettings] SynchronousLimit` nodes on, created as
   the write account, so the job worker checks that account's rights again, batch by batch, and keeps the
-  subtree locked against concurrent changes. A job can be cancelled through exp_content_job only by its
+  subtree locked against concurrent changes. A job can be cancelled through exp_content_job_write only by its
   owner or an account with `content/jobs`.
 - **URLs are never overwritten silently.** `force: true` replaces only another custom alias or wildcard; a
-  node's generated URL is never replaced or removed.
+  node's generated URL is never replaced or removed. Replacing an alias needs the same right as removing it,
+  checked for every alias at the path before anything is removed: edit on the node it leads to, or
+  `content/urltranslator` for an alias to a module URL or to a node that no longer exists.
 - **Roles have a switch of their own.** exp_role_write refuses everything unless
   `[Security] AllowRoleWrite=true` (default false), on top of the write gate. It never changes the roles
   of the write account or of any group the account belongs to, and never changes a policy of a role the
-  account holds, so the account cannot widen its own rights. The kernel's `PreventPrivilegeEscalation`
-  applies: the write account cannot grant what it does not hold itself. Every role change needs
-  `confirm: true`, and a change for a user group `confirm_users` equal to its number of accounts.
+  account holds. Every role change needs `confirm: true`, and a change for a user group `confirm_users`
+  equal to its number of accounts. See [Role write](#role-write) for what this does and does not
+  guarantee.
 - **Audit.** Every write is logged as `AUDIT <area>.<action>` in the expmcp log and, where the kernel has an
   audit trail, recorded as `system.mcp.<area>.<action>` (branch `expMcpAuditBranch`), next to the kernel's
   own events (content.node.move, access.role.assign, content.job.create ...).
@@ -304,7 +383,18 @@ themselves in `bridgeSafe()` are offered; the allowlist still applies. Details i
 `[Privacy] RedactPersonalData=true` (the default) replaces personal data with `"[redacted]"` before an
 answer leaves the server: e-mail and IP addresses, user agents, names and postal addresses of
 customers, phone numbers, password hashes, session ids and tokens. It applies to `exp_audit`,
-`exp_commerce`, `exp_info_collection`, `exp_inventory` and every service tool. Information collection
+`exp_commerce`, `exp_info_collection`, `exp_inventory` and every service tool, and further:
+
+- `exp_content_get` and `exp_content_versions` (`get`): the login and e-mail of a user account
+  attribute (`ezuser`) and the value of an `ezemail` attribute; the password hash of an account
+  attribute is masked always, whatever the setting. In bridge mode the whole account value is
+  withheld.
+- `exp_solr_query`: documents of user classes (or carrying an `attr_user_account_*` field) keep only
+  their `meta_*`/`main_node_meta_*` fields, `id`, `content_type_s`, `timestamp`, `_version_` and
+  `score`; e-mail addresses in every other document are masked.
+- `exp_log_tail`: e-mail and IP addresses in the lines, before the `contains` filter is applied.
+- `exp_user_get`: the e-mail of the account.
+ Information collection
 values are not returned at all unless asked for and redaction is off; session lists are counts only.
 Switching redaction off hands the data to the AI client and its provider: decide that as you would
 for any data processor.
@@ -315,15 +405,47 @@ Off by default (`[Services] Enabled=false`). Reads: only the domains of `Allowed
 a service declared as a write, as `ServiceUserLogin` with `ezjscore/call` and the service's own access
 check. Writes: only behind the write gate, only services listed in `AllowedWriteServices[]` (empty
 denies all; an unlisted generated write tool is not even registered), as `WriteUserLogin`, with
-expservices' POST/token check satisfied through `$trustRequest` for exactly that call. Native ezjscore
-functions only when `AllowedNativeFunctions[]` names them. Details: [services.md](services.md).
+expservices' POST/token check satisfied through `$trustRequest` for exactly that call.
+
+**A service counts as a read only when it shows it**: its declaration says `write => false` (or
+`read => true`), or its method name starts with a reading verb (`get`, `list`, `fetch`, `find`,
+`search`, `count`, `describe`, `read`, `show`, `has`, `is`, `exists`, `resolve`, `check`, `info`).
+Everything else is a write. A declared write, or a name starting with a writing verb (`set`, `add`,
+`remove`, `delete`, ...), is a write whatever else is declared. A missing or wrong declaration thus
+costs a read, never an unguarded write.
+
+Native ezjscore functions run only when `AllowedNativeFunctions[]` names them and only behind the
+write gate, because nothing declares whether they write. They run as `WriteUserLogin` (which needs
+`ezjscore/call` and the function's own `Functions[]` policy), for that one call, and leave the
+audit line `service.native`. Details: [services.md](services.md).
 
 ## Role write
 
 `exp_role_write` changes who may do what. Even with the write gate open it refuses every action until
 `[Security] AllowRoleWrite=true`; it never assigns, removes or changes roles of the write account
-itself or of a group that account belongs to (an agent cannot widen its own rights), and it asks for
-`confirm: true` on every action and the member count for a group.
+itself or of a group that account belongs to, never changes a policy of a role the account holds, and
+it asks for `confirm: true` on every action and the member count for a group.
+
+**Granting.** The tool looks for a privilege escalation check of the kernel (`expRoleGrantCheck`,
+"the account can only grant what it holds itself"). **This kernel has no such class.** The tool then
+fails closed: `assign` and `add_policy` are refused unless the write account holds `*/*` itself, i.e.
+is an administrator who can grant everything anyway. Where the class is present, a grant beyond what the
+account holds is refused with `PreventPrivilegeEscalation`.
+
+**What "cannot widen its own rights" means here, and no more:** expmcp's own write tools refuse the
+direct routes to the account's own rights -- its role assignments and the policies of its roles
+(`exp_role_write`), its group memberships (`exp_user_write` `assign_group`/`remove_group`), the tree
+position of its account and of every group above it (`exp_location_write`) and the deletion of either
+(`exp_content_write` `delete`). **The generated service tools are not covered.** A write service of
+expservices (`exp_svc_*` or `exp_service_write`) of the domains `user`, `usergroup` or `role` -- or any
+other that moves, removes or assigns -- runs as the write account with only that account's policies and
+the service's own checks; expmcp does not know what its arguments mean (an object id, a node id, a role
+id, a login) and therefore cannot tell whether a call targets the account itself. Such services are
+refused unless listed in `[Services] AllowedWriteServices[]`; do not list one there for a write account
+whose own rights must stay fixed. It is not a proof against every indirect route either:
+an account allowed to edit content that other code turns into rights (a workflow, an extension that
+reads permissions from content) is outside what expmcp can see. Give the write account only the
+rights the agent should have; that remains the actual limit.
 
 ## Tool profiles narrow, never widen
 
@@ -336,8 +458,20 @@ allowlist. `Disabled[]` is the kill switch for a single tool and wins over every
 - Two policy functions: `mcp/dashboard` (every view that only reads) and
   `mcp/console` (the console and the self-test, which start the server
   process). Grant `mcp/console` only to people who may run the server.
-- Running anything needs a POST with a valid form token (`ezformtoken` must
-  be active); without it the console runs nothing.
+- Running anything needs a POST with a valid form token. The views act on a
+  POST only when ezformtoken really checks it: the extension is in
+  `ActiveExtensions[]`, its `request/input` listener is registered and it is
+  not switched off. That the class can be loaded proves nothing (the
+  autoload map knows it also when the extension is inactive), so it is not
+  the test. Otherwise console and self-test run nothing and say why, and the
+  settings view shows the stored values without refreshing.
+- The console runs a read-only tool that is not in the configured profile on
+  a server started with `--profile=all`. That is intended: the console is a
+  diagnostic for people holding `mcp/console`, and the server it starts is
+  still read-only (no `--allow-write`), limited to the allowlisted
+  siteaccess, and `[Tools] Disabled[]` still removes a tool there. A tool an
+  operator wants out of reach of the console belongs in `Disabled[]`, not
+  merely outside the profile.
 - The processes it starts get none of the web server's environment
   variables, only `PATH`, `HOME` and `LANG`, and run at `nice` priority with a timeout.
 - See [admin-module.md](admin-module.md).
@@ -354,7 +488,7 @@ WARNING   AUDIT content.delete {"node_id":455,"object_id":585,"affected_nodes":2
 Actions: `content.create`, `content.update`, `content.delete`,
 `trash.restore`, `trash.purge`, `trash.purge_all`, `class.set_field`, `class.add_attribute`,
 `class.remove_attribute`, `class.set_attribute_field`, `cache.clear`, `autoload.regen`,
-`user.*`, `location.*`, `meta.*`, `url.*`, `role.*`, `job.cancel`, `service.call`.
+`user.*`, `location.*`, `meta.*`, `url.*`, `role.*`, `job.cancel`, `service.call`, `service.native`.
 
 Where the kernel has an audit trail (expAudit), every one of them is also
 recorded as the event `system.mcp.<action>` (the taxonomy branch
@@ -362,7 +496,7 @@ recorded as the event `system.mcp.<action>` (the taxonomy branch
 audit write never fails the write that already happened. Service writes are
 additionally recorded by expservices itself as `service.<domain>.<method>`.
 
-Read them with `./console ext:expmcp:log -s <siteaccess> --audit` or in the
+Read them with `php bin/php/console ext:expmcp:log -s <siteaccess> --audit` or in the
 admin log view, which highlights them. Keep rotated copies as long as your
 audit policy requires (`[LogSettings] RotateKeep`).
 

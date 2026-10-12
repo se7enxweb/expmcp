@@ -30,6 +30,9 @@ abstract class expMcpToolBase
     /** @var expMcpWriteGuard|null The write guard; null on a read-only server. */
     protected $writeGuard;
 
+    /** The keys of PERSONAL_KEYS that hold an e-mail address. */
+    const EMAIL_KEYS = array( 'email', 'e_mail', 'mail', 'email_address' );
+
     /**
      * Keys whose values count as personal data. [Privacy] RedactPersonalData
      * replaces them in the answers of the tools that call redact().
@@ -150,11 +153,13 @@ abstract class expMcpToolBase
         //
         // Redaction wraps the gate as well: its refusal is an error message
         // like any other, and every message leaves through the same door.
+        $outerClamp    = $this->clamped;
+        $this->clamped = null;
         try
         {
             $this->security->assertSiteAccessAllowed( $siteAccess === null ? $this->siteAccess : $siteAccess );
 
-            $result = expMcpBootstrap::guardOutput( $fn, $this->logger );
+            $result = $this->withClampNote( expMcpBootstrap::guardOutput( $fn, $this->logger ), $this->clamped );
         }
         catch ( Throwable $e )
         {
@@ -170,6 +175,10 @@ abstract class expMcpToolBase
             }
 
             throw new RuntimeException( $message, (int)$e->getCode(), $e );
+        }
+        finally
+        {
+            $this->clamped = $outerClamp;
         }
 
         return $this->redactor()->redact( $result );
@@ -198,12 +207,53 @@ abstract class expMcpToolBase
         $default = (int)$this->setting( 'ToolSettings', 'DefaultLimit', 25 );
         $max     = (int)$this->setting( 'ToolSettings', 'MaxLimit', 200 );
 
-        if ( $requested === null || (int)$requested <= 0 )
+        if ( $requested === null )
         {
             return $default;
         }
 
-        return min( (int)$requested, $max );
+        $applied = (int)$requested <= 0 ? $default : min( (int)$requested, $max );
+        if ( $applied !== (int)$requested )
+        {
+            // Reported by guard() as applied_limit: a caller asking for 500
+            // rows and getting 200 has to be able to tell.
+            $this->clamped = array( 'requested' => (int)$requested, 'applied' => $applied );
+        }
+
+        return $applied;
+    }
+
+    /**
+     * clampLimit() with a ceiling of the tool's own below MaxLimit; a cut
+     * by the ceiling is reported as applied_limit like any other.
+     */
+    protected function clampLimitTo( $requested, $ceiling )
+    {
+        $applied = min( (int)$ceiling, $this->clampLimit( $requested ) );
+        if ( $requested !== null && $applied !== (int)$requested )
+        {
+            $this->clamped = array( 'requested' => (int)$requested, 'applied' => $applied );
+        }
+
+        return $applied;
+    }
+
+    /** @var array|null requested/applied of the last limit clampLimit() changed, during one guard() call. */
+    private $clamped = null;
+
+    /**
+     * Adds what clampLimit() changed to an answer: applied_limit and
+     * requested_limit, unless the answer is a list or names them itself.
+     */
+    private function withClampNote( $result, $clamped )
+    {
+        if ( $clamped === null || !is_array( $result ) || $result === array() || array_is_list( $result )
+             || array_key_exists( 'applied_limit', $result ) )
+        {
+            return $result;
+        }
+
+        return $result + array( 'applied_limit' => $clamped['applied'], 'requested_limit' => $clamped['requested'] );
     }
 
     protected function setting( $block, $key, $default )
@@ -507,7 +557,8 @@ abstract class expMcpToolBase
 
     /**
      * Replaces personal data in a row (recursively): every value under one
-     * of $keys (default PERSONAL_KEYS) becomes "[redacted]" while
+     * of $keys (default PERSONAL_KEYS) becomes "[redacted]" (an e-mail
+     * address "[redacted email]") while
      * [Privacy] RedactPersonalData is on. Keys are compared case-insensitively
      * with "-" and " " read as "_".
      */
@@ -537,7 +588,8 @@ abstract class expMcpToolBase
             $normal = is_string( $key ) ? strtolower( str_replace( array( '-', ' ' ), '_', $key ) ) : null;
             if ( $normal !== null && isset( $keys[$normal] ) && $item !== null && $item !== '' && !is_bool( $item ) )
             {
-                $value[$key] = '[redacted]';
+                // An address says what it was, as in free text and account blobs.
+                $value[$key] = in_array( $normal, self::EMAIL_KEYS, true ) ? expMcpRedactor::EMAIL_REDACTED : '[redacted]';
                 continue;
             }
             if ( is_array( $item ) )
@@ -550,24 +602,58 @@ abstract class expMcpToolBase
     }
 
     /**
+     * The class each optional part brings, and where it ships in an
+     * extension, that extension: the autoload map knows the classes of every
+     * extension in the tree, active or not, so the class alone proves nothing
+     * there (an inactive eztags answered exp_content_meta "tags" with a raw
+     * SQL error about a missing table).
+     */
+    const FEATURES = array(
+        'expservices'       => array( 'class' => 'expServicesCatalog', 'extension' => 'expservices', 'label' => 'the extension expservices' ),
+        'contentjobs'       => array( 'class' => 'expContentJob', 'extension' => null, 'label' => 'content jobs (expContentJob)' ),
+        'audit'             => array( 'class' => 'expAudit', 'extension' => null, 'label' => 'the audit trail (expAudit)' ),
+        'eztags'            => array( 'class' => 'eZTagsObject', 'extension' => 'eztags', 'label' => 'the extension eztags' ),
+        'solr'              => array( 'class' => 'eZSolr', 'extension' => 'ezfind', 'label' => 'the extension ezfind (eZSolr)' ),
+        'shop'              => array( 'class' => 'eZOrder', 'extension' => null, 'label' => 'the shop (eZOrder)' ),
+        'accessreport'      => array( 'class' => 'expContentAccessReport', 'extension' => null, 'label' => 'the kernel class expContentAccessReport' ),
+        'fileconsistency'   => array( 'class' => 'expFileConsistencyReport', 'extension' => null, 'label' => 'the kernel class expFileConsistencyReport' ),
+        'schemaconsistency' => array( 'class' => 'expSchemaConsistencyReport', 'extension' => null, 'label' => 'the kernel class expSchemaConsistencyReport' ),
+    );
+
+    /**
      * Whether an optional part of the installation is there. expmcp stays
-     * usable without each of them; a tool that needs one reports it as data.
+     * usable without each of them; a tool that needs one reports it as data,
+     * and the server does not register a tool whose part is missing
+     * (expMcpToolTable "feature").
      *
-     * @param string $feature expservices | contentjobs | audit | eztags | solr | shop
+     * A part that ships in an extension counts only while that extension is
+     * active for the running siteaccess. Without a booted kernel (no
+     * eZExtension loaded) the class decides alone.
+     *
+     * @param string $feature a key of FEATURES
      */
     public static function featureAvailable( $feature )
     {
-        $classes = array(
-            'expservices' => 'expServicesCatalog',
-            'contentjobs' => 'expContentJob',
-            'audit'       => 'expAudit',
-            'eztags'      => 'eZTagsObject',
-            'solr'        => 'eZSolr',
-            'shop'        => 'eZOrder',
-            'accessreport'=> 'expContentAccessReport',
-        );
+        $definition = self::FEATURES[(string)$feature] ?? null;
+        if ( $definition === null || !class_exists( $definition['class'] ) )
+        {
+            return false;
+        }
 
-        return isset( $classes[$feature] ) && class_exists( $classes[$feature] );
+        if ( $definition['extension'] !== null && class_exists( 'eZExtension', false ) )
+        {
+            return in_array( $definition['extension'], (array)eZExtension::activeExtensions(), true );
+        }
+
+        return true;
+    }
+
+    /**
+     * @return string What a feature is, for "needs …" messages.
+     */
+    public static function featureLabel( $feature )
+    {
+        return self::FEATURES[(string)$feature]['label'] ?? (string)$feature;
     }
 
     /**

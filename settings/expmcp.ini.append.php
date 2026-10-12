@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=0.3.1
+Version=0.3.2
 
 # Wie lange eine Sitzung gilt, in Sekunden. Vorgabe 30 Tage.
 #
@@ -29,7 +29,30 @@ ListPageSize=1000
 # Default transport when --transport is not given: stdio | http
 DefaultTransport=stdio
 
-# Streamable HTTP transport. The MCP specification prohibits binding 0.0.0.0.
+# Streamable HTTP transport. Off unless AllowHttp=true: the SDK's HTTP
+# endpoint authenticates nobody by itself and answers every origin. With
+# it on, the server refuses requests whose Host header names another host
+# than AllowedHosts[] (DNS rebinding), requests with an Origin header that
+# is not on AllowedOrigins[] (web pages in a browser), and with HttpToken
+# set every request without "Authorization: Bearer <token>".
+# Writes stay confined to stdio either way.
+AllowHttp=false
+# Host names accepted in the Host header (without port).
+AllowedHosts[]
+AllowedHosts[]=localhost
+AllowedHosts[]=127.0.0.1
+AllowedHosts[]=[::1]
+# Browser origins that may call the server, each in full: scheme, host and
+# port ("http://localhost:3000"). Empty (the default): every request that
+# carries an Origin header is refused, CORS preflights included. MCP
+# clients outside a browser send no Origin and are not affected. A port
+# matters: any web application on localhost is a different origin.
+AllowedOrigins[]
+# Shared secret for the HTTP transport. Empty: no token is asked for (the
+# server logs a warning). Set it in settings/override or site_secret, not here.
+HttpToken=
+
+# The MCP specification prohibits binding 0.0.0.0.
 # For remote access, keep this on loopback and put a reverse proxy in front
 # that terminates TLS and performs authentication. See README.md.
 Host=127.0.0.1
@@ -91,6 +114,15 @@ RenderMaxBytes=20000
 # exp_cache_info and exp_system_check: at most this many files are counted
 # or hashed per call; the answer says "truncated" when the limit was hit.
 ScanMaxFiles=20000
+# exp_solr_query: at most this many bytes of a Solr answer are kept
+# (unset: 60000; 0: no limit of the tool's own, ResponseMaxBytes still applies).
+#SolrMaxResponseBytes=60000
+
+# The most bytes one tool answer may have, for every tool (0: no limit).
+# Answers are compact JSON; a larger one keeps as many rows of its biggest
+# list as fit and says so under "response_truncated". A net under the
+# limits of the single tools, so one call cannot fill the context window.
+ResponseMaxBytes=100000
 
 [Tools]
 # The tool profile this server registers: one of the [ToolProfile_<name>]
@@ -126,6 +158,7 @@ Tools[]=exp_solr_query
 Tools[]=exp_log_tail
 Tools[]=exp_role_describe
 Tools[]=exp_trash
+Tools[]=exp_trash_write
 Tools[]=exp_user_get
 Tools[]=exp_content_write
 Tools[]=exp_cache_clear
@@ -159,9 +192,11 @@ Tools[]=exp_url
 Tools[]=exp_search
 Tools[]=exp_solr_query
 Tools[]=exp_trash
+Tools[]=exp_trash_write
 Tools[]=exp_media
 Tools[]=exp_access_check
 Tools[]=exp_content_job
+Tools[]=exp_content_job_write
 Tools[]=exp_content_write
 Tools[]=exp_location_write
 Tools[]=exp_content_meta_write
@@ -332,8 +367,9 @@ CronSelfTestSiteAccess=
 # enabled = every tool is registered a second time under its old name
 # (ez_system_info next to exp_system_info), marked deprecated in its
 # description; a call through an old name returns the same result plus a note
-# naming the new tool, and is logged. disabled = only the exp_* names exist.
-LegacyToolNames=enabled
+# naming the new tool, and is logged. disabled (the default) = only
+# the exp_* names exist; enable it while clients still call the old names.
+LegacyToolNames=disabled
 # enabled = settings found in ezmcp.ini files (settings/override, siteaccess
 # directories, settings extensions) are applied where expmcp.ini does not set
 # the value itself; the server log, ext:expmcp:status and the dashboard name

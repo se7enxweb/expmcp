@@ -160,7 +160,10 @@ class expMcpContentWriteTool extends expMcpToolBase
             );
         }
 
-        $this->guardian->assertCanCreate( $parentNode, $class );
+        // The policy is checked for the language the object is created in,
+        // as content/edit does; the kernel's default when none is given.
+        $checkLanguage = ( $language !== null && $language !== '' ) ? (string)$language : eZContentObject::defaultLanguage();
+        $this->guardian->assertCanCreate( $parentNode, $class, $checkLanguage );
 
         $params = array(
             'parent_node_id'   => (int)$parentNodeId,
@@ -238,7 +241,11 @@ class expMcpContentWriteTool extends expMcpToolBase
             }
         }
 
-        $this->guardian->assertCan( $object, 'edit' );
+        // updateAndPublishObject() edits the object's initial language, so
+        // that is the language the edit right has to cover.
+        $initial = eZContentLanguage::fetch( (int)$object->attribute( 'initial_language_id' ) );
+        $this->guardian->assertCan( $object, 'edit',
+            $initial instanceof eZContentLanguage ? (string)$initial->attribute( 'locale' ) : null );
 
         $id      = (int)$object->attribute( 'id' );
         $before  = (int)$object->attribute( 'current_version' );
@@ -294,6 +301,10 @@ class expMcpContentWriteTool extends expMcpToolBase
         }
 
         $this->guardian->assertCan( $object, 'remove' );
+        // Removing the write account, or a group its roles come from, takes
+        // the account's rights with it. Updating its own object is allowed:
+        // it changes no role or group.
+        $this->guardian->assertNotWriteAccount( (int)$object->attribute( 'id' ), 'deletes', true );
 
         $toTrash = $moveToTrash === null ? true : (bool)$moveToTrash;
 
@@ -309,13 +320,30 @@ class expMcpContentWriteTool extends expMcpToolBase
                 'name'           => (string)$node->attribute( 'name' ),
                 'affected_nodes' => $subtreeCount,
                 'performed'      => false,
-                'error'          => sprintf(
+                'confirmation_required' => true,
+                'message'        => sprintf(
                     'Deleting node %d would remove %d nodes including its subtree. Repeat the call with '
                     . '"confirm_nodes": %d to proceed.',
                     (int)$nodeId,
                     $subtreeCount,
                     $subtreeCount
                 ),
+            );
+        }
+
+        // What content/removeobject asks before it offers the button: every
+        // node of the subtree removable, no object pending, and no more
+        // descendants than [RemoveSettings] MaxNodesRemoveSubtree.
+        $info    = eZContentObjectTreeNode::subtreeRemovalInformation( array( (int)$nodeId ) );
+        $refusal = self::removalRefusal( is_array( $info ) ? $info : array(), self::maxNodesRemoveSubtree() );
+        if ( $refusal !== null )
+        {
+            return array(
+                'action'         => 'delete',
+                'node_id'        => (int)$nodeId,
+                'affected_nodes' => $subtreeCount,
+                'performed'      => false,
+                'error'          => $refusal,
             );
         }
 
@@ -344,6 +372,60 @@ class expMcpContentWriteTool extends expMcpToolBase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    /**
+     * Why the kernel's removal information forbids the removal, or null.
+     *
+     * @param array $info eZContentObjectTreeNode::subtreeRemovalInformation()
+     * @param int   $max  [RemoveSettings] MaxNodesRemoveSubtree
+     */
+    public static function removalRefusal( array $info, $max )
+    {
+        if ( !empty( $info['has_pending_object'] ) )
+        {
+            return 'An object in this subtree is being published right now (pending); try again once it is done.';
+        }
+
+        $items = isset( $info['delete_list'] ) && is_array( $info['delete_list'] ) ? $info['delete_list'] : array();
+        if ( $items === array() )
+        {
+            return 'The kernel reports nothing it could remove here.';
+        }
+
+        foreach ( $items as $item )
+        {
+            $name = (string)( $item['node_name'] ?? '' );
+            if ( empty( $item['can_remove'] ) )
+            {
+                return "The write account may not remove '{$name}'.";
+            }
+            if ( array_key_exists( 'can_remove_subtree', $item ) && !$item['can_remove_subtree'] )
+            {
+                return "The write account may not remove every node below '{$name}'.";
+            }
+            if ( (int)( $item['child_count'] ?? 0 ) > (int)$max )
+            {
+                return sprintf(
+                    "'%s' has %d nodes below it, more than content.ini [RemoveSettings] MaxNodesRemoveSubtree (%d) "
+                    . 'allows to remove at once. Remove smaller parts of the subtree first.',
+                    $name,
+                    (int)$item['child_count'],
+                    (int)$max
+                );
+            }
+        }
+
+        return null;
+    }
+
+    private static function maxNodesRemoveSubtree()
+    {
+        $ini = eZINI::instance( 'content.ini' );
+
+        return $ini->hasVariable( 'RemoveSettings', 'MaxNodesRemoveSubtree' )
+            ? (int)$ini->variable( 'RemoveSettings', 'MaxNodesRemoveSubtree' )
+            : 100;
+    }
 
     private function findObject( $nodeId, $objectId, $remoteId )
     {

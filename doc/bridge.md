@@ -39,10 +39,10 @@ tool built that way never runs in bridge mode.
 | Tool | What bridge mode does |
 |---|---|
 | `exp_content_query` | The user's read limitation applies to the rows and the total; hidden nodes as the siteaccess shows them |
-| `exp_content_get` | Only a readable object or node; an `ezuser` attribute value is `[redacted]` while `[Privacy] RedactPersonalData` is on |
+| `exp_content_get` | Only a readable object or node; an `ezuser` attribute value is `[redacted]` as a whole while `[Privacy] RedactPersonalData` is on. (Outside the bridge the servers mask the login and e-mail of an `ezuser` value and the value of an `ezemail` attribute under the same setting, and the password hash always) |
 | `exp_search` | Runs as the current user; every hit is checked again (`withheld`) |
 | `exp_content_relations` | The object must be readable; unreadable locations and related objects are left out, totals count what is left |
-| `exp_content_versions` | The object must be readable; only versions the user may read (published: content/read; others: content/versionread) |
+| `exp_content_versions` | The object must be readable; only versions the user may read (published: content/read; others: content/versionread); attribute values as `exp_content_get` gives them |
 | `exp_content_meta` | Vocabulary (sections, states, languages) as on the servers; `object` and object tags need a readable object; the tag tree needs tags/read |
 | `exp_url` | `resolve` and `node` only for readable nodes; `wildcards` needs content/urltranslator, `links` the url module |
 | `exp_access_check` | Checks the current user; another user only with the role module; personal data redacted as configured |

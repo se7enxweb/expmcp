@@ -1,0 +1,217 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+/**
+ * exp_solr_query: what may be asked (fl, other cores) and how much comes
+ * back (vectors, multi-valued fields, the size cap), and the personal data
+ * in the documents.
+ */
+final class ExpMcpSolrQueryTest extends TestCase
+{
+    private const SA = 'testsa';
+
+    protected function setUp(): void
+    {
+        eZINI::reset();
+    }
+
+    protected function tearDown(): void
+    {
+        eZINI::reset();
+    }
+
+    private function tool(array $expMcpIni = []): expMcpSolrQueryTool
+    {
+        $ini = new eZINI('expmcp.ini', $expMcpIni + ['Security' => ['AllowedSiteAccesses' => [self::SA]]]);
+
+        return new expMcpSolrQueryTool(new expMcpSecurity($ini, false), new NullLogger(), self::SA, $ini);
+    }
+
+    private function trim(array $doc): array
+    {
+        $tool = $this->tool();
+
+        return (new ReflectionMethod($tool, 'trimDoc'))->invoke($tool, $doc);
+    }
+
+    // ── fl ───────────────────────────────────────────────────────────────────
+
+    public function testPlainFieldsAndGlobsPass(): void
+    {
+        self::assertSame([], expMcpSolrQueryTool::refusedFieldEntries(['id', 'meta_*', 'attr_page_text_t', 'id,meta_id_si']));
+    }
+
+    public function testScoreAndExplainPass(): void
+    {
+        self::assertSame([], expMcpSolrQueryTool::refusedFieldEntries(['score', '[explain]', 'id,score']));
+        self::assertSame([], expMcpSolrQueryTool::refusedFieldEntries(['[EXPLAIN]']));
+    }
+
+    public function testTransformersAndLocalParamsAreRefused(): void
+    {
+        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['[subquery fromIndex=exponential_kp]']));
+        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['other:[subquery]']));
+        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['[child]']));
+        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['id,[docid]']));
+        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['x:query({!join fromIndex=other from=id to=id}*:*)']));
+        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['[explain style=nl]']));
+    }
+
+    public function testRefusalReachesTheCallerAsAnError(): void
+    {
+        if (!class_exists('eZSolrBase')) {
+            $this->markTestSkipped('The refusal comes after the check for ezfind, which this suite stubs nowhere.');
+        }
+
+        $out = $this->tool()->run('*:*', null, ['[subquery fromIndex=other]']);
+        self::assertStringContainsString('Refused fl entries', (string)($out['error'] ?? ''));
+    }
+
+    public function testOtherCoresAreNamed(): void
+    {
+        self::assertSame(['fromIndex'], expMcpSolrQueryTool::crossCoreParts(['{!join from=id to=id fromIndex=other}*:*']));
+        self::assertSame(['shards'], expMcpSolrQueryTool::crossCoreParts(['*:*', 'x shards=host/solr/other']));
+        self::assertSame([], expMcpSolrQueryTool::crossCoreParts(['content_type_s:pdf_page', '{!knn f=chunk_vector_4096_dv topK=3}[0.1]']));
+    }
+
+    // ── size ─────────────────────────────────────────────────────────────────
+
+    public function testVectorFieldsAreNeverReturnedInFull(): void
+    {
+        $row = $this->trim([
+            'id'                   => 'a',
+            'chunk_vector_4096_dv' => array_fill(0, 4096, 0.5),
+            'page_vector_768_dv'   => [0.1, 0.2, 0.3],
+            'short_vector'         => [1, 2],
+            'ezf_dc_1024_dv'       => str_repeat('0.1,', 200),
+        ]);
+
+        self::assertSame('<vector, 4096 dimensions>', $row['chunk_vector_4096_dv']);
+        self::assertSame('<vector, 3 dimensions>', $row['page_vector_768_dv']);
+        self::assertSame('<vector, 2 dimensions>', $row['short_vector']);
+        self::assertStringStartsWith('<vector,', $row['ezf_dc_1024_dv']);
+        self::assertTrue(expMcpSolrQueryTool::isVectorField('page_vector_1536_dv'));
+        self::assertFalse(expMcpSolrQueryTool::isVectorField('meta_id_si'));
+    }
+
+    public function testUnnamedNumericArraysStillCountAsVectors(): void
+    {
+        $row = $this->trim(['embedding' => array_fill(0, 64, 0.25)]);
+
+        self::assertSame('<vector, 64 dimensions>', $row['embedding']);
+    }
+
+    public function testEveryElementOfAMultiValuedFieldIsCut(): void
+    {
+        $row = $this->trim(['ezf_df_text' => [str_repeat('a', 5000), 'kurz']]);
+
+        self::assertLessThan(1100, mb_strlen($row['ezf_df_text'][0]));
+        self::assertStringContainsString('[truncated, 5000 chars total]', $row['ezf_df_text'][0]);
+        self::assertSame('kurz', $row['ezf_df_text'][1]);
+    }
+
+    public function testMultiValuedFieldIsCutInSum(): void
+    {
+        $row  = $this->trim(['ezf_df_text' => array_fill(0, 30, str_repeat('b', 900))]);
+        $text = implode('', array_filter($row['ezf_df_text'], 'is_string'));
+
+        self::assertLessThan(expMcpSolrQueryTool::MAX_FIELD + 400, mb_strlen($text));
+        self::assertMatchesRegularExpression('#^… \[\d+ more values\]$#', (string)end($row['ezf_df_text']));
+    }
+
+    public function testManyShortValuesAreCapped(): void
+    {
+        $row = $this->trim(['meta_path_si' => range(1, 500)]);
+
+        self::assertCount(expMcpSolrQueryTool::MAX_ELEMENTS + 1, $row['meta_path_si']);
+        self::assertSame('… [450 more values]', end($row['meta_path_si']));
+    }
+
+    public function testCapKeepsWholeDocumentsWithinTheBudget(): void
+    {
+        $docs = array_fill(0, 20, ['id' => 'x', 'text' => str_repeat('c', 1000)]);
+
+        [$kept, $cut] = expMcpSolrQueryTool::capDocs($docs, 5000);
+
+        self::assertCount(4, $kept);
+        self::assertSame(16, $cut);
+        self::assertLessThanOrEqual(5000, strlen((string)json_encode($kept)));
+    }
+
+    public function testCapLeavesASmallPageAlone(): void
+    {
+        [$kept, $cut] = expMcpSolrQueryTool::capDocs([['id' => 'a'], ['id' => 'b']], 60000);
+
+        self::assertCount(2, $kept);
+        self::assertSame(0, $cut);
+    }
+
+    public function testDescriptionPointsKnnToFq(): void
+    {
+        $description = expMcpSolrQueryTool::description();
+
+        self::assertStringContainsString('edismax', $description);
+        self::assertStringContainsString('{!knn', $description);
+        self::assertStringContainsString('"fq"', $description);
+    }
+
+    // ── personal data ────────────────────────────────────────────────────────
+
+    public function testUserDocumentKeepsOnlyItsMetaFields(): void
+    {
+        $doc = [
+            'id'                       => '8e90',
+            'content_type_s'           => 'ezcontentobject',
+            'meta_class_identifier_ms' => ['user'],
+            'meta_name_t'              => 'Administrator User',
+            'main_node_meta_node_id_si'=> ['15'],
+            'attr_user_account_t'      => ['admin someone@example.org '],
+            'ezf_df_text'              => ['Administrator User', 'admin someone@example.org '],
+            'ezf_df_text_clean'        => ['admin someone@example.org '],
+            'attr_first_name_t'        => ['Administrator'],
+            'attr_signature_t'         => '',
+        ];
+
+        $out  = expMcpSolrQueryTool::redactPersonalDoc($doc, new expMcpRedactor(), ['user']);
+        $json = (string)json_encode($out);
+
+        self::assertStringNotContainsString('someone', $json);
+        self::assertStringNotContainsString('@', $json);
+        self::assertSame('[redacted]', $out['attr_user_account_t']);
+        self::assertSame('[redacted]', $out['ezf_df_text']);
+        self::assertSame('[redacted]', $out['attr_first_name_t']);
+        self::assertSame('', $out['attr_signature_t']);
+        self::assertSame('Administrator User', $out['meta_name_t']);
+        self::assertSame(['15'], $out['main_node_meta_node_id_si']);
+        self::assertSame('8e90', $out['id']);
+    }
+
+    public function testAccountFieldMarksAUserDocumentOfAnotherClass(): void
+    {
+        $doc = ['meta_class_identifier_ms' => ['member'], 'attr_user_account_t' => ['m member@example.org'], 'attr_bio_t' => 'Hi'];
+
+        $out = expMcpSolrQueryTool::redactPersonalDoc($doc, new expMcpRedactor(), ['user']);
+
+        self::assertSame('[redacted]', $out['attr_user_account_t']);
+        self::assertSame('[redacted]', $out['attr_bio_t']);
+    }
+
+    public function testEmailInContentTextIsMasked(): void
+    {
+        $doc = [
+            'meta_class_identifier_ms' => ['content_page'],
+            'ezf_df_text'              => ['Kontakt: info@schule.example.de, Raum 4', 'icon@2x.png'],
+            'attr_page_text_t'         => 'Fragen an lehrer.name@schule.example.de',
+        ];
+
+        $out = expMcpSolrQueryTool::redactPersonalDoc($doc, new expMcpRedactor(), ['user']);
+
+        self::assertSame(['Kontakt: [redacted email], Raum 4', 'icon@2x.png'], $out['ezf_df_text']);
+        self::assertSame('Fragen an [redacted email]', $out['attr_page_text_t']);
+        self::assertSame(['content_page'], $out['meta_class_identifier_ms']);
+    }
+}

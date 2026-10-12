@@ -132,6 +132,43 @@ class expMcpRedactor
     const PEM_BEGIN    = '#-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----#';
     const PEM_END      = '#-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----#';
 
+    /**
+     * Personal data in free text ([Privacy] RedactPersonalData). Unlike the
+     * secret patterns above these run only when the tool asks for them
+     * (redactPersonalText()), because the setting can turn them off.
+     */
+    const EMAIL_REDACTED = '[redacted email]';
+    const IP_REDACTED    = '[redacted ip]';
+
+    /**
+     * An e-mail address. The domain needs a dot and a top-level part of
+     * letters; "name@2x.png" style file names are let through by
+     * redactEmails(), see EMAIL_FILE_SUFFIXES.
+     */
+    const EMAIL_PATTERN = '#(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)*\.([A-Za-z]{2,})(?![A-Za-z0-9\-])#';
+
+    /** Retina image names ("icon@2x.png") look like addresses and are none. */
+    const EMAIL_FILE_SUFFIXES = array( 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'pdf' );
+
+    /** IPv4, each octet 0-255; not part of a longer dotted number or a word ("v1.2.3.4"). */
+    const IPV4_PATTERN = '#(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d|\.\d)#';
+
+    /**
+     * IPv6: all eight groups, or the compressed form with "::". A
+     * compressed match without any digit ("Face::add", a PHP static call
+     * made of hex letters) is no address and is left alone in
+     * redactIpAddresses(); times ("10:55:12") never match, they have
+     * neither eight groups nor "::".
+     */
+    const IPV6_PATTERN = '#(?<![\w:])(?:(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?)(?![\w:])#';
+
+    /**
+     * Password hashes of the old eZ hash types: md5 (32 hex), sha1 (40),
+     * sha256 (64). Outside a known field they cannot be told from a
+     * remote_id, so this is only applied to a user account value.
+     */
+    const LEGACY_HASH_PATTERN = '#(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{64}|[0-9A-Fa-f]{40}|[0-9A-Fa-f]{32})(?![0-9A-Fa-f])#';
+
     /** @var string[] */
     private $suffixes;
 
@@ -398,6 +435,140 @@ class expMcpRedactor
         }
 
         return $this->redactText( $line );
+    }
+
+    // ── Personal data ([Privacy] RedactPersonalData) ─────────────────────────
+
+    /**
+     * E-mail addresses in free text become "[redacted email]".
+     */
+    public function redactEmails( $text )
+    {
+        $text = (string)$text;
+        if ( !str_contains( $text, '@' ) )
+        {
+            return $text;
+        }
+
+        return self::failClosed( preg_replace_callback(
+            self::EMAIL_PATTERN,
+            static function ( array $m ) {
+                return in_array( strtolower( $m[1] ), self::EMAIL_FILE_SUFFIXES, true ) ? $m[0] : self::EMAIL_REDACTED;
+            },
+            $text
+        ) );
+    }
+
+    /**
+     * IPv4 and IPv6 addresses in free text become "[redacted ip]". IPv4
+     * first: an IPv4-mapped address ("::ffff:192.0.2.1") would otherwise be
+     * cut by the IPv6 pattern at the first dot.
+     */
+    public function redactIpAddresses( $text )
+    {
+        $text = self::failClosed( preg_replace( self::IPV4_PATTERN, self::IP_REDACTED, (string)$text ) );
+        if ( !str_contains( $text, ':' ) )
+        {
+            return $text;
+        }
+
+        return self::failClosed( preg_replace_callback(
+            self::IPV6_PATTERN,
+            static function ( array $m ) {
+                $compressed = str_contains( $m[0], '::' );
+
+                return ( $compressed && !preg_match( '#\d#', $m[0] ) ) ? $m[0] : self::IP_REDACTED;
+            },
+            $text
+        ) );
+    }
+
+    /**
+     * E-mail and IP addresses in free text (log lines).
+     */
+    public function redactPersonalText( $text )
+    {
+        return $this->redactIpAddresses( $this->redactEmails( $text ) );
+    }
+
+    /**
+     * E-mail addresses in every string of a structure (Solr documents);
+     * keys and shape stay.
+     */
+    public function redactEmailsDeep( $data )
+    {
+        if ( is_string( $data ) )
+        {
+            return $this->redactEmails( $data );
+        }
+        if ( is_array( $data ) )
+        {
+            foreach ( $data as $key => $value )
+            {
+                $data[$key] = $this->redactEmailsDeep( $value );
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * The text form of a user account attribute (eZUserType::toString():
+     * "login|email|password_hash|hash_type|enabled").
+     *
+     * The hash position is always masked, whatever it holds, and so is any
+     * md5/sha1/sha256 hex string elsewhere in the value (a value in another
+     * layout, an import format that moved the field). With $personal
+     * ([Privacy] RedactPersonalData) the login becomes "[redacted]" and the
+     * e-mail "[redacted email]"; hash type and enabled flag stay, they say
+     * nothing about the person.
+     */
+    public function redactUserAccount( $value, $personal )
+    {
+        $parts = explode( '|', (string)$value );
+
+        foreach ( $parts as $i => $part )
+        {
+            if ( $i === 2 && count( $parts ) >= 3 )
+            {
+                $parts[$i] = $this->mask( $part );
+                continue;
+            }
+            if ( preg_match( self::LEGACY_HASH_PATTERN, $part ) )
+            {
+                $parts[$i] = self::failClosed( preg_replace_callback(
+                    self::LEGACY_HASH_PATTERN,
+                    function ( array $m ) {
+                        return $this->mask( $m[0] );
+                    },
+                    $part
+                ) );
+            }
+        }
+
+        if ( $personal )
+        {
+            if ( count( $parts ) >= 3 )
+            {
+                $parts[0] = $parts[0] === '' ? '' : '[redacted]';
+                $parts[1] = $parts[1] === '' ? '' : self::EMAIL_REDACTED;
+            }
+            else
+            {
+                // Not the known layout: no position is safe to keep.
+                $parts = array_map( array( $this, 'redactEmails' ), $parts );
+            }
+        }
+
+        return implode( '|', $parts );
+    }
+
+    /**
+     * Whether a value is a bare md5/sha1/sha256 hex string.
+     */
+    public static function isLegacyHash( $value )
+    {
+        return is_string( $value ) && preg_match( '#^(?:[0-9A-Fa-f]{64}|[0-9A-Fa-f]{40}|[0-9A-Fa-f]{32})$#', $value ) === 1;
     }
 
     private static function beginsPemBlock( $line )

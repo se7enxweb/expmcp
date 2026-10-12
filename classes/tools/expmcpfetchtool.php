@@ -37,7 +37,7 @@ class expMcpFetchTool extends expMcpToolBase
                 ),
                 'execute' => array(
                     'type'        => 'boolean',
-                    'description' => 'Run the fetch instead of only describing it. Requires "parameters".',
+                    'description' => 'Run the fetch instead of only describing it. Pass "parameters" for the required parameters of the fetch.',
                 ),
                 'parameters' => array(
                     'type'                 => 'object',

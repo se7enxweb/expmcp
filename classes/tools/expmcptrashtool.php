@@ -1,15 +1,22 @@
 <?php
 /**
- * exp_trash — lists, restores and purges trashed content.
+ * exp_trash and exp_trash_write — trashed content.
+ *
+ * exp_trash lists the trash and is read-only. exp_trash_write restores and
+ * purges; it changes content and is therefore registered only behind the
+ * write gate. Up to 0.3.1 both were one tool whose write actions refused
+ * themselves on a read-only server; a client could not tell from the tool
+ * list which calls would change something.
  *
  * This is the recovery path for exp_content_write's delete, which defaults to
- * moving to trash. Listing is read-only and always available; restoring and
- * purging change content and therefore sit behind the write gate.
+ * moving to trash.
  *
- * The restore sequence follows kernel/content/restore.php: reassign the
- * version to a parent node, put object and version back into draft, restore
- * the attributes, republish through the operation handler, then drop the trash
- * entry. Doing less than that leaves an object that exists but is not reachable.
+ * The restore sequence follows kernel/content/restore.php: check that the
+ * write account may create the object's class below the target node, reassign
+ * the version to that parent node, put object and version back into draft,
+ * restore the attributes, republish through the operation handler, then drop
+ * the trash entry. Doing less than that leaves an object that exists but is
+ * not reachable.
  */
 class expMcpTrashTool extends expMcpToolBase
 {
@@ -29,12 +36,9 @@ class expMcpTrashTool extends expMcpToolBase
 
     public static function description()
     {
-        return 'Lists trashed content, and restores or purges it. "list" is read-only. "restore" puts '
-             . 'an object back into the tree — give "parent_node_id" to choose where, otherwise its '
-             . 'original parent is used. "purge" deletes permanently and cannot be undone, so it '
-             . 'requires "confirm": true. "purge_all" empties the whole trash in batches; it needs the '
-             . 'content/cleantrash policy and "confirm_objects" equal to the number of trashed objects '
-             . '(a call without it reports the number). Restore and the purges need write access.';
+        return 'Lists trashed content: object id, name, class and the node it was deleted from, paged '
+             . 'with "limit"/"offset". Read-only. Restoring and purging is exp_trash_write, which '
+             . 'exists only on a server with write access.';
     }
 
     public static function inputSchema()
@@ -44,8 +48,36 @@ class expMcpTrashTool extends expMcpToolBase
             'properties' => array(
                 'action' => array(
                     'type'        => 'string',
-                    'enum'        => array( 'list', 'restore', 'purge', 'purge_all' ),
-                    'description' => 'Defaults to "list".',
+                    'enum'        => array( 'list' ),
+                    'description' => 'Always "list" (the default).',
+                ),
+                'limit'  => array( 'type' => 'integer', 'description' => 'Maximum rows.' ),
+                'offset' => array( 'type' => 'integer', 'description' => 'Rows to skip.' ),
+            ),
+            'additionalProperties' => false,
+        );
+    }
+
+    public static function writeDescription()
+    {
+        return 'Restores or purges trashed content. "restore" puts an object back into the tree -- give '
+             . '"parent_node_id" to choose where, otherwise its original parent is used; the write account '
+             . 'needs content/restore on the object and content/create for its class below that node. '
+             . '"purge" deletes one object permanently and cannot be undone, so it requires "confirm": true. '
+             . '"purge_all" empties the whole trash in batches; it needs the content/cleantrash policy and '
+             . '"confirm_objects" equal to the number of trashed objects (a call without it reports the '
+             . 'number). exp_trash lists what is there.';
+    }
+
+    public static function writeInputSchema()
+    {
+        return array(
+            'type'       => 'object',
+            'properties' => array(
+                'action' => array(
+                    'type'        => 'string',
+                    'enum'        => array( 'restore', 'purge', 'purge_all' ),
+                    'description' => 'restore, purge or purge_all.',
                 ),
                 'object_id' => array(
                     'type'        => 'integer',
@@ -63,26 +95,43 @@ class expMcpTrashTool extends expMcpToolBase
                     'type'        => 'integer',
                     'description' => 'purge_all: the number of objects in the trash, as reported by a call without it.',
                 ),
-                'limit'  => array( 'type' => 'integer', 'description' => 'list: maximum rows.' ),
-                'offset' => array( 'type' => 'integer', 'description' => 'list: rows to skip.' ),
             ),
+            'required'             => array( 'action' ),
             'additionalProperties' => false,
         );
     }
 
-    public function run( $action = null, $object_id = null, $parent_node_id = null, $confirm = null, $limit = null, $offset = null,
-                         $confirm_objects = null )
+    /**
+     * exp_trash: the listing.
+     */
+    public function run( $action = null, $limit = null, $offset = null )
     {
-        return $this->guard( function () use ( $action, $object_id, $parent_node_id, $confirm, $limit, $offset, $confirm_objects ) {
+        return $this->guard( function () use ( $action, $limit, $offset ) {
             $action = $action === null ? 'list' : (string)$action;
+            if ( $action !== 'list' )
+            {
+                return array(
+                    'error' => "exp_trash only lists the trash. '{$action}' is an action of exp_trash_write.",
+                    'hint'  => 'exp_trash_write is registered only on a server with write access.',
+                );
+            }
+
+            return $this->listTrash( $limit, $offset );
+        } );
+    }
+
+    /**
+     * exp_trash_write: restore, purge, purge_all.
+     */
+    public function runWrite( $action, $object_id = null, $parent_node_id = null, $confirm = null, $confirm_objects = null )
+    {
+        return $this->guard( function () use ( $action, $object_id, $parent_node_id, $confirm, $confirm_objects ) {
+            $action = (string)$action;
 
             try
             {
                 switch ( $action )
                 {
-                    case 'list':
-                        return $this->listTrash( $limit, $offset );
-
                     case 'restore':
                         $this->assertWritable( 'restore' );
 
@@ -99,7 +148,7 @@ class expMcpTrashTool extends expMcpToolBase
                         return $this->purgeAll( $confirm_objects );
 
                     default:
-                        return array( 'error' => "Unknown action '{$action}'. Use list, restore, purge or purge_all." );
+                        return array( 'error' => "Unknown action '{$action}'. Use restore, purge or purge_all." );
                 }
             }
             catch ( RuntimeException $e )
@@ -182,6 +231,16 @@ class expMcpTrashTool extends expMcpToolBase
             );
         }
 
+        // kernel/content/restore.php lets a user restore only below a node
+        // where he may create the object's class; content/restore alone is
+        // not enough.
+        $class = $object->contentClass();
+        if ( !$class instanceof eZContentClass )
+        {
+            return array( 'error' => "The class of object {$objectId} no longer exists." );
+        }
+        $this->guardian->assertCanCreate( $parent, $class );
+
         $version = $object->version( (int)$object->attribute( 'current_version' ) );
         if ( !$version instanceof eZContentObjectVersion )
         {
@@ -263,7 +322,8 @@ class expMcpTrashTool extends expMcpToolBase
                 'object_id' => $objectId,
                 'name'      => $name,
                 'performed' => false,
-                'error'     => "Purging object {$objectId} ('{$name}') is irreversible. Repeat the call "
+                'confirmation_required' => true,
+                'message'   => "Purging object {$objectId} ('{$name}') is irreversible. Repeat the call "
                              . 'with "confirm": true to proceed.',
             );
         }
@@ -308,7 +368,8 @@ class expMcpTrashTool extends expMcpToolBase
                 'action'          => 'purge_all',
                 'trashed_objects' => $count,
                 'performed'       => false,
-                'error'           => sprintf( 'Emptying the trash deletes %d object(s) permanently. Repeat the call with "confirm_objects": %d.', $count, $count ),
+                'confirmation_required' => true,
+                'message'         => sprintf( 'Emptying the trash deletes %d object(s) permanently. Repeat the call with "confirm_objects": %d.', $count, $count ),
             );
         }
 

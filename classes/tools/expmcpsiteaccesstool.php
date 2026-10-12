@@ -131,7 +131,10 @@ class expMcpSiteAccessTool extends expMcpToolBase
             'root_node'       => $get( 'NodeSettings', 'RootNode' ),
             'requires_login'  => $get( 'SiteAccessSettings', 'RequireUserLogin' ),
             'related'         => array_values( (array)$get( 'SiteAccessSettings', 'RelatedSiteAccessList' ) ),
-            'view_caching'    => eZSiteAccess::getIni( $siteAccess, 'content.ini' )->variable( 'ContentSettings', 'ViewCaching' ),
+            // site.ini [ContentSettings], not content.ini: content.ini has no
+            // such block, and asking it wrote "Undefined group" to the error
+            // log on every call.
+            'view_caching'    => $get( 'ContentSettings', 'ViewCaching' ),
         );
     }
 
@@ -175,8 +178,8 @@ class expMcpSiteAccessTool extends expMcpToolBase
         $property = null;
         if ( property_exists( 'eZSiteAccess', 'matchingTarget' ) )
         {
+            // Readable without setAccessible() since PHP 8.1 (deprecated in 8.5).
             $property = new ReflectionProperty( 'eZSiteAccess', 'matchingTarget' );
-            $property->setAccessible( true );
         }
 
         $before = $property ? $property->getValue() : null;

@@ -418,12 +418,14 @@ class expMcpRoleWriteTool extends expMcpToolBase
         if ( $confirm !== true )
         {
             return array( 'action' => $action, 'performed' => false ) + $details + array(
-                'error' => "Role changes need \"confirm\": true. Check the details above, then repeat the call with it." );
+                'confirmation_required' => true,
+                'message' => "Role changes need \"confirm\": true. Check the details above, then repeat the call with it." );
         }
         if ( $users !== null && ( $confirmUsers === null || (int)$confirmUsers !== (int)$users ) )
         {
             return array( 'action' => $action, 'performed' => false ) + $details + array(
-                'error' => sprintf( 'The target is a group with %d account(s). Repeat the call with "confirm_users": %d.', $users, $users ) );
+                'confirmation_required' => true,
+                'message' => sprintf( 'The target is a group with %d account(s). Repeat the call with "confirm_users": %d.', $users, $users ) );
         }
 
         return null;

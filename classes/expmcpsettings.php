@@ -72,10 +72,11 @@ class expMcpSettings
     /**
      * @return bool [Compatibility] LegacyToolNames: register the ez_* tool
      *              names of 0.2.0 as deprecated aliases of the exp_* tools.
+     *              Off unless set to enabled (or true/yes/1).
      */
     public static function legacyToolNames( ?eZINI $ini = null )
     {
-        return self::enabled( $ini ?? self::ini(), 'LegacyToolNames' );
+        return self::flag( $ini ?? self::ini(), 'Compatibility', 'LegacyToolNames', false );
     }
 
     /**

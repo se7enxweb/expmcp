@@ -18,7 +18,7 @@ $canRun = ( $access['accessWord'] ?? 'no' ) !== 'no';
 $force  = $canRun
        && $_SERVER['REQUEST_METHOD'] === 'POST'
        && $http->hasPostVariable( 'RefreshButton' )
-       && class_exists( 'ezxFormToken' );
+       && expMcpWriteGuard::formTokenProtects();
 
 $results = array();
 foreach ( expMcpAdmin::allowedSiteAccesses() as $siteAccess )

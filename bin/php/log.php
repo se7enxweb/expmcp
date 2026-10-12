@@ -7,7 +7,7 @@
  *
  * Usage:
  *   php extension/expmcp/bin/php/log.php --siteaccess=<name> [--lines=50] [--level=warning] [--audit] [--grep=<text>] [--regex=<pattern>] [--json]
- *   (or ./console ext:expmcp:log)
+ *   (or php bin/php/console ext:expmcp:log)
  *   --help shows the options.
  *
  * @copyright Copyright (C) 2026 the expmcp contributors.

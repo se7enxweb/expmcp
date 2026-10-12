@@ -160,7 +160,10 @@ class expMcpStdioClient
                 $params    = array( 'name' => (string)$call['name'], 'arguments' => $arguments );
                 $response  = $this->request( 'tools/call', $params );
 
-                $text    = '';
+                // The first text item is the tool's answer (JSON); items after
+                // it are notes, such as the deprecation note of an old ez_*
+                // name. They are kept apart, so the answer stays parseable.
+                $texts   = array();
                 $isError = true;
                 if ( isset( $response['result'] ) )
                 {
@@ -169,22 +172,23 @@ class expMcpStdioClient
                     {
                         if ( ( $item['type'] ?? '' ) === 'text' )
                         {
-                            $text .= (string)( $item['text'] ?? '' );
+                            $texts[] = (string)( $item['text'] ?? '' );
                         }
                     }
                 }
                 elseif ( isset( $response['error'] ) )
                 {
-                    $text = (string)( $response['error']['message'] ?? '' );
+                    $texts[] = (string)( $response['error']['message'] ?? '' );
                 }
 
-                $payload = json_decode( $text, true );
+                $payload = json_decode( $texts[0] ?? '', true );
                 $report['results'][] = array(
                     'name'       => (string)$call['name'],
                     'request'    => array( 'jsonrpc' => '2.0', 'method' => 'tools/call', 'params' => $params ),
                     'response'   => $response,
-                    'text'       => $text,
-                    'payload'    => ( json_last_error() === JSON_ERROR_NONE ) ? $payload : null,
+                    'text'       => implode( "\n", $texts ),
+                    'notes'      => array_slice( $texts, 1 ),
+                    'payload'    => ( json_last_error() === JSON_ERROR_NONE && is_array( $payload ) ) ? $payload : null,
                     'is_error'   => $isError,
                     'elapsed_ms' => (int)round( ( microtime( true ) - $callStart ) * 1000 ),
                 );
