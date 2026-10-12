@@ -76,6 +76,13 @@ class expMcpSolrQueryTool extends expMcpToolBase
      */
     const REDACTED_SORT = '_docid_ asc';
 
+    /**
+     * Whitespace as Solr skips it (Java's Character.isWhitespace), as a
+     * superset: every Unicode separator, not only ASCII blanks. The
+     * patterns below run with /u; text that is not valid UTF-8 is refused.
+     */
+    const WS = '[\\s\\p{Z}\\x{1C}-\\x{1F}\\x{85}]';
+
     public static function description()
     {
         return 'Runs a read-only query against the Solr core used by ezfind and returns the matching '
@@ -405,7 +412,13 @@ class expMcpSolrQueryTool extends expMcpToolBase
             // join's fromIndex, distributed search (shards), the
             // cross-collection join (method=crossCollection, the xcjf
             // parser, collection/zkHost/solrUrl).
-            if ( preg_match_all( '#(?<![\w.])(fromIndex|shards|collection|zkHost|solrUrl)\s*=|\b(crossCollection|xcjf)\b#i', (string)$part, $m, PREG_SET_ORDER ) )
+            $hits = preg_match_all( '#(?<![\w.])(fromIndex|shards|collection|zkHost|solrUrl)' . self::WS . '*=|\b(crossCollection|xcjf)\b#iu', (string)$part, $m, PREG_SET_ORDER );
+            if ( $hits === false )
+            {
+                $found[] = 'unreadable text';
+                continue;
+            }
+            if ( $hits )
             {
                 foreach ( $m as $match )
                 {
@@ -467,15 +480,23 @@ class expMcpSolrQueryTool extends expMcpToolBase
                 $found[] = 'unresolvable escapes';
                 continue;
             }
-            $types = array();
-            if ( preg_match_all( '#\{!\s*([A-Za-z_][\w.]*+)(?!\s*=)#', $part, $m ) )
+            $ws = self::WS;
+            // What follows {! must read plainly as a name or a key; anything
+            // else is refused rather than guessed at.
+            $starts = preg_match_all( "#\\{!{$ws}*+(?![A-Za-z_}])#u", $part );
+            $named  = preg_match_all( "#\\{!{$ws}*+([A-Za-z_][\\w.]*+)(?!{$ws}*=)#u", $part, $m );
+            $typed  = preg_match_all( "#(?<![\\w.])type{$ws}*={$ws}*['\"]?([^\\s'\"}]*)#iu", $part, $t );
+            $funcs  = preg_match_all( "#(?<![\\w.])([A-Za-z_]\\w*){$ws}*\\(#u", $part, $f );
+            if ( $starts === false || $named === false || $typed === false || $funcs === false )
             {
-                $types = array_merge( $types, $m[1] );
+                $found[] = 'unreadable text';
+                continue;
             }
-            if ( preg_match_all( '#(?<![\w.])type\s*=\s*[\'"]?([^\s\'"}]*)#i', $part, $m ) )
+            if ( $starts > 0 )
             {
-                $types = array_merge( $types, $m[1] );
+                $found[] = 'unreadable local params';
             }
+            $types = array_merge( $m[1], $t[1] );
             foreach ( $types as $type )
             {
                 if ( !in_array( strtolower( $type ), self::REDACTED_PARSERS, true ) )
@@ -485,9 +506,9 @@ class expMcpSolrQueryTool extends expMcpToolBase
             }
             // Any function: query() gives a score, docfreq(), ttf(), idf()
             // and the like count over the whole index.
-            if ( preg_match_all( '#(?<![\w.])([A-Za-z_]\w*)\s*\(#', $part, $m ) )
+            if ( $funcs > 0 )
             {
-                foreach ( $m[1] as $function )
+                foreach ( $f[1] as $function )
                 {
                     if ( !in_array( strtoupper( $function ), array( 'AND', 'OR', 'NOT' ), true ) )
                     {

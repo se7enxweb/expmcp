@@ -112,6 +112,20 @@ final class ExpMcpSolrQueryTest extends TestCase
         self::assertSame(['query()'], expMcpSolrQueryTool::unsafeQueryParts(['_val_:"query({!lucene v=\'ezf_df_text:alice\'})"']));
     }
 
+    public function testUnicodeWhitespaceDoesNotHideAParserOrAKey(): void
+    {
+        $em = "\u{2003}";
+        self::assertSame(['{!join}'], expMcpSolrQueryTool::unsafeQueryParts(["{!{$em}join from=a to=b}x:y"]));
+        self::assertSame(['{!join}'], expMcpSolrQueryTool::unsafeQueryParts(["{!join{$em}from=a to=b}x:y"]));
+        self::assertSame(['{!join}'], expMcpSolrQueryTool::unsafeQueryParts(["{!tag=x type{$em}={$em}join from=a to=b}x:y"]));
+        self::assertSame(['query()'], expMcpSolrQueryTool::unsafeQueryParts(["_val_:\"query{$em}(x)\""]));
+        self::assertSame(['fromIndex'], expMcpSolrQueryTool::crossCoreParts(["{!join fromIndex{$em}=other from=a to=b}x:y"]));
+        self::assertSame(['fromIndex'], expMcpSolrQueryTool::crossCoreParts(['_query_:"{!join fromIndex\\u2003=other}x"']));
+        self::assertSame(['unreadable local params'], expMcpSolrQueryTool::unsafeQueryParts(["{!\u{00E9}join}x"]));
+        self::assertSame(['unresolvable escapes'], expMcpSolrQueryTool::unsafeQueryParts(["{!join}\xff"]));
+        self::assertSame(['unresolvable escapes'], expMcpSolrQueryTool::crossCoreParts(["x\xff"]));
+    }
+
     public function testScoresAreWithheldWhileRedacting(): void
     {
         self::assertSame(['score', '[explain]'], expMcpSolrQueryTool::scoreFieldEntries(['id,score', '[explain]', 'meta_*']));
