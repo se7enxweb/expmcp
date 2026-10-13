@@ -140,6 +140,7 @@ class expMcpHtmlSanitizer
         }
         $html = str_replace( "\r\n", "\n", $html );
         $html = $this->normalizeReferences( $html );
+        $html = $this->withoutDeclarations( $html );
 
         if ( trim( $html ) === '' )
         {
@@ -304,6 +305,43 @@ class expMcpHtmlSanitizer
         $text = preg_replace( '#</?[a-zA-Z][^\s/>]*' . $attributes . '>|<![^>]*>|<\?[^>]*>#', '', $text );
         $text = html_entity_decode( (string)$text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
         return (string)preg_replace( '/[\s\x{00A0}]+/u', '', $text );
+    }
+
+    /**
+     * Markup declarations other than comments (`<![CDATA[...]]>`,
+     * `<!DOCTYPE ...>`, `<![if ...]>`) removed up to their first `>`, as an
+     * HTML5 parser reads them (a bogus comment) and as sourceText() counts
+     * them. libxml does not agree with itself here: 2.9.13 drops a CDATA
+     * section, 2.9.14 keeps it as visible text. Without a `>` the rest of
+     * the input stays as it is.
+     */
+    private function withoutDeclarations( string $html ): string
+    {
+        $out     = '';
+        $offset  = 0;
+        $removed = 0;
+        while ( ( $start = strpos( $html, '<!', $offset ) ) !== false )
+        {
+            if ( substr( $html, $start, 4 ) === '<!--' )
+            {
+                $out   .= substr( $html, $offset, $start + 4 - $offset );
+                $offset = $start + 4;
+                continue;
+            }
+            $end = strpos( $html, '>', $start );
+            if ( $end === false )
+            {
+                break;
+            }
+            $out   .= substr( $html, $offset, $start - $offset );
+            $offset = $end + 1;
+            $removed++;
+        }
+        if ( $removed > 0 )
+        {
+            $this->messages[] = "Removed $removed markup declaration(s) such as <![CDATA[...]]> or <!DOCTYPE>.";
+        }
+        return $out . substr( $html, $offset );
     }
 
     /**
