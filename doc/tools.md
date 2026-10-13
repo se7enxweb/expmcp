@@ -1,7 +1,7 @@
 # Tool reference
 
-expmcp 4.0.0 has **54 native tools**: 39 read tools (two of them, `exp_render` and
-`exp_dataset_export`, with side effects and off by default) and 15 write tools that exist only
+expmcp 5.0.0 has **56 native tools**: 40 read tools (two of them, `exp_render` and
+`exp_dataset_export`, with side effects and off by default) and 16 write tools that exist only
 when the write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
 service** (`exp_svc_<domain>_<method>`; 838 read and 305 write services on a full
@@ -219,6 +219,7 @@ call them with `{}`.
 | [`exp_content_job`](#exp_content_job) | Content jobs | Content jobs: list and status (needs `expContentJob`; cancelling is [`exp_content_job_write`](#exp_content_job_write)) |
 | [`exp_dataset_export`](#exp_dataset_export) | Export an anonymized dataset | Builds an anonymized dataset package from a rule file (off by default: `[Tools] Disabled[]`, `[Dataset] AllowExport`; writes a package file, never CMS data) |
 | [`exp_dataset_inspect`](#exp_dataset_inspect) | Inspect a dataset package | Lists packages, verifies one, re-runs the leak scan, checks this installation as import target |
+| [`exp_index_check`](#exp_index_check) | Compare database and search index | Whether one object is indexed per translation (stale? children?), and per batch of a subtree or class the missing, stale and orphaned Solr documents (needs ezfind; repairs are [`exp_index_write`](#exp_index_write)) |
 
 ### exp_system_info
 
@@ -339,11 +340,16 @@ match.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `filter` | string | no | Case-insensitive substring of identifier or name |
-| `limit` | integer | no | Maximum classes |
+| `filter` | string | no | Case-insensitive substring of identifier or name (with `groups`: of the group name) |
+| `limit` | integer | no | Maximum classes (or groups) |
+| `group` | string | no | Only the classes of this class group, by numeric id or by name |
+| `groups` | boolean | no | List the class groups instead of the classes |
 
 Output: `total`, `returned`, `truncated`, `classes` (each `id`,
-`identifier`, `name`, `is_container`).
+`identifier`, `name`, `is_container`, `groups`: the names of its class
+groups); with `group` also `group` (`id`, `name`). An unknown group is an
+error that lists the existing `groups`. With `groups: true`: `total`,
+`returned`, `truncated`, `groups` (each `id`, `name`, `class_count`).
 
 ### exp_class_describe
 
@@ -356,10 +362,17 @@ The authoritative attribute layout of one class.
 | `identifier` | string | one of the two | Class identifier, e.g. `folder` |
 | `id` | integer | one of the two | Numeric class id (wins when both are given) |
 
-Output: `id`, `identifier`, `name`, `is_container`, `contentobject_name`
-(naming pattern), `url_alias_name`, `always_available`, `attribute_count`,
-`attributes` (each `id`, `identifier`, `name`, `datatype`, `is_required`,
-`is_searchable`, `is_information_collector`, `can_translate`, `placement`).
+Output: `id`, `identifier`, `name`, `names` (locale => name),
+`descriptions` (locale => description, the non-empty ones),
+`main_language` (the always-available language of the names),
+`initial_language`, `groups` (each `id`, `name`), `is_container`,
+`contentobject_name` (naming pattern), `url_alias_name`, `always_available`,
+`attribute_count`, `attributes` (each `id`, `identifier`, `name`, `datatype`,
+`is_required`, `is_searchable`, `is_information_collector`, `can_translate`,
+`placement`, `names`, and `descriptions` when there are any). When the class
+is open in the class editor (version 1) or waiting for its object update
+(version 2), `pending_versions` lists them (`version`, `modifier_id`,
+`modified`).
 
 Errors: neither argument given; unknown class (with a `hint` to use
 `exp_class_list`).
@@ -1431,6 +1444,68 @@ disk space, denied datatypes and objects, serialized class fields, file names an
 file of the wrong shape answers `valid: false` with the reason. The extracted copy is removed
 afterwards. The table of checks is in [dataset.md](dataset.md#inspecting-a-package).
 
+### exp_index_check
+
+Compares the database with the Solr core of the siteaccess the server runs for. Read-only. Needs ezfind
+active for that siteaccess (not registered otherwise). In the profiles `core`, `content`, `system` and
+`all`. Not available through the in-process bridge: it reads the index unfiltered.
+
+| Argument | Type | Used by | Meaning |
+|---|---|---|---|
+| `action` | `object` \| `drift` | all, required | One object in detail, or a batch |
+| `node_id`, `object_id`, `remote_id` | int, int, string | object | The object (first one given counts). An `object_id` that no longer exists is allowed: the answer lists what is left of it in the core |
+| `parent_node_id` | int | drift | Only objects whose main node lies in this subtree (on the Solr side by `meta_main_path_element_<n>_si`, the main location as well) |
+| `class_identifier` | string[] | drift | Only these classes |
+| `limit`, `offset` | int | drift | Objects per batch (default 100, also for 0 or less; at most `[ToolSettings] MaxLimit`), in object id order |
+
+**What is expected.** ezfind (`eZSolr::addObject()`) writes one parent document
+(`content_type_s=ezcontentobject`, id `$solr->guid( $object, $language )`) for every published object
+with a main node whose class is not in `ezfind.ini [IndexExclude] ClassIdentifierList`, one per
+translation of the current version. Hidden and invisible nodes are indexed too (with
+`meta_is_invisible_b`), so they are expected. A parent is a document with `content_type_s=ezcontentobject`
+or, written before ezfind set that field, without `content_type_s`. Child documents are named by
+their types (`ezcontentobject_chunk`, `pdf_page`, `external_chunk`) and carry the guid of their
+parent in `meta_guid_ms`; a document of any other type is neither. The answer repeats these rules
+under `considered`.
+
+**What is compared.** Only documents of this installation (`meta_installation_id_ms`, read from
+`ezsite_data` without creating one) in the core of `[SolrBase] SearchServerURI`. Documents and
+objects of user-account classes (`user` and every class with an `ezuser` attribute) are left out on
+both sides and never listed. With `ezfind.ini [LanguageSearch] MultiCore` enabled only the default
+core is read, and the answer warns about it. Every answer carries `siteaccess`, `solr` (`core`,
+`server_uri` with credentials redacted), `installation_id` and `not_looked_at`, which says that other
+siteaccesses and their cores were not looked at.
+
+`object` answers `exists`, `status`, `class_identifier`, `main_node_id`, `modified`,
+`current_version`, `should_be_indexed` and `not_indexed_because` (`object_missing`,
+`object_not_published (...)`, `no_location`, `class_excluded`), `pending_index` (a delayed indexing
+action in `ezpending_actions`), and per language under `translations`: `expected`, `indexed`,
+`document_id`, `guid_matches` (the id against `$solr->guid()`), `indexed_modified`
+(`meta_modified_dt`), `indexed_at` (Solr's `timestamp`), `indexed_version`, `stale` with
+`stale_reason`, `orphan_reason` for a document ezfind would not write any more, and `children`
+(total and per type). `orphan_child_documents` counts children of the object whose parent document
+is gone; `in_sync` and `summary` sum it up. A user account is refused.
+
+`drift` reads a slice of the objects in scope (`total_in_scope`) and, on the Solr side, every
+document whose object id lies in the same id range: from just above the last id of the previous
+batch up to the last id of this one, without upper bound for the last batch (`object_id_range`).
+Consecutive batches therefore cover every document of the scope once, including those of objects
+that no longer exist. Findings, each counted completely under `counts` and listed with up to 20
+samples:
+
+- `missing`: an expected document is not in the core (`pending_index` when delayed indexing still
+  has it queued; `missing_pending_index` counts those);
+- `stale`: indexed before the last change (`modified_after_indexing`), under an older version
+  (`version_changed`), or under a subtree or class filter the object has left since
+  (`scope_changed`);
+- `orphans`: documents whose object is missing, unpublished (draft, in the trash), without a
+  location, of a class excluded from indexing, or in a translation the object no longer has;
+- `orphan_children`: groups of child documents whose parent document is not in the core.
+
+`by_class` counts objects, translations and each finding per class. More Solr documents in one
+batch than `[ToolSettings] IndexSolrMaxRows` (default 5000) set `truncated` (counts are then lower
+bounds); `next_offset` continues. Drift needs an SQL database (MySQL, PostgreSQL, SQLite, Oracle).
+
 ## Write tools
 
 Registered only when all three gate conditions hold (`[Security] AllowWrite=true`,
@@ -1457,20 +1532,21 @@ from itself or its groups (`exp_role_write`).
 
 | Tool | Title | Destructive | Idempotent | Does |
 |---|---|---|---|---|
-| [`exp_content_write`](#exp_content_write) | Create, update or delete content | yes | no | `create` / `update` / `delete` content |
-| [`exp_class_write`](#exp_class_write) | Change content classes | yes | no | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class; `create` a class from a definition, `export` one |
+| [`exp_content_write`](#exp_content_write) | Create, update, upsert, delete or prune content | yes | no | `create` / `update` / `upsert` (by remote id, batches) / `delete` content; `prune` what a feed no longer carries |
+| [`exp_class_write`](#exp_class_write) | Change content classes | yes | no | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a class; `create` a class from a definition, `export` one; `delete` a class; class groups; names per language |
 | [`exp_user_write`](#exp_user_write) | Create or change user accounts | yes | no | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` / `kill_sessions` / `unlock` on accounts |
 | [`exp_cache_clear`](#exp_cache_clear) | Clear caches | no | yes | Lists caches and tags, or clears some or all |
 | [`exp_autoload_regen`](#exp_autoload_regen) | Regenerate autoloads | no | yes | Runs `bin/php/ezpgenerateautoloads.php -e` |
 | [`exp_trash_write`](#exp_trash_write) | Restore or purge trashed content | yes | no | `restore` / `purge` / `purge_all` |
 | [`exp_content_job_write`](#exp_content_job_write) | Cancel a content job | yes | yes | `cancel` a background content job |
 | [`exp_location_write`](#exp_location_write) | Move, copy, hide or reorder content | yes | no | `move` / `copy` / `add_location` / `remove_location` / `set_main` / `hide` / `unhide` / `swap` / `set_priority` / `set_sort` |
-| [`exp_content_meta_write`](#exp_content_meta_write) | Change sections, states, translations and relations | yes | no | Sections, states, translations, always-available, initial language, relations, drafts, restoring a version, reindexing |
+| [`exp_content_meta_write`](#exp_content_meta_write) | Change sections, states, translations, versions and relations | yes | no | Sections, states, adding and removing translations, always-available, initial language, the object's remote id, relations, drafts, archived versions, restoring a version, republishing, reindexing |
 | [`exp_url_write`](#exp_url_write) | Change URL aliases and wildcards | yes | no | URL aliases and wildcards: add and remove |
 | [`exp_role_write`](#exp_role_write) | Change roles and policies | yes | no | Role assignments and policies; off unless `[Security] AllowRoleWrite=true` |
 | [`exp_section_write`](#exp_section_write) | Create, change or delete sections | yes | no | `create` / `update` / `delete` sections |
 | [`exp_state_write`](#exp_state_write) | Create, change or delete object states | yes | no | `create_group` / `create_state` / `update` / `delete` object state groups and states |
 | [`exp_dataset_import`](#exp_dataset_import) | Import a dataset package | yes | yes | Imports a dataset package in eight steps; off unless `[Dataset] AllowImport=true` |
+| [`exp_index_write`](#exp_index_write) | Reindex objects or remove orphan index documents | yes | no | `reindex` objects or a subtree, `remove_orphans` of a batch (dry run, then confirmed count), `remove_document` by Solr id; policy `mcp/index` (needs ezfind) |
 | [`exp_service_write`](#exp_service_write) | Remote services (write) | yes | no | One allowlisted write service of expservices (not registered without expservices) |
 
 "Destructive" and "Idempotent" are the MCP annotations `destructiveHint` and
@@ -1480,21 +1556,36 @@ from itself or its groups (`exp_role_write`).
 
 | Argument | Type | Used by | Meaning |
 |---|---|---|---|
-| `action` | `create` \| `update` \| `delete` | all, required | Operation |
-| `parent_node_id` | integer | create | Node to create below |
-| `class_identifier` | string | create | Class of the new object |
+| `action` | `create` \| `update` \| `upsert` \| `delete` \| `prune` | all, required | Operation |
+| `parent_node_id` | integer | create, upsert, prune | Node to create below. prune: the subtree to prune, required |
+| `parent_remote_id` | string | upsert | The parent by its **object** remote id (its main node is the parent node). Node remote ids are not looked up. May name an object created by an earlier item of the same batch |
+| `class_identifier` | string | create, upsert, prune | Class of the new object. upsert: required; an existing object of another class is an error. prune: the one class to prune (or `class_identifiers`) |
 | `node_id` | integer | update, delete, create | update/delete: target node. create: the id of the new main node, only if free |
 | `object_id` | integer | update, create | update: target object. create: the id of the new object, only if free |
-| `remote_id` | string | update, create | update: target by remote id; create: remote id to assign |
-| `attributes` | object | create, update | Values keyed by attribute identifier |
-| `language` | string | create | e.g. `ger-DE`. Default: the siteaccess language |
+| `remote_id` | string | update, create, upsert | update: target by remote id; create: remote id to assign; upsert: the object's remote id, required. create/upsert (also `parent_remote_id`, `additional_parent_remote_ids`): at most 100 characters (the size of `ezcontentobject.remote_id`; a longer one would be cut by the database and never found again), no whitespace or control characters, valid UTF-8, the rule of `exp_content_meta_write` `set_remote_id` |
+| `attributes` | object | create, update, upsert | Values keyed by attribute identifier. update/upsert: `null` leaves the attribute untouched, `""` clears it. `ezimage`, `ezbinaryfile`, `ezmedia`: also `{"source": "<path or URL>", "alt": "...", "filename": "..."}` (see [File sources](#file-sources-files-images-and-media)) |
+| `language` | string | create, update, upsert | e.g. `ger-DE`; must be a language of the installation (`eZContentLanguage::fetchByLocale()`), checked before anything is written. create: default the siteaccess language. update: the translation to change, default the object's initial language. upsert: see [Languages](#upsert-languages) |
 | `move_to_trash` | boolean | delete | Default `true` |
 | `confirm_nodes` | integer | delete | The node count a previous unconfirmed call reported |
-| `format` | `string` \| `serialized` | create | How `attributes` values are read. `string` (default): the `fromString()` text of the datatype. `serialized`: the `<ezobject:attribute>` XML element of a package export (`serializeContentObjectAttribute()`), as a string |
+| `format` | `string` \| `serialized` \| `html` \| `markdown` | create, upsert, update (not `serialized`) | How `attributes` values are read. `string` (default): the `fromString()` text of the datatype. `serialized`: the `<ezobject:attribute>` XML element of a package export (`serializeContentObjectAttribute()`), as a string. `html` / `markdown`: converted to the XML of a rich text attribute (see the formats below); attributes of other datatypes take the text as with `string` |
+| `if_exists` | `update` \| `skip` | upsert | `update` (default): an existing object is updated where a value differs. `skip`: it is left as it is |
+| `items` | array of objects | upsert | A batch. Each item takes `remote_id`, `class_identifier` (both required), `parent_node_id` \| `parent_remote_id`, `attributes`, `language`, `format`, `if_exists` and the placement fields below. `language`, `format` and `if_exists` given outside the items are defaults for every item; the other item fields must not be given outside. At most `[ToolSettings] ContentWriteMaxItems` items (default 50) |
+| `dry_run` | boolean | upsert | Report the plan per item without writing. Default `false`. Refused for the other actions |
+| `additional_parent_node_ids` | array of integers | create, upsert | Further locations below these nodes; added if missing, never removed |
+| `additional_parent_remote_ids` | array of strings | create, upsert | Further locations below the main nodes of these objects (object remote ids, also of earlier items) |
+| `hidden` | boolean | create, upsert | Hide (`true`) or reveal (`false`) the main node |
+| `priority` | integer | create, upsert | Priority of the main node |
+| `section_id` | integer | create, upsert | Section of the object |
+| `class_identifiers` | array of strings | prune | The classes to prune, instead of one `class_identifier` (exactly one of the two) |
+| `remote_id_prefix` | string | prune | Required. Only objects whose remote id starts with it (case-sensitive). At least 3 characters, and not hexadecimal digits only (see prune below) |
+| `keep_remote_ids` | array of strings | prune | Required: the remote ids that stay (those still in the source). `[]` must be given explicitly to mark every object in scope. At most `[ToolSettings] ContentWritePruneKeepMax` entries (default 5000) |
+| `confirm_objects` | integer | prune | The `count` of the previous call without confirmation; together with `confirm_plan` the listed objects go to the trash |
+| `confirm_plan` | string | prune | The `plan_hash` of that call. Required with `confirm_objects` (and only with it) |
 
 Results:
 
-- `create`: `action`, `performed`, `object_id`, `node_id`, `name`, `remote_id`, `format`.
+- `create`: `action`, `performed`, `object_id`, `node_id`, `name`, `remote_id`, `format`; `warnings`
+  of a rich text conversion and `placement` (see upsert) when given.
   With `object_id` and/or `node_id` the object and its main node get exactly those ids (each only
   when free; a taken id is refused, never overwritten) and the object is published the way a
   dataset import publishes: **without workflow triggers and notifications**, queued for the search
@@ -1511,11 +1602,129 @@ Results:
   for the language of the new object (`language`, default the installation's
   default language).
 - `update`: `action`, `object_id`, `name`, `version_before`,
-  `version_after`, `updated_attributes`. Permission: `content/edit` for the
-  object's initial language, which is the translation the update changes.
+  `version_after`, `updated_attributes` (and `warnings` of a rich text conversion). Permission:
+  `content/edit` for the translation the update changes: `language`, default the object's initial
+  language. A language the object lacks becomes a new translation holding only the given values
+  (the kernel's `updateAndPublishObject()`); upsert copies the other values from the initial
+  language instead.
+  Attributes given as `null` are left out; with `html`/`markdown` a value that cannot be converted
+  is reported in `errors` and nothing is changed.
+- `upsert`: `action`, `siteaccess`, `dry_run`, `summary` (counts per outcome: `create`, `update`,
+  `unchanged`, `skip`, `error`) and `items`, one entry per item in the given order: `index`,
+  `remote_id`, `outcome`, `performed`, and as they apply `object_id`, `node_id`, `parent_node_id`,
+  `language`, `compared`, `changed_attributes`, `version_before`, `version_after`, `name`,
+  `placement`, `warnings`, `error` / `errors`, `files` and `images` (file sources, below; also in
+  the answers of `create` and `update`). A single upsert without `items` answers the same way
+  with one item. What happens per item:
+  - **No object has the remote id**: it is created below `parent_node_id` or `parent_remote_id`
+    (one of them is required, and at least one non-null attribute value), through the same path
+    as `create` without fixed ids (the kernel's `content/publish` operation). Permission:
+    `content/create` of that class under the parent, for the item's language.
+  - **The object exists** and `if_exists` is `skip`: `outcome: "skip"`, nothing is written and
+    nothing downloaded. The item is still validated first: unknown attributes, the values (rich
+    text converted in plan mode, file sources checked including their DNS answers, local files
+    hashed) -- a value that would be refused makes the item an `error` even when it is skipped.
+  - **The object exists** and `if_exists` is `update`: `content/edit` on the object for the
+    language is checked first (also in a dry run, and also when nothing will change). Then every
+    given value is compared with the current one; only the attributes that differ are written, as
+    one new version that is published through the kernel's `content/publish` operation
+    (`outcome: "update"`, `changed_attributes`). **When no value differs, no version is created**
+    (`outcome: "unchanged"`). Values the datatype rejects roll the version back and are reported in
+    `errors` (`outcome: "error"`), as on create.
+  - **Rejected values and stored files.** A rolled-back create or update first removes its new
+    version through `eZContentObjectVersion::removeThis()`, so each datatype deletes the files it
+    had already stored for it (`ezbinaryfile`, `ezmedia`, `ezimage`; only where no other version
+    uses them) -- a rollback alone would leave them in the storage directory. The answer says so in
+    `cleanup`; if the removal itself fails, `orphan_files` says files may remain.
+  - **Publishing fails.** The version is published through `content/publish` after its
+    transaction. If that operation throws, the new draft is removed again (a new object
+    completely, through `eZContentObjectOperations::remove()`; a new version of an existing object
+    with `removeThis()`, unless the publish got as far as publishing it) and the item is an error
+    that says what was removed or what is left. A publish that a **workflow holds back** (an
+    approval, pending) is not a failure: the item keeps `performed: true` with the operation's
+    `status`, and a new object has no `node_id` yet (a later item cannot use it as its parent until
+    the workflow finishes).
+  - **Errors, never silent**: an object with that remote id that is in the trash (status archived),
+    that was never published (draft only), or that is of another class than `class_identifier` is
+    an error for that item. A `parent_remote_id` that names no published object is an error when
+    the item would be created.
+  - **No moves.** When the existing object's main node lies below another parent than the one the
+    item names, the item carries the warning `parent_differs` (`current_parent_node_id`,
+    `requested_parent_node_id`); the object stays where it is (`exp_location_write` `move` moves it).
+    A parent that cannot be found for an existing object is the warning `parent_not_found`.
+
+  **How values are compared.** `compared` in the answer names, per attribute, how it was compared:
+  `text`, `normalized`, `xml` or `sha1`. In every case the attribute's current value **in the
+  item's language** (`toString()`, or for `serialized` its `serializeContentObjectAttribute()`
+  element) is set against the value that would be written (the `fromString()` text; for
+  `html`/`markdown` the converted XML). Only the attributes given (and not `null`) are compared.
+
+  | `compared` | Datatypes | Equal when |
+  |---|---|---|
+  | `text` | every datatype not listed below (`ezstring`, `eztext`, `ezemail`, `ezcountry`, `ezurl`, `ezisbn`, `ezauthor`, `ezmatrix`, ...) | the texts are identical, or both are XML with the same canonical form |
+  | `xml` | `ezxmltext`, `ezrichtext`, and every attribute with `format: "serialized"` | the canonical XML is the same (C14N, whitespace between elements ignored, so attribute order and the XML declaration do not count) |
+  | `normalized` | `ezboolean`, `ezinteger`, `ezobjectrelation` | the same integer as the kernel stores it (`sprintf( '%d' )`: `"007"` is 7) |
+  | | `ezdate`, `ezdatetime` | the same timestamp; empty and `0` are both no date |
+  | | `ezfloat` | the same float at the six decimals the kernel stores (`sprintf( '%F' )`: `"1.50"` is 1.5) |
+  | | `ezprice` | `price\|vat type id\|vat included` with the same price, id and flag (any value but `""`/`0` is included) |
+  | | `eztime` | the same second of the day (`"9:5"` is `09:05:00`) |
+  | | `ezselection` | the same option names in the same order |
+  | | `ezobjectrelationlist` | the same object ids in the same order (spaces ignored) |
+  | | `ezkeyword` | the same set of keywords (trimmed, without empty ones and duplicates, in any order) |
+  | `sha1` | a file value given as `{"source": ...}` (`ezimage`, `ezbinaryfile`, `ezmedia`) | the **sha1 of the stored original** equals that of the source (and the alt text and file name, where given), so a repeated import of the same file writes nothing |
+
+  A value of a numeric datatype that is no number never compares equal (it is written, and the
+  datatype may refuse it), so it is never mistaken for the 0 the database would make of it.
+  `ezboolean` values are read for what they say before anything is written: a number (0 is
+  false), `true`/`false`, `yes`/`no`, `on`/`off`; anything else is refused (the kernel would store
+  `"true"` as 0). Datatypes on the `text` row whose `toString()` is not the text `fromString()`
+  takes (`ezurl` given without its link text, a file value given as a plain path string, a
+  relation to a missing object, an unknown selection option) never compare equal: such an item is
+  reported as `update` and gets a new version on every run.
+
+  <a id="upsert-languages"></a>**Languages.** An existing object is compared and updated in the
+  item's `language`, by default its initial language; a new one is created in `language`, by
+  default the siteaccess language. Values are only ever compared with the values **of that
+  language**. A language the object does not have yet has no values, so every given value counts
+  as changed: the item is an `update` that adds the translation as a new version (copied from the
+  initial language as content/edit does, then the given values set), never compared with another
+  language and never overwriting it. The same `remote_id` may therefore come twice in one batch,
+  once per language: the first item creates the object, the second adds its translation, and a
+  repeated run reports both as `unchanged`. **Attributes that cannot be translated**
+  (`can_translate` off) are shared by every translation: given in another language than the
+  object's initial one, a value equal to the initial language's is left out, a different one makes
+  the item an error ("set it in the initial language"), because writing it would change every
+  translation.
+
+  **Batches.** Items run in order, each on its own: its own checks, its own transaction (a create
+  or an update is committed before the next item starts). **An item that fails does not stop the
+  batch**: it is reported with `outcome: "error"`, the items before it stay written and the items
+  after it still run. A parent created by an earlier item can be named by a later item's
+  `parent_remote_id`; in a dry run the planned parent counts (`parent_planned: true`, its create
+  right is checked on the real run). More items than `[ToolSettings] ContentWriteMaxItems` are
+  refused before anything is read or written (`max_items` in the answer).
+
+  **Dry run.** `dry_run: true` runs every check and comparison and reports the outcome each item
+  would have (`create`, `update` with `changed_attributes`, `unchanged`, `skip`, `error`) with
+  `performed: false`; nothing is written, audited or invalidated, and placement steps are listed
+  with `planned: true`.
+
+  **Placement** (`additional_parent_node_ids`, `additional_parent_remote_ids`, `hidden`,
+  `priority`, `section_id`, also on `create`): applied after the content is written, and on an
+  existing object only where the current state differs, so a repeated upsert runs no step. Each
+  step goes through the tool that owns it, with that tool's checks, confirmations and audit entry:
+  `exp_location_write` `add_location` (only locations that are missing; none is removed), `hide` /
+  `unhide`, `set_priority`, and `exp_content_meta_write` `set_section`. Every step is reported in
+  `placement` (`step`, `performed`, and `error` when it was refused, e.g. a subtree that needs
+  `confirm_nodes`); a refused step does not undo the content written before it, and does not
+  change the item's `outcome`.
 - `delete`: `action`, `node_id`, `object_id`, `name`, `affected_nodes`,
   `move_to_trash`, `performed`. Permission: `content/remove` on the object,
   then the kernel's own removal check (below).
+- `prune`: `action`, `siteaccess`, `scope` (`parent_node_id`, `parent_name`, `class_identifiers`,
+  `remote_id_prefix`, `keep_given`), `performed`, `skipped`, `kept`, `deferred`, `max_removals`;
+  without confirmation also `count`, `plan_hash`, `candidates`, `confirmation_required`, `message`; with it
+  `count_removed` and `removed`. See [prune](#prune-remove-what-the-source-no-longer-has) below.
 
 Safety rules:
 
@@ -1539,31 +1748,292 @@ Safety rules:
 - **Unknown attribute identifiers are an error**, with the list of valid
   ones in `available`. The kernel would otherwise ignore them silently and
   report success.
-- `create` and `update` need at least one entry in `attributes`.
+- `create` and `update` need at least one entry in `attributes`; for `update`, at least one that
+  is not `null`.
+- **Moves never happen implicitly.** `upsert` reports a different parent (`parent_differs`)
+  instead of moving, and placement only adds locations.
 - A failed update points at `var/log/error.log` (a required attribute is
   missing or a datatype rejected a value).
+
+#### prune: remove what the source no longer has
+
+The second half of a feed import: after the `upsert` of everything the source carries, `prune`
+moves to the **trash** the objects that came from the same source earlier and are gone from it.
+
+**Scope.** Every part is required. A candidate is a **published** object
+
+- of the class `class_identifier` (or one of `class_identifiers`),
+- whose remote id starts with `remote_id_prefix` (compared case-sensitively),
+- that has a location below `parent_node_id` (the node itself is not part of the scope; node 1,
+  the root of the tree, is refused),
+- and whose remote id is **not** in `keep_remote_ids`.
+
+Refused before anything is read: a class that has an `ezuser` attribute or is
+`site.ini [UserSettings] UserClassID` / `UserGroupClassID` (user accounts and user groups are never
+pruned; `exp_user_write` owns them), a prefix shorter than 3 characters, and a prefix of
+**hexadecimal digits only**. The kernel gives every object a remote id of 32 hexadecimal digits (an
+md5 hash) unless an import sets one, so a prefix like `a3f` would also match, by chance, about
+one in 4096 of the kernel-made remote ids in the subtree. A prefix with one
+character outside `0-9a-f` (`feed-`, `news_`) cannot match them. Choose the prefix when the import
+assigns its remote ids, and keep it to that import.
+
+**The keep list.** `keep_remote_ids` is required. An **empty list does not happen by accident**:
+leaving the argument out is refused, and `[]` must be given explicitly; the dry run then warns
+that every object in scope is a candidate. A non-empty list of which no entry starts with the
+prefix is refused (it would keep nothing; usually the wrong ids). Entries without the prefix are
+ignored, with a warning that counts them. More entries than `[ToolSettings]
+ContentWritePruneKeepMax` (default 5000) are refused (`keep_max`).
+
+**Skipped, with the reason** (`skipped`: the object fields plus `reason`, `message`):
+
+| `reason` | When |
+|---|---|
+| `outside_scope` | The object also has a location outside the subtree (`outside_node_ids`). Removing the object would take that location too, so the object is left entirely; remove that location first (`exp_location_write`) if it should go |
+| `has_children` | A node below one of its locations holds an object that is not removed in this call (`blocking_object_ids`, at most 20). Removing the node would take it along. Candidates below candidates are fine: they are removed first |
+| `write_account` | The write account's object or a group above it |
+| `scope_root` | The object is the subtree root itself (with another location inside the subtree) |
+| `no_permission` | `canRemove()` of a location is false for the write account (the `content/remove` policy) |
+| `not_removable` | The kernel's removal check refuses (as for `delete`: pending object, a node below that may not be removed, more than `[RemoveSettings] MaxNodesRemoveSubtree`) |
+| `no_trash` | The kernel would remove the object for good instead of moving it to the trash (`subtreeRemovalInformation()` says `move_to_trash: false`); prune never purges |
+| `gone`, `changed` | Confirmed run only: the object was no longer published, or its remote id or class changed, when its turn came |
+| `not_removed`, `error` | Confirmed run only: the kernel did not move the object to the trash (a workflow stopped `content/delete`), or threw; an `error` stops the run |
+
+Objects in `keep_remote_ids` are counted in `kept`, not listed.
+
+**Flow.** A call without `confirm_objects` writes nothing: it lists the `candidates` (`object_id`,
+`remote_id`, `name`, `class_identifier`, `main_node_id`, `node_ids`) in the order they would be
+removed (deepest first), the `skipped` ones, their `count` and their `plan_hash` (sha1 of the sorted
+object ids, joined by commas). The permission (`canRemove()` of
+every location) and the kernel's removal check are part of that list, so they are checked for
+every candidate before anything is removed. The objects below each candidate (for `has_children`)
+come from one listing of the subtree, not one query per candidate. At most `[ToolSettings] ContentWritePruneMax`
+(default 50) objects are listed; the rest is counted in `deferred` and taken by the next call (a
+parent whose children are deferred waits as well).
+
+A call with `confirm_objects` equal to that `count` **and** `confirm_plan` equal to that `plan_hash`
+computes the list again and removes exactly that list, one object after the other. A different
+count or hash is refused with `error` and the new list (count and hash), nothing removed: the hash
+catches a candidate that left the scope while another one entered, which the count alone would not.
+One of the two confirmations without the other is refused as well. **Right before each
+removal** the object is checked again: still published, same remote id prefix and class, every
+location still inside the subtree, nothing below it that stays, `canRemove()` and the removal check.
+Then all its locations go to the trash through the kernel's `content/delete` operation (or
+`eZContentOperationCollection::deleteObject()` without it), the path `content/removeobject` takes
+for the administration's remove button; workflows on `content/delete` run. The object is counted as
+`removed` only when it is in the trash afterwards (status archived); `exp_trash` lists it and
+`exp_trash_write` restores it. Every removal is an audit entry `content.prune` (`object_id`,
+`remote_id`, `class_identifier`, `node_ids`, `parent_node_id`). Removing an object takes its
+translations along; the search index is updated by the kernel's delete path (or queued with
+`[SearchSettings] DelayedIndexing`).
+
+#### Rich text input: html and markdown
+
+With `format` `html` or `markdown`, the value of an XML text attribute (`ezxmltext`, the only
+XML text datatype of this kernel) is converted by `expMcpRichTextConverter` into the internal
+XML that `eZXMLTextType::fromString()` stores. A caller does not need to know that format.
+
+How it is converted:
+
+1. Markdown becomes HTML (`expMcpMarkdownToHtml`, an own implementation, no library). Raw HTML
+   inside the Markdown passes through and is treated exactly like `html` input from here on.
+2. The HTML is sanitized and normalized (`expMcpHtmlSanitizer`): parsed by libxml with
+   `LIBXML_NONET`, an explicit UTF-8 hint and no DTD or external entities, so unclosed and
+   misnested tags are repaired. Removed with their content: `script`, `style`, `iframe`,
+   `object`, `embed`, `applet`, form controls, `audio`/`video`/`canvas`, `svg`, `math`,
+   `template`, `noscript`, the document head. Removed attributes: event handlers (`on*`) and
+   everything not listed below. Removed URLs: every scheme other than `http`, `https`, `mailto`,
+   `ftp`, `ftps`, `tel`, `ezobject`, `eznode` -- so `javascript:`, `vbscript:` and `data:` -- also
+   when hidden by entities, case or whitespace; a link keeps its text, an image goes. `b`/`i`
+   become `strong`/`em`, `div`, `section` and similar containers dissolve into paragraphs,
+   `span`, `font`, `ruby` and similar wrappers dissolve, keeping their text. Named references
+   libxml does not know (the ones HTML5 added, `&check;`, `&colon;`, `&NewLine;`) are decoded
+   like the known ones; invalid character references and characters (NUL, surrogates, control
+   characters, noncharacters) are removed with a warning.
+3. The result is adapted to what the Online Editor sends (`expMcpEzoeHtmlAdapter`, see the table)
+   and parsed by the kernel's own parser for that: `eZOEInputParser`, the one the Online Editor
+   uses when an editor stores an XML block, with the schema of the running siteaccess
+   (`content.ini`, `ezxml.ini`). It needs the `ezoe` extension to be active. Without it the value
+   is refused with an error; there is no fallback to the kernel's simplified XML parser, which
+   does not know `u`, `sub`, `sup`, `pre`, `thead` or `tbody` and would drop them.
+
+Nothing is dropped silently. Every removal and every construct the XML cannot hold is a
+`warning`. Parser messages are passed on: syntax and schema messages (the parser moved or removed
+markup) as warnings, data messages (a link to an object or node that does not exist, an invalid
+e-mail address, a class not allowed by `content.ini`) as errors. Those messages come from the
+kernel's translation files and are in the language of the siteaccess.
+
+The text is checked twice, whitespace ignored. The sanitizer compares the text of the HTML source
+-- without comments and without the elements it removes with their content -- with the text it
+read; libxml may stop early (elements nested 256 levels deep) or let an unclosed `<script>`,
+`<style>` or `<textarea>` swallow everything after it, and that is an error, not an empty
+attribute. Then the text of the XML is compared with the text that went into the XML text
+parser: any difference
+is an error, and the value is not written.
+
+Limits, each refused with an error rather than cut: a text above `[RichText] MaxInputBytes`
+(default 1 MB); HTML nested deeper than 100 elements. In Markdown, block quotes and lists nest
+at most 32 levels (together) and link or image labels 32 levels; deeper markers stay text, with
+a warning. These keep the work linear and the recursion of all three parsers bounded.
+
+| Input (HTML, or what the Markdown becomes) | Stored as |
+|---|---|
+| `p`; text outside a block | `paragraph` |
+| `h1`-`h6` | `header` in nested `section`s, as the editor does |
+| a heading inside a list item, table cell or quote | a paragraph with `strong` text (warning): XML headings open sections and the parser would drop them there |
+| `strong`, `b` / `em`, `i` | `strong` / `emphasize` |
+| `u`, `sub`, `sup`, `s`/`del`/`strike` | custom tags `underline`, `sub`, `sup`, `strike` when enabled in `content.ini [CustomTagSettings] AvailableCustomTags[]`; otherwise the text without the formatting (warning) |
+| `blockquote` | block custom tag `quote` when enabled, otherwise its content (warning) |
+| `br` | `line` elements |
+| `pre` (with or without `code`) | `literal`, line breaks kept, inner markup flattened (warning when there was any) |
+| inline `code` | plain text (warning): the XML has no inline code |
+| `ul`, `ol`, `li`, nested | `ul`, `ol`, `li`; an `ol` start number other than 1 is lost (warning) |
+| `table`, `thead`, `tbody`, `tr`, `th`, `td` (`colspan`, `rowspan`) | `table`, `tr`, `th`, `td`; `thead`/`tbody` dissolve; `caption` becomes a paragraph before the table (warning) |
+| `hr` | removed (warning): no counterpart |
+| `a href` external, `mailto:` | `link` with `url_id` (the URL registered in `ezurl`) and `anchor_name` for a `#fragment`; `title` and `target` (`_blank`, `_self`, `_parent`, `_top`) kept |
+| `a href="ezobject://ID"` / `"eznode://ID"` / `"eznode://url/alias"` | `link object_id` / `node_id` (a path is resolved to its node); a target that does not exist is an error. The scheme may be in any case; anything else after `ezobject://` / `eznode://` (`ezobject://abc`, an empty `eznode://`) is an error, so it is never stored as an external URL |
+| `a href="/content/view/full/ID"` | as `eznode://ID`, so the link survives a changed URL alias. Other site-relative URLs are stored as URLs |
+| `a href="#name"`, `a name="name"` | `link anchor_name`, `anchor` |
+| `img src="ezobject://ID"` / `"eznode://ID"` | `embed` (view `embed`) of that object, e.g. an image object; one that does not exist or is in the trash is an error, and so is a non-numeric id |
+| `img` with any other `src` | with `[RichText] ImageParentNodeID` set and a source `[FileImport]` allows: an image object below that node, embedded as above ([File sources](#file-sources-files-images-and-media)). Otherwise, or when the source is refused: a `link` to the image URL with the alt text (or the URL) as text (warning): the XML shows only images that are content objects. Inside a link: the alt text |
+| characters outside the Basic Multilingual Plane (emoji) | kept. The kernel parser would replace them by a space; the converter swaps them for private-use characters around the parser |
+
+Links to external URLs: the stored XML refers to them by `url_id`, so converting registers each
+URL in `ezurl` (`eZURL::registerURL()`, one row per distinct URL, reused when it exists) -- the
+same thing the Online Editor does when it validates input. The link relations
+(`ezurl_object_link`, object relations) are written when the object is published. A dry run
+of the conversion (`expMcpRichTextConverter::convert(..., array( 'dry_run' => true ))`)
+checks links without registering them; its XML has no `url_id` and is not for storing.
+
+**Markdown subset.** Supported, following CommonMark where it matters:
+
+- ATX headings (`#` to `######`, optional closing `#`s) and setext headings (`===`, `---`)
+- paragraphs; hard line breaks (two trailing spaces or a trailing backslash)
+- emphasis and strong emphasis with `*` and `_` (flanking rules, intraword `_` is no emphasis,
+  nesting, `***both***`)
+- inline code with backtick runs of any length
+- fenced code blocks (```` ``` ```` and `~~~`, info string ignored) and indented code blocks
+- links: inline `[text](url "title")`, reference links `[text][ref]`, `[text][]`, `[ref]` with
+  definitions `[ref]: url "title"`, autolinks `<https://...>` and `<name@example.org>`, bare
+  `http(s)://` and `www.` URLs
+- images `![alt](src "title")` -- see the table for what the XML makes of them
+- block quotes, nested, with lazy continuation lines
+- bullet (`-`, `*`, `+`) and ordered (`1.`, `1)`) lists, nested by indentation, tight and loose
+- GFM tables (alignment colons accepted and ignored, `\|` for a literal pipe, short rows padded)
+- thematic breaks (`---`, `***`, `___`) -- removed with a warning, see the table
+- backslash escapes of ASCII punctuation; HTML entities (`&copy;`, `&#169;`, `&#xA9;`)
+- raw HTML: blocks (a line starting with a block tag or a comment, up to the next blank line)
+  and inline tags
+
+Not supported, kept as text: footnotes, task list markers, strike-through with `~~` (use
+`<del>`), definition lists, math.
+
+#### File sources: files, images and media
+
+An attribute of datatype `ezimage`, `ezbinaryfile` or `ezmedia` takes, instead of the
+`fromString()` text, an object
+
+```json
+{ "photo": { "source": "/srv/import/team.jpg", "alt": "The team", "filename": "team-2026.jpg" },
+  "manual": { "source": "https://media.example.org/manual.pdf" } }
+```
+
+- `source` (required): an absolute local path or an `http`/`https` URL. **Refused unless the
+  configuration allows it**: a path only below `[FileImport] AllowedDirectories[]`, a URL only
+  from a host on `[FileImport] AllowedHosts[]`; both lists are empty by default. The rules
+  (resolved links, public addresses only, pinned connection, redirects, size cap, sniffed type)
+  are in [configuration](configuration.md#fileimport) and [security](security.md#file-sources-ssrf).
+- `alt`: the alternative text, `ezimage` only. Not given: a new image has none, an update keeps
+  the stored one.
+- `filename`: the original file name to store. Not given: the name of the source (the last
+  path segment of the final URL). Path separators, control characters and `|` are replaced, and
+  the extension always follows the sniffed type (`photo` with a JPEG becomes `photo.jpg`; a type
+  added by an administrator without a known extension gets `.bin`, so `x.php` becomes `x.php.bin`).
+- Not with `format` `serialized`; a `{"source": ...}` value for another datatype is an error.
+
+Every source is checked before anything is written (a refusal is an error of that attribute,
+`checked before anything was written`). The file is read only after the permission check of the
+write it belongs to, into a temporary file below the siteaccess's VarDir cache
+(`<VarDir>/cache/expmcp/file-import/`), and handed to the datatype's own `fromString()` -- the
+image alias handler (`eZImageAliasHandler::initializeFromFile()`) for `ezimage`, the regular-file
+path of `ezbinaryfile`/`ezmedia` -- as the editor's upload would be. The temporary files are
+removed after every item, whatever happened.
+
+The answer lists each file value in `files`: `attribute`, `source`, `sha1`, `bytes`, `mime`,
+`filename`, `outcome` (`changed`, `unchanged`, or `planned` in a dry run). In a **dry run**
+nothing is downloaded or copied: a local file is checked and hashed in place (so `unchanged` is
+exact), a URL is checked up to its resolved addresses and counts as a change (`note`: compared
+after the download).
+
+**Order of a write.** Rich text is first converted in **plan mode**: link URLs are checked but
+not registered in `ezurl`, images are only checked (no download, no image object; a local file is
+hashed in place and an existing image object found by it is used read-only). Then the write's own
+checks run -- remote id taken, fixed ids, `content/create` under the parent (`create`, a new
+upsert item), `content/edit` (`update`, an existing upsert item), `if_exists: skip`. Only after
+them, file values are downloaded and rich text is **converted for real** (URLs registered, images
+fetched, image objects created or reused). For an existing upsert item the comparison uses the
+plan-mode XML first; only attributes that differ there are converted for real and compared again
+before a version is written (an image found again by its content then compares equal). So a
+refused write, a skipped item and an item whose rich text is equal in plan mode leave no image
+objects and no `ezurl` rows behind and download nothing. Once the real conversion ran, image
+objects stay even if the write itself is then rejected by the datatype; the next run reuses them.
+
+**Images in rich text.** With `[RichText] ImageParentNodeID` set, an image of `html`/`markdown`
+input (`<img src>`, `![alt](src)`) whose source `[FileImport]` allows becomes an object of
+`[RichText] ImageClass` (default `image`) below that node: its first `ezimage` attribute takes the
+file with the alt text, its `name` attribute (or first `ezstring`) the alt text or the file name.
+The text embeds it (`ezobject://ID`). Before anything is created, `content/create` of that class
+below that node is checked through the kernel (`checkAccess('create')` of the parent, as for
+`create`). **Deduplicated**: the object gets the remote id `expmcp-img-<sha1 of the file>`; an
+object with that remote id is reused, not created again, so the same picture in many texts or
+runs is stored once (an unchanged text then compares as `unchanged`). An object with that remote
+id that is not published (draft, trash), is of another class than `ImageClass`, or that the
+write account may not read (`content/read`) is a refusal and not embedded. A local path in `src` may be percent-encoded (Markdown encodes spaces).
+
+The answer lists each image in `images`: `src`, `action` (`create`, `reuse`, `refused` with
+`reason`) and `object_id`. **A refused image is never silent**: it stays a link to its URL, as
+without the setting, with the warning `Image '<src>' not embedded (<reason>); it became a link to
+its URL.` A relative `src`, a source not on the lists, a private address, a type that is no
+image, a missing node or class, a missing permission -- each is a `reason`. In a dry run, or for
+an item that is skipped (`if_exists: skip`), nothing is downloaded or created: local files are
+hashed in place (`create` or `reuse`), a URL is planned as `create (or reuse after download)`,
+refusals are reported; images that would be created stay links in the dry-run XML.
 
 ### exp_class_write
 
 | Argument | Type | Used by | Meaning |
 |---|---|---|---|
-| `action` | `set_field` \| `add_attribute` \| `remove_attribute` \| `set_attribute_field` \| `create` \| `export` | all, required | Operation |
-| `class_identifier` | string | all, required | Class to change; `create`: the identifier of the new class, equal to the definition's |
+| `action` | `set_field` \| `add_attribute` \| `remove_attribute` \| `set_attribute_field` \| `create` \| `export` \| `delete` \| `add_to_group` \| `remove_from_group` \| `group_create` \| `group_rename` \| `group_delete` \| `set_name` \| `set_attribute_name` \| `set_description` \| `remove_translation` \| `set_main_language` | all, required | Operation |
+| `class_identifier` | string | all but `group_*` | Class to change; `create`: the identifier of the new class, equal to the definition's |
 | `field` | enum | set_field | One of `contentobject_name`, `url_alias_name`, `is_container`, `always_available`, `sort_field`, `sort_order` |
 | `value` | string | set_field, set_attribute_field | New value; for `is_searchable` one of `1`/`0`/`true`/`false`/`yes`/`no` |
-| `attribute_identifier` | string | add/remove_attribute, set_attribute_field | Attribute identifier |
+| `attribute_identifier` | string | add/remove_attribute, set_attribute_field, set_attribute_name, set_description | Attribute identifier (set_description: the attribute's description instead of the class's) |
 | `attribute_field` | enum | set_attribute_field | Attribute field to set; currently only `is_searchable` |
 | `datatype` | string | add_attribute | Datatype string, e.g. `ezstring` |
-| `name` | string | add_attribute | Display name. Default: the identifier |
+| `name` | string | add_attribute, set_name, set_attribute_name, group_create, group_rename | add_attribute: display name, default the identifier; set_name / set_attribute_name: the name in `language`; group_create / group_rename: the group name |
 | `is_required` | boolean | add_attribute | Default `false` |
-| `confirm_objects` | integer | remove_attribute | The object count a previous unconfirmed call reported |
+| `confirm_objects` | integer | remove_attribute, delete | The object count a previous unconfirmed call reported |
 | `fields` | object | add_attribute | Raw attribute fields: `data_int1`-`4`, `data_float1`-`4`, `data_text1`-`5`, `data_text_i18n` (text, or locale => text), `serialized_data_text`, `category`, `is_searchable`, `is_information_collector`, `can_translate`, `placement` |
 | `serialized` | string | add_attribute | The `<attribute>` element of the class package format; its datatype parameters are applied by the datatype (`unserializeContentClassAttribute()`). Explicit `fields` win |
 | `definition` | object | create | The class definition as `export` returns it (the `classes/<id>.json` format of a dataset package): class fields, names, groups, attributes with their raw fields and/or `serialized` |
 | `class_id` | integer | create | The id of the new class, only if free. Default: a new id |
+| `group` | string | add_to_group, remove_from_group, group_rename, group_delete | Class group by numeric id or by name (a name two groups share is refused; give the id) |
+| `language` | string | set_name, set_attribute_name, set_description, remove_translation, set_main_language | Locale, e.g. `eng-GB`; it must exist in the installation (the error lists the ones that do) |
+| `description` | string | set_description | The description in `language`; empty clears it |
 
 Permission: the write account needs `class/update`; otherwise the error
-suggests `exp_role_describe` with that login.
+suggests `exp_role_describe` with that login. The class module defines no
+policy functions of its own: its views (`class/edit`, `class/removeclass`,
+`class/groupedit`, `class/removegroup`, `class/translation`) are guarded by
+access to the module, which a `class/*` policy grants, and so is every
+action here, `delete` included.
+
+The actions that change groups, names or languages are refused while the
+class is open in the class editor (a version 1 exists) or waits for its
+object update (version 2): saving the edit stores the editor's copy over the
+defined class, with its groups and names, and would undo the change. The
+error says who last changed the copy and when, `pending_versions` lists it.
+Finish or discard the edit in the class editor first. Answers of the
+`delete`, group and language actions carry `siteaccess`.
 
 Results:
 
@@ -1605,6 +2075,67 @@ Results:
   related classes by identifier). It leaves out the site URL and the
   creator's and modifier's login. For reading a class, `exp_class_describe` is
   the read tool; `export` exists so that `create` can be fed elsewhere.
+- `delete`: deletes the class and **every object of it** with all versions,
+  translations and locations, irreversibly and without going to the trash,
+  through `eZContentClassOperations::remove()` as the `class/removeclass`
+  view does (it also removes the class's group links and an editor copy).
+  First call: `performed: false`, `affected_objects`, `groups`,
+  `confirmation_required: true`, `message`; repeat with
+  `"confirm_objects": <count>` (required even when it is 0). Refused, with
+  `reasons`, for classes the kernel depends on: the ones site.ini
+  `[UserSettings] UserClassID` / `UserGroupClassID` name, classes with an
+  `ezuser` attribute (their objects are accounts), the classes of the write
+  account and of the anonymous user (`[UserSettings] AnonymousUserID`), a
+  class waiting for its object update, and what the kernel's own
+  `removableInformation()` reports (a class used by a top-level node, an
+  attribute whose datatype forbids removal). Settings that name the class
+  without the kernel depending on it -- upload.ini `[CreateSettings]
+  DefaultClass` / `MimeClassMap`, `[LocationSettings] ClassList`, content.ini
+  `[RelationGroupSettings] <Group>ClassList` -- come back as `warnings`.
+  A class open in the class editor can be deleted; the answer says that the
+  edit goes with it (`note`).
+  The kernel removes the objects one by one, then the class; the tool runs
+  all of it in one database transaction (eZDB nests the kernel's own
+  transactions inside it). When it fails, the answer is `performed: false`
+  with the kernel's message in `error`, `rolled_back` (false only when
+  site.ini `[DatabaseSettings] Transactions` is not `enabled`),
+  `affected_objects`, `remaining_objects` (counted again after the failure)
+  and `partially_deleted`. That is `true` whenever objects were at stake:
+  a rollback restores the database, but not the stored files, search index
+  entries and caches the objects handled before the failure already lost. A
+  `note` says what to check (reindex the class, its files, or how many
+  objects are gone) before repeating.
+- `add_to_group` / `remove_from_group`: `action`, `class`, `group` (`id`,
+  `name`), `performed`, `groups` (the class's groups afterwards). Adding to a
+  group the class is in already answers `performed: false` with a `message`;
+  removing from a group it is not in, or from its only group, is refused (a
+  class keeps at least one group, as in the class editor).
+- `group_create`: `action`, `performed`, `group` (`id`, `name`). A name
+  another group has is refused. The id is always a new one.
+- `group_rename`: also renames the group name copied into the class links
+  (as `class/groupedit`); `before`, `after`. A name another group has is
+  refused. Settings name groups by id and are not affected.
+- `group_delete`: deletes an **empty** group only (`class/removegroup` would
+  delete the classes that are in no other group; this tool refuses instead
+  and lists them in `classes`, editor copies included). The group site.ini
+  `[UserSettings] UserClassGroupID` names is refused; content.ini
+  `[ClassGroupIDs]` entries for it come back as `warnings`.
+- `set_name` / `set_attribute_name` / `set_description`: `action`, `class`,
+  (`attribute_identifier`), `language`, `before` (null when there was none),
+  `after`, `performed`. `set_name` in a language the class has no name in
+  adds that language to the class (`new_language: true`); attribute names and
+  descriptions are only set in languages the class has a name in. A name must
+  not be empty.
+- `remove_translation`: removes the class name and description and every
+  attribute name, description and `data_text_i18n` of the language
+  (`eZContentClass::removeTranslation()`, as `class/translation`).
+  `languages` lists what is left. The main (always-available) language, the
+  initial language and the last language are never removed.
+- `set_main_language`: makes the language both the initial language and the
+  always-available language of the class and its attributes, as
+  `class/translation` "Update initial language" does. `before` and `after`
+  carry `main_language` and `initial_language`. The language must be one the
+  class has a name in.
 
 ### exp_user_write
 
@@ -1819,7 +2350,73 @@ Name the object with `node_id`, `object_id` or `remote_id`.
 | `add_relation` / `remove_relation` | `to_object_id` | `addContentObjectRelation` / `removeContentObjectRelation` (common relations) | edit on the object, read on the related one |
 | `remove_drafts` | `version` (optional), `confirm: true` | `eZContentObjectVersion::removeThis()` | `canVersionRemove` (content/versionremove) per draft |
 | `restore_version` | `version`, `confirm: true` | `copyRevertTo()` (content/history) then the publish operation | edit, and edit of the version's language |
+| `remove_archived_versions` | `keep` (default 0), `confirm_versions` | `eZContentObjectVersion::removeThis()` per version, as content/history removes the ticked ones | edit (content/history needs it), and `canVersionRemove` (content/versionremove) on **every** version, checked before anything is removed |
+| `set_remote_id` | `new_remote_id` | `setAttribute( 'remote_id' )` + `sync()`, then the publish operation's `registerSearchObject` step | edit |
+| `add_translation` | `language`, `source_language` (default: the initial language), `attributes` | `createNewVersionIn( language, source_language )` (content/edit with a new language), values by `fromString()`, then the publish operation | edit **in the target language** (`checkAccess( 'edit', ..., language )`, as content/edit's `canEdit( ..., EditLanguage )`), so a `Language` limitation applies |
+| `republish` | | the publish operation for the current version (as `eep contentobject republish`) | edit |
 | `reindex` | | `eZSearch::addObject()` | edit |
+
+Every answer names the `siteaccess` it ran on.
+
+**`remove_archived_versions`** removes only versions in status *archived*: never the published
+(current) version, drafts (`remove_drafts`), pending or rejected ones. `keep` keeps that many of the
+newest archived versions, newest by modification time as the kernel's own history limit counts them. The
+call without `confirm_versions` changes nothing and answers `versions` (the numbers), `affected_versions`
+(the count), `kept`, `current_version` and `history_limit`; repeating it with `"confirm_versions"` equal to
+the count removes them in one transaction, rolled back as a whole on a database error. A version the
+account may not remove refuses the whole call. A version marked archived that is nevertheless the
+object's `current_version` (inconsistent data) is never removed; it is listed in `skipped_current` with
+a `warning`.
+`history_limit` is content.ini `[VersionManagement]` `DefaultVersionHistoryLimit`, or
+`VersionHistoryClass[<class id>]` for the object's class (never below 2): the kernel itself removes the
+oldest archived version whenever a new version would exceed it, so archived versions never pile up beyond
+that limit; this action removes earlier. `DeleteDrafts` and the drafts cleanup durations of the same
+group concern drafts, not archived versions.
+
+**`set_remote_id`** changes the remote id of the **object** (`ezcontentobject.remote_id`); the remote ids
+of its nodes stay as they are (no action changes those). `remote_id` names the object to change, as in
+every action; the new value is `new_remote_id`. The value must be 1 to 100 characters (the column is
+`varchar(100)`), valid UTF-8, without whitespace or control characters. The edit right is checked
+before the value is looked up, so an account without it learns nothing about other objects' remote ids.
+The column is unique: a value another object holds is refused with that object's id (MySQL compares it
+case-insensitively). If the write fails anyway (another process took the value in the meantime, or any
+other database error), it is rolled back and the answer has `performed: false` with the reason; the
+value is read back after the write and a mismatch is reported the same way. The search
+index entry is updated through the kernel's `registerSearchObject`, so with site.ini `[SearchSettings]
+DelayedIndexing` it is queued for the indexcontent cronjob (`search_index`: `queued` or `indexed`).
+Anything outside the CMS that refers to the old remote id (an import that matches by it, a package)
+no longer finds the object.
+
+**`add_translation`** creates a new version in `language` with the values of `source_language` copied,
+as the admin does when an editor picks a new language and a language to copy from, and publishes it
+(workflow triggers of `content/publish` run; a workflow that holds the version leaves it a draft, and the
+answer says so with `draft_version`). The language must be a content language of the installation and not
+yet one of the object's translations (edit an existing translation with `exp_content_write`). `attributes`
+overrides values of the new translation in the `fromString()` form; only **translatable** attributes can
+be set, because a non-translatable attribute holds one value for all translations (the kernel copies it
+from the initial language) -- such an identifier, an unknown one or a value that is not text is refused
+before anything is created. A value the datatype refuses removes the new version again and is reported in
+`errors`. Creating the version removes the oldest archived version when the history limit is
+reached, as every new version does (see above); the answer lists such versions in
+`history_removed_versions`, also when the call is refused afterwards. If the version cannot be created,
+the transaction is rolled back. Asynchronous publishing is switched off for the call, as for
+`republish`.
+
+**`republish`** runs `content/publish` again for the current version: no new version is created. The
+operation rebuilds the object names and the URL aliases of every node (`publishNode`), clears and
+regenerates the view cache and registers the search index entry (`search_index`: `queued` with
+`DelayedIndexing`, else `indexed`). It also sets the object's `modified` time to now (answered as
+`modified`), runs the `pre_publish`/`post_publish` workflow triggers and creates a notification event,
+as every publish does. Refused for an object without a main node (never published), and for an object
+that already has a pending or queued version (an approval or the publishing queue is busy with it).
+
+The operation first sets the current version to *pending* and only at its end back to *published*.
+content.ini `[PublishingSettings] AsynchronousPublishing` would leave it queued until the publishing
+daemon runs, so it is switched off for the call (`ezpContentPublishingBehaviour`; the previous behaviour
+is restored afterwards). A `pre_publish` workflow that defers (such as an approval) can still stop it
+half-way: then the answer has `performed: false`, `version_status` 2 and says that the version was
+**left pending**. It is still the current version and the site keeps showing it; finish the workflow in
+the administration interface (collaboration / approval), which publishes it again.
 
 ### exp_url_write
 
@@ -1958,6 +2555,25 @@ of `[Dataset] ToolSliceSeconds`: until `done` is true the answer carries `run_id
 imported objects). A refused import (`refused` by the preflight) writes nothing. A failing step is
 rolled back and answered with `failed_step` and `error`; the next call with the `run_id` tries it
 again, and after three failures of one step the run ends with `done: true` and `error`.
+
+### exp_index_write
+
+Repairs the Solr index of the server's siteaccess. Registered behind the write gate and only where
+ezfind is active; in the profiles `content`, `system` and `all`. Every action needs the policy
+**`mcp/index`** of the write account (a policy function of the module `mcp` that no view uses; it
+exists for this tool). Every completed action writes an `AUDIT index.<action>` line naming the core
+and the siteaccess. Answers carry the same `siteaccess`, `solr`, `installation_id` and
+`not_looked_at` as [`exp_index_check`](#exp_index_check). Neither tool is available through the
+in-process bridge; both refuse there.
+
+| Action | Arguments | Does |
+|---|---|---|
+| `reindex` | `object_ids`, or `node_id` (with `subtree: true` the whole subtree; then `confirm_count` = the number of objects a first call reports: published, with a main location there, not excluded, no user accounts) | `eZSearch::addObject()` per object, one commit at the end. At most `[ToolSettings] IndexReindexMax` (default 50) objects per call; a larger subtree becomes a content job where the kernel has a `reindex` job type (after the same `confirm_count`; the first answer says `as_job`), and is refused at once otherwise (the answer names `exp_index_check` drift with `object_ids`, and `extension/ezfind/bin/php/updatesearchindexsolr.php`). Objects ezfind would not index (missing, unpublished, without location, excluded class) and user accounts are skipped with the reason |
+| `remove_orphans` | the batch of `exp_index_check` drift: `parent_node_id`, `class_identifier`, `limit`, `offset`; `confirm_count` | Without `confirm_count`: a dry run listing the orphan documents and orphan child groups of the batch (`count`, up to 200 `candidates`). With `confirm_count` equal to the count found again now: each candidate is checked once more right before its delete (still in the core, still of this installation, not a user account, its object still not indexable in that language; a parent group still without parent) and deleted with its children (by `meta_guid_ms` restricted to the child types, and the `_root_` block). What is no longer an orphan is kept and reported under `items` with `kept_because`. A different count is refused |
+| `remove_document` | `document_id`, `confirm: true` | One document by its Solr id. Parent or child is decided by id and `meta_guid_ms`, not by `content_type_s` alone. Refused when it belongs to another installation, is of a user-account class, is the parent document of a published object in an indexed language (use `reindex`), is a child whose parent document is in the core (whatever the child's own fields say), or is of no known kind. A parent is deleted with its children; a child only when its parent is still missing right before the delete. Without `confirm` the answer says what would be deleted |
+
+The tool never writes into another core: the core is the one of `[SolrBase] SearchServerURI` for the
+siteaccess the server runs under.
 
 ## Generated service tools
 

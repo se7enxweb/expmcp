@@ -76,5 +76,8 @@ $FunctionList = array();
 $FunctionList['dashboard'] = array();
 $FunctionList['console'] = array();
 $FunctionList['dataset_export'] = array();
+// Not a view: the policy exp_index_write checks before it reindexes or
+// removes documents from the Solr index.
+$FunctionList['index'] = array();
 
 ?>

@@ -118,7 +118,7 @@ class expMcpServerFactory
 
         $builder = Server::builder()
             ->setServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                             $this->setting( 'ServerSettings', 'Version', '4.0.0' ) )
+                             $this->setting( 'ServerSettings', 'Version', '5.0.0' ) )
             ->setCapabilities( new ServerCapabilities(
                 tools: true,
                 toolsListChanged: false,
@@ -478,8 +478,8 @@ class expMcpServerFactory
         $classTool = new expMcpClassTool( ...$args );
         $this->addTool(
             $builder,
-            static fn( Closure $answer ) => static function ( ?string $filter = null, ?int $limit = null ) use ( $classTool, $answer ) {
-                return $answer( $classTool->runList( $filter, $limit ) );
+            static fn( Closure $answer ) => static function ( ?string $filter = null, ?int $limit = null, ?string $group = null, ?bool $groups = null ) use ( $classTool, $answer ) {
+                return $answer( $classTool->runList( $filter, $limit, $group, $groups ) );
             },
             name: 'exp_class_list'
         );
@@ -1010,6 +1010,27 @@ class expMcpServerFactory
             },
             name: 'exp_dataset_inspect'
         );
+
+        // Database against the Solr core of this siteaccess. The repairs are
+        // exp_index_write, behind the write gate.
+        $indexCheck = new expMcpIndexTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                ?int $node_id = null,
+                ?int $object_id = null,
+                ?string $remote_id = null,
+                ?int $parent_node_id = null,
+                ?array $class_identifier = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $indexCheck, $answer ) {
+                return $answer( $indexCheck->runCheck( $action, $node_id, $object_id, $remote_id, $parent_node_id, $class_identifier,
+                                                       $limit, $offset ) );
+            },
+            name: 'exp_index_check'
+        );
     }
 
     /**
@@ -1054,11 +1075,28 @@ class expMcpServerFactory
                 ?string $language = null,
                 ?bool $move_to_trash = null,
                 ?int $confirm_nodes = null,
-                ?string $format = null
+                ?string $format = null,
+                ?string $parent_remote_id = null,
+                ?string $if_exists = null,
+                ?array $items = null,
+                ?bool $dry_run = null,
+                ?array $additional_parent_node_ids = null,
+                ?array $additional_parent_remote_ids = null,
+                ?bool $hidden = null,
+                ?int $priority = null,
+                ?int $section_id = null,
+                ?array $class_identifiers = null,
+                ?string $remote_id_prefix = null,
+                ?array $keep_remote_ids = null,
+                ?int $confirm_objects = null,
+                ?string $confirm_plan = null
             ) use ( $contentWrite, $answer ) {
                 return $answer( $contentWrite->run(
                     $action, $parent_node_id, $class_identifier, $node_id, $object_id,
-                    $remote_id, $attributes, $language, $move_to_trash, $confirm_nodes, $format
+                    $remote_id, $attributes, $language, $move_to_trash, $confirm_nodes, $format,
+                    $parent_remote_id, $if_exists, $items, $dry_run, $additional_parent_node_ids,
+                    $additional_parent_remote_ids, $hidden, $priority, $section_id,
+                    $class_identifiers, $remote_id_prefix, $keep_remote_ids, $confirm_objects, $confirm_plan
                 ) );
             },
             name: 'exp_content_write'
@@ -1091,7 +1129,7 @@ class expMcpServerFactory
             $builder,
             static fn( Closure $answer ) => static function (
                 string $action,
-                string $class_identifier,
+                ?string $class_identifier = null,
                 ?string $field = null,
                 ?string $value = null,
                 ?string $attribute_identifier = null,
@@ -1103,12 +1141,16 @@ class expMcpServerFactory
                 ?array $definition = null,
                 ?int $class_id = null,
                 ?array $fields = null,
-                ?string $serialized = null
+                ?string $serialized = null,
+                ?string $group = null,
+                ?string $language = null,
+                ?string $description = null
             ) use ( $classWrite, $answer ) {
                 return $answer( $classWrite->run(
                     $action, $class_identifier, $field, $value,
                     $attribute_identifier, $datatype, $name, $is_required, $confirm_objects,
-                    $attribute_field, $definition, $class_id, $fields, $serialized
+                    $attribute_field, $definition, $class_id, $fields, $serialized,
+                    $group, $language, $description
                 ) );
             },
             name: 'exp_class_write'
@@ -1221,11 +1263,17 @@ class expMcpServerFactory
                 ?int $version = null,
                 ?bool $confirm = null,
                 ?int $confirm_nodes = null,
-                ?string $mode = null
+                ?string $mode = null,
+                ?int $keep = null,
+                ?int $confirm_versions = null,
+                ?string $new_remote_id = null,
+                ?string $source_language = null,
+                ?array $attributes = null
             ) use ( $metaWrite, $answer ) {
                 return $answer( $metaWrite->run(
                     $action, $node_id, $object_id, $remote_id, $section_id, $state_id, $subtree,
-                    $language, $value, $to_object_id, $version, $confirm, $confirm_nodes, $mode
+                    $language, $value, $to_object_id, $version, $confirm, $confirm_nodes, $mode,
+                    $keep, $confirm_versions, $new_remote_id, $source_language, $attributes
                 ) );
             },
             name: 'exp_content_meta_write'
@@ -1331,6 +1379,30 @@ class expMcpServerFactory
                 return $answer( $stateWrite->run( $action, $group_id, $state_id, $identifier, $translations, $priority, $confirm_objects ) );
             },
             name: 'exp_state_write'
+        );
+
+        // Reindex, and remove documents of this installation whose object
+        // is gone; policy mcp/index.
+        $indexWrite = new expMcpIndexTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                ?array $object_ids = null,
+                ?int $node_id = null,
+                ?bool $subtree = null,
+                ?int $parent_node_id = null,
+                ?array $class_identifier = null,
+                ?int $limit = null,
+                ?int $offset = null,
+                ?string $document_id = null,
+                ?int $confirm_count = null,
+                ?bool $confirm = null
+            ) use ( $indexWrite, $answer ) {
+                return $answer( $indexWrite->runWrite( $action, $object_ids, $node_id, $subtree, $parent_node_id, $class_identifier,
+                                                       $limit, $offset, $document_id, $confirm_count, $confirm ) );
+            },
+            name: 'exp_index_write'
         );
     }
 

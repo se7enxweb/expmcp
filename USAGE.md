@@ -23,12 +23,16 @@ specific answer.
 | Which INI files contribute to `ActiveExtensions`? | `exp_ini_resolve` | `{"file":"site.ini","block":"ExtensionSettings","setting":"ActiveExtensions"}` |
 | Which template renders the full view of a folder, and which override wins? | `exp_template_resolve` | `{"template":"node/view/full.tpl","conditions":{"class_identifier":"folder"}}` |
 | Which content classes exist? Is there a class for events? | `exp_class_list` | `{"filter":"event"}` |
+| Which class groups exist, and which classes are in Media? | `exp_class_list` | `{"groups":true}`, then `{"group":"Media"}` |
 | Describe the attributes of the article class. | `exp_class_describe` | `{"identifier":"article"}` |
 | What is below node 2, two levels deep? | `exp_content_query` | `{"parent_node_id":2,"depth":2}` |
 | Show me all articles below this folder. | `exp_content_query` | `{"parent_node_id":<node>,"class_identifier":["article"]}` |
 | What does this object contain right now? | `exp_content_get` | `{"node_id":<node>}` or `{"remote_id":"..."}` |
 | What does `fetch('content','list', ...)` return here? | `exp_fetch` | `{"module":"content","function":"list","execute":true,"parameters":{"parent_node_id":2}}` |
 | Is this object in the search index, and with which fields? | `exp_solr_query` | `{"q":"*:*","fq":["<field>:<value>"],"fl":["<field>",...],"limit":3}` (needs ezfind; field names depend on your Solr schema) |
+| Is this object indexed in every language, and is the index up to date? | `exp_index_check` | `{"action":"object","node_id":<node>}` (needs ezfind) |
+| What is missing, stale or orphaned in the index below this node? | `exp_index_check` | `{"action":"drift","parent_node_id":<node>,"limit":100}`, then again with `"offset"` = `next_offset` |
+| Remove the orphaned index documents of that batch. | `exp_index_write` | `{"action":"remove_orphans","parent_node_id":<node>,"limit":100}` (dry run), then the same with `"confirm_count":<count>`; write gate and `mcp/index` |
 | Show the last errors in `var/log/error.log`. | `exp_log_tail` | `{"file":"error.log","lines":50}` |
 | Why may the anonymous user not read this? Why was a write refused? | `exp_role_describe` | `{"login":"anonymous","module":"content","function":"read"}` |
 | What is in the trash? | `exp_trash` | `{}` |
@@ -65,6 +69,9 @@ they reported:
 |---|---|
 | "Create a folder 'Archive' below node 2." | `exp_content_write` `create` with `parent_node_id`, `class_identifier` and `attributes` (`{"name":"Archive"}`). Checked against `content/create` of the write account. Unknown attribute names are refused with the valid list |
 | "Change the title of node X." | `exp_content_write` `update`. Publishes a new version; reports `version_before` and `version_after` |
+| "Import these 30 articles; running it again must not duplicate anything." | `exp_content_write` `upsert` with `items` (each with `remote_id`, `class_identifier`, `parent_node_id` or `parent_remote_id`, `attributes`). First with `dry_run: true` to see the plan; a second run reports `unchanged` and publishes no new version. Existing objects are never moved (`parent_differs` warning) |
+| "Import these products with their pictures and data sheets." | `exp_content_write` `upsert`, image and file attributes as `{"source": "/srv/import/p1.jpg", "alt": "..."}` or `{"source": "https://media.example.org/p1.pdf"}` -- only from `[FileImport] AllowedDirectories[]` / `AllowedHosts[]` (off by default). A file with the same sha1 as the stored one is `unchanged`. With `[RichText] ImageParentNodeID`, images in `markdown`/`html` become image objects, reused by content; refused ones stay links with a warning |
+| "Remove the imported articles that are no longer in the feed." | `exp_content_write` `prune` with `parent_node_id`, `class_identifier`, `remote_id_prefix` (the prefix the import gave its remote ids, e.g. `feed-`) and `keep_remote_ids` (every remote id still in the feed). The first call lists the candidates and what it skips (`outside_scope`, `has_children`, ...) with a `count` and a `plan_hash`; the second with `"confirm_objects": <count>` and `"confirm_plan": "<plan_hash>"` moves them to the trash, at most `[ToolSettings] ContentWritePruneMax` per call. Removing everything in scope needs an explicit `keep_remote_ids: []` |
 | "Delete node X." | First call: `performed: false`, `affected_nodes: N` (the whole subtree) and the request to repeat with `"confirm_nodes": N`. Second call with that number deletes, to the trash by default. A single node without children is deleted at once. Refused, as the administration interface refuses it, when the write account may not remove every node of the subtree, an object in it is being published, or the subtree has more nodes than `content.ini [RemoveSettings] MaxNodesRemoveSubtree` |
 | "Restore what was just deleted." | `exp_trash` (`list`, read-only), then `exp_trash_write` `restore` with `object_id` (optionally `parent_node_id`). The write account needs `content/restore` and `content/create` for the class below the target node |
 | "Empty that object from the trash." | `exp_trash_write` `purge` needs `"confirm": true`; it is irreversible. `purge_all` empties the whole trash and asks for the count first (`confirm_objects`) |
@@ -75,6 +82,9 @@ they reported:
 | "Create an account for <name> in the editors group." | `exp_user_write` `create` with `login`, `password`, `email`, `parent_node_id` (the group node) and `attributes` (`first_name`, `last_name`). The password is hashed with the configured hash type and never appears in the result or the log; check with `exp_user_get` |
 | "Move this account to another group." | `exp_user_write` `assign_group`, then `remove_group`; checked as the administration interface checks it (edit on the account or `content/manage_locations`, and creating its class below the group). Removing the last group is refused, and so is changing the groups of the write account itself |
 | "Make the search ignore attribute X of class Y." | `exp_class_write` `set_attribute_field` with `attribute_field: "is_searchable"`, `value: "0"` |
+| "Delete the class X." | `exp_class_write` `delete`: the first call reports `affected_objects: N` and asks for `"confirm_objects": N` (even when N is 0); the class and every object of it are deleted, without trash. The user and user group classes and classes with accounts are refused |
+| "Put class X into the Media group." | `exp_class_write` `add_to_group` with `group: "Media"` (name or id); `remove_from_group` never removes the last group. `group_create` / `group_rename` take `name`; `group_delete` deletes empty groups only |
+| "Give class X a French name." | `exp_class_write` `set_name` with `language: "fre-FR"` and `name`; attribute names with `set_attribute_name`, descriptions with `set_description`. `set_main_language` and `remove_translation` (never the main language) as in the class translation view |
 | "Regenerate the autoloads." | `exp_autoload_regen`. New classes are visible to the running server only after it restarts |
 
 Review what the agent proposes before it repeats a call with a

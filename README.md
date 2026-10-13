@@ -14,8 +14,8 @@ transport serve the same read tools; writes are confined to stdio.
 
 ## Status
 
-Version 4.0.0. **54 native tools** (39 read tools, two of them with side
-effects and off by default; 15 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
+Version 5.0.0. **56 native tools** (40 read tools, two of them with side
+effects and off by default; 16 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
 a client with a tool cap sees a fitting selection: `core` (the default, 28
@@ -456,7 +456,7 @@ would output past the redaction.
 ### Read-only
 
 Registered when the profile has them (all of them with `--profile=all`) and,
-for the six marked *needs*, only where the installation has the part they
+for the eight marked *needs*, only where the installation has the part they
 need; `exp_render` and `exp_dataset_export` are switched off by the shipped
 `[Tools] Disabled[]`.
 
@@ -465,8 +465,8 @@ need; `exp_render` and `exp_dataset_export` are switched off by the shipped
 | `exp_system_info` | Siteaccesses, active extensions, database handler and connection state, versions, the tool profile with registered and not registered tools, optional features (`features`) |
 | `exp_ini_resolve` | What is setting X for siteaccess Y, **and which file it came from** — `siteaccess` may name any allowlisted one |
 | `exp_template_resolve` | Which `.tpl` actually renders this, which candidates were tried, which override wins — for the started siteaccess only |
-| `exp_class_list` | What content classes exist |
-| `exp_class_describe` | The attribute layout of a class, with datatypes and flags |
+| `exp_class_list` | What content classes exist, in which class groups; or the class groups |
+| `exp_class_describe` | The attribute layout of a class, with datatypes and flags; its groups and names per language |
 | `exp_content_query` | What content exists below a node, filtered by class and depth |
 | `exp_content_get` | The full data map of one object |
 | `exp_fetch` | What fetch functions a module offers, their parameters, and their results |
@@ -501,6 +501,7 @@ need; `exp_render` and `exp_dataset_export` are switched off by the shipped
 | `exp_content_job` | Content jobs: `list`, `status`; cancelling is `exp_content_job_write` (*needs* `expContentJob`) |
 | `exp_dataset_export` | Builds an anonymized dataset package from a rule file (off by default; writes a package file, never CMS data) |
 | `exp_dataset_inspect` | Lists and verifies dataset packages, re-runs the leak scan, checks this installation as import target |
+| `exp_index_check` | Whether the Solr core agrees with the database: one object per translation, or missing, stale and orphaned documents per batch of a subtree or class (*needs* ezfind) |
 
 Notes on behaviour that is easy to get wrong:
 
@@ -559,13 +560,13 @@ Notes on behaviour that is easy to get wrong:
 
 | Tool | Does |
 |---|---|
-| `exp_content_write` | `create` / `update` / `delete` content |
-| `exp_class_write` | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a content class; `create` one from a definition, `export` one |
+| `exp_content_write` | `create` / `update` / `delete` content; `upsert` by remote id, in batches (`items`, `dry_run`), unchanged values publish no new version; files and images from allowed paths/hosts (`{"source": ...}`, images in rich text); `prune` moves to the trash what a feed no longer carries (subtree, class and remote id prefix, keep list, confirmed by count) |
+| `exp_class_write` | `set_field` / `add_attribute` / `remove_attribute` / `set_attribute_field` on a content class; `create` one from a definition, `export` one; `delete` one (with its objects, confirmed by count); add to / remove from class groups, create / rename / delete empty groups; names and descriptions per language, remove a language, set the main language |
 | `exp_user_write` | `create` / `set_password` / `assign_group` / `remove_group` / `set_enabled` on accounts |
 | `exp_cache_clear` | Clears caches by id, or all |
 | `exp_autoload_regen` | Runs `ezpgenerateautoloads.php -e` |
 | `exp_location_write` | Move, copy, add/remove location, main location, hide/unhide, swap, priority, sorting |
-| `exp_content_meta_write` | Section, state, translations, always-available, initial language, relations, drafts, restore a version, reindex |
+| `exp_content_meta_write` | Section, state, add or remove a translation, always-available, initial language, object remote id, relations, drafts, archived versions, restore a version, republish, reindex |
 | `exp_url_write` | URL aliases and wildcards |
 | `exp_role_write` | Role assignments and policies, only with `[Security] AllowRoleWrite=true` |
 | `exp_service_write` | One write service of expservices, only when `[Services] AllowedWriteServices[]` lists it (*needs* expservices) |
@@ -573,11 +574,28 @@ Notes on behaviour that is easy to get wrong:
 | `exp_content_job_write` | `cancel` a content job (*needs* `expContentJob`) |
 | `exp_section_write` | Create (optionally with a free id), change and delete sections |
 | `exp_state_write` | Create (optionally with free ids), change and delete object state groups and states |
+| `exp_index_write` | `reindex` objects or a subtree, `remove_orphans` of a batch (dry run, then the confirmed count), `remove_document` by Solr id; policy `mcp/index` (*needs* ezfind) |
 | `exp_dataset_import` | Imports a dataset package in eight steps, only with `[Dataset] AllowImport=true` and a `*/*` write account |
 
 Subtree changes from `content.ini [ContentJobSettings] SynchronousLimit` nodes on
 run as content jobs; `exp_content_job` follows them, `exp_content_job_write`
 cancels one.
+
+Rich text can be written as HTML or Markdown: with `format` `html` or `markdown`,
+`exp_content_write` converts the value of an `ezxmltext` attribute through a
+sanitizer (scripts, event handlers and `javascript:`/`data:` URLs are removed and
+reported) and the Online Editor's own input parser, and reports everything the
+XML cannot hold instead of dropping it. Formats, mapping and the Markdown subset:
+[doc/tools.md](doc/tools.md#rich-text-input-html-and-markdown).
+
+Files, images and media can be given as `{"source": "<path or URL>", "alt": ..., "filename": ...}`
+for `ezimage`, `ezbinaryfile` and `ezmedia` attributes; with `[RichText] ImageParentNodeID` the
+images of HTML/Markdown become image objects (deduplicated by content) and are embedded. Both are
+off until `[FileImport] AllowedDirectories[]` / `AllowedHosts[]` allow sources: paths are resolved
+and confined, URLs only reach public addresses of listed hosts (pinned, redirects checked, size
+capped, type sniffed). An upsert compares such files by sha1, so an unchanged file writes nothing.
+See [doc/tools.md](doc/tools.md#file-sources-files-images-and-media) and
+[doc/security.md](doc/security.md#file-sources-ssrf).
 
 ### Generated — one tool per expservices service
 
@@ -614,6 +632,13 @@ Safety behaviour that is deliberate, not incidental:
   of the class**, irreversibly, without going to trash. It reports the object
   count and requires `confirm_objects` to match — *including when the count is
   zero*. A missing `confirm_objects` is not a confirmation of nothing.
+- **`delete` deletes the class and every object of it**, the same way and with
+  the same count confirmation. It refuses the classes the kernel depends on
+  (the user and user group classes of site.ini `[UserSettings]`, classes with
+  an `ezuser` attribute, the classes of the write account and the anonymous
+  user, and whatever the kernel itself reports as not removable).
+- Group, name and language changes are refused while the class is open in the
+  class editor: saving that edit would overwrite them.
 - Settable class fields are an allowlist enforced in the JSON Schema, so an
   unsupported field is rejected before it reaches the kernel.
 - Class changes are checked against the `class/update` policy, not an object
@@ -769,9 +794,11 @@ allowlist, so both directions are covered by the same code.
 | Dataset export | `mcp/dataset` | `mcp/dataset_export` | Runs an anonymized dataset export from a configured rule file, shows its report, offers the package for download |
 
 The module exists on every siteaccess that activates the extension. The
-Administrator role has all three policies; give other roles `mcp/dashboard` for
+Administrator role has all four policies; give other roles `mcp/dashboard` for
 the read-only views, `mcp/console` only to those who may start the server
-process and `mcp/dataset_export` only to those who may take data out. Details in [doc/admin-module.md](doc/admin-module.md).
+process and `mcp/dataset_export` only to those who may take data out. The
+fourth, `mcp/index`, belongs to no view: `exp_index_write` checks it on the write
+account before it changes the search index. Details in [doc/admin-module.md](doc/admin-module.md).
 
 ### Command line
 

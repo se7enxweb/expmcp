@@ -1,9 +1,57 @@
 # Upgrading expmcp
 
+- [Upgrading from 4.0.0 to 5.0.0](#upgrading-from-400-to-500)
 - [Upgrading from 3.0.0 to 4.0.0](#upgrading-from-300-to-400)
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 4.0.0 to 5.0.0
+
+5.0.0 adds the index consistency check (`exp_index_check`, `exp_index_write`), the import by
+remote id (`exp_content_write upsert` with batches), HTML and Markdown input for rich text, and
+complete class management. The Composer dependencies are unchanged. The full list is in the
+[changelog](changelog/5.0.0.md).
+
+### What is new
+
+| | Default | What to decide |
+|---|---|---|
+| Policy `mcp/index` | only the Administrator role (`*/*`) | Grant it to the write account if it may reindex or remove index documents. |
+| `[ToolSettings] ContentWriteMaxItems` | `50` | The largest `upsert` batch; lower it for a slow installation. |
+| `[ToolSettings] IndexSolrMaxRows` / `IndexReindexMax` | `5000` / `50` | Raise only if drift batches report `truncated` or reindex lists are refused. |
+| `[ToolSettings] ContentWritePruneMax` | `50` | Objects `exp_content_write` `prune` moves to the trash per call; the rest is reported as `deferred`. |
+| `[ToolSettings] ContentWritePruneKeepMax` | `5000` | The longest `keep_remote_ids` list `prune` accepts; raise it for a larger feed. |
+| `[FileImport] AllowedDirectories[]` / `AllowedHosts[]` | empty (file sources off) | List only the import directories and the hosts an import needs, in `settings/override/` ([security.md](security.md)). `MaxBytes`, `TimeoutSeconds` and the MIME lists have safe defaults. |
+| `[RichText] MaxInputBytes` | `1048576` | The largest HTML or Markdown value `exp_content_write` converts; raise it only for very long texts. |
+| `[RichText] ImageParentNodeID` / `ImageClass` | empty / `image` | Set a media node to turn images in HTML/Markdown into embedded image objects. The write account then needs `content/create` of `ImageClass` there. |
+
+### Breaking changes
+
+| What | 4.0.0 | 5.0.0 | What to do |
+|---|---|---|---|
+| `tools/list` with ezfind active | `core` 29, `all` 54 native tools | `core` 30 (`exp_index_check`), `content`/`system`/`all` also `exp_index_write`; 56 native tools | A client with a tool cap may need another profile ([profiles.md](profiles.md)). |
+| `exp_class_write` `required` | `action`, `class_identifier` | `action` | Nothing; calls that send `class_identifier` work as before. |
+| `exp_content_write` `update` with an attribute given as `null` | written as an empty value | left untouched; `""` clears | Send `""` to clear a value. |
+| `exp_content_write` `update` with `language` | ignored | validated (must be installed), written into that language, edit right checked for it | Pass the language you mean, or leave it out for the initial language. |
+| `exp_content_write` remote ids and languages | passed on | refused when longer than 100 characters, containing whitespace or control characters, or naming an unknown language | Fix the input. |
+| `exp_content_write` `ezboolean` values | any text through `fromString()` (`"true"` stored as 0) | true/false, yes/no, on/off, numbers; anything else refused | Nothing for `0`/`1`. |
+| Admin module | three policy functions | four: `mcp/index` added | Grant as above. |
+| Schemas of `exp_content_write`, `exp_content_meta_write`, `exp_class_write`, `exp_class_list` | | additional optional properties and actions | Nothing; additive. |
+| Answers of `exp_content_write` `create`/`update`/`upsert` | | may carry `files` and `images` | A client that reads answers strictly allows the new keys. |
+| `upsert` of an unchanged image or file | a new version on every run | `unchanged` (compared by sha1) when given as `{"source": ...}` | Nothing. |
+
+### Steps
+
+1. Replace the extension directory (or pull).
+2. Regenerate the autoloads: `php bin/php/ezpgenerateautoloads.php -e` (the new tool and converter
+   classes are not found otherwise).
+3. Clear the INI cache and the caches that depend on it
+   (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`).
+4. Decide on the policy `mcp/index` (table above).
+5. Check: `php bin/php/console ext:expmcp:status -s <siteaccess>` and
+   `php bin/php/console ext:expmcp:selftest -s <siteaccess>` (the server reports version `5.0.0`).
+6. Restart running MCP servers: reconnect the server in every MCP client.
 
 ## Upgrading from 3.0.0 to 4.0.0
 

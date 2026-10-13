@@ -88,9 +88,11 @@ class expMcpToolTable
                                           'title' => 'Export an anonymized dataset', 'side_effects' => true ),
         'exp_dataset_inspect'   => array( 'class' => 'expMcpDatasetTool', 'description' => 'inspectDescription', 'schema' => 'inspectInputSchema',
                                           'title' => 'Inspect a dataset package' ),
+        'exp_index_check'       => array( 'class' => 'expMcpIndexTool', 'description' => 'checkDescription', 'schema' => 'checkInputSchema',
+                                          'title' => 'Compare database and search index', 'feature' => 'solr' ),
 
         // Write tools: registered only behind the write gate.
-        'exp_content_write'      => array( 'class' => 'expMcpContentWriteTool', 'title' => 'Create, update or delete content',
+        'exp_content_write'      => array( 'class' => 'expMcpContentWriteTool', 'title' => 'Create, update, upsert, delete or prune content',
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
         'exp_cache_clear'        => array( 'class' => 'expMcpMaintenanceTool', 'description' => 'cacheDescription', 'schema' => 'cacheInputSchema',
                                            'title' => 'Clear caches', 'write' => true, 'destructive' => false, 'idempotent' => true ),
@@ -110,7 +112,7 @@ class expMcpToolTable
                                            'feature' => 'contentjobs' ),
         'exp_location_write'     => array( 'class' => 'expMcpLocationWriteTool', 'title' => 'Move, copy, hide or reorder content',
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
-        'exp_content_meta_write' => array( 'class' => 'expMcpContentMetaWriteTool', 'title' => 'Change sections, states, translations and relations',
+        'exp_content_meta_write' => array( 'class' => 'expMcpContentMetaWriteTool', 'title' => 'Change sections, states, translations, versions and relations',
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
         'exp_url_write'          => array( 'class' => 'expMcpUrlWriteTool', 'title' => 'Change URL aliases and wildcards',
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
@@ -122,6 +124,9 @@ class expMcpToolTable
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
         'exp_state_write'        => array( 'class' => 'expMcpStateWriteTool', 'title' => 'Create, change or delete object states',
                                            'write' => true, 'destructive' => true, 'idempotent' => false ),
+        'exp_index_write'        => array( 'class' => 'expMcpIndexTool', 'description' => 'writeDescription', 'schema' => 'writeInputSchema',
+                                           'title' => 'Reindex objects or remove orphan index documents', 'write' => true,
+                                           'destructive' => true, 'idempotent' => false, 'feature' => 'solr' ),
     );
 
     /**

@@ -52,7 +52,7 @@ tool built that way never runs in bridge mode.
 | `exp_class_list`, `exp_class_describe` | Unchanged: class definitions are the same for every user |
 
 Not bridge-safe, and refused: `exp_fetch` (runs arbitrary fetch functions),
-`exp_solr_query` (reads the index unfiltered), `exp_render`, `exp_service` and
+`exp_solr_query` and `exp_index_check` (read the index unfiltered), `exp_render`, `exp_service` and
 the generated `exp_svc_*` tools (service account), `exp_user_get`,
 `exp_role_describe`, `exp_log_tail`, `exp_audit`, every system tool and every
 write tool. Making one of them bridge-safe is a security decision: it needs a

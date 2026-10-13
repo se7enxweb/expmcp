@@ -42,7 +42,7 @@ falls back to the default.
 
 ## Permissions
 
-The module defines three policy functions:
+The module defines four policy functions:
 
 - **`mcp/dashboard`** — every view that only reads: dashboard, tools, log,
   settings. The Setup menu entry is shown with this policy.
@@ -52,8 +52,11 @@ The module defines three policy functions:
   packages. The tab is shown only with this policy. It is also what
   `exp_dataset_export` asks of its account. Give it only to people who may
   take data out of the installation.
+- **`mcp/index`** — no view. `exp_index_write` asks it of the write account
+  before it reindexes objects or removes documents from the Solr index. Give it
+  to the account of a server that may repair the search index.
 
-A role with all modules (`*/*`, as the default Administrator role) has all three.
+A role with all modules (`*/*`, as the default Administrator role) has all four.
 To give an editor group read access only, add a policy *Module: mcp,
 Function: dashboard* to its role (Roles and policies > the role > New
 policy). Give `mcp/console` only to people who may start processes on the

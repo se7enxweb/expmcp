@@ -41,7 +41,7 @@ class expMcpDatasetPackageWriter
 
     const GENERATOR = 'expmcp';
 
-    const VERSION = '4.0.0';
+    const VERSION = '5.0.0';
 
     const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 

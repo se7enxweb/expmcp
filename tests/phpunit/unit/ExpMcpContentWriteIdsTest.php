@@ -61,6 +61,11 @@ final class ExpMcpContentWriteIdsTest extends TestCase
                 return ['name' => 'ezstring', 'body' => 'ezxmltext', 'count' => 'ezinteger'];
             }
 
+            protected function languageRefusal($locale)
+            {
+                return $locale === 'eng-GB' ? null : "Language '{$locale}' is not a language of this installation.";
+            }
+
             protected function objectRemoteIdTaken($remoteId)
             {
                 return $remoteId === 'taken-remote';
@@ -252,7 +257,7 @@ final class ExpMcpContentWriteIdsTest extends TestCase
     {
         $schema = expMcpContentWriteTool::inputSchema();
 
-        self::assertSame(['string', 'serialized'], $schema['properties']['format']['enum']);
+        self::assertSame(['string', 'serialized', 'html', 'markdown'], $schema['properties']['format']['enum']);
         self::assertStringContainsString('only if free', $schema['properties']['object_id']['description']);
         self::assertStringContainsString('only if free', $schema['properties']['node_id']['description']);
     }

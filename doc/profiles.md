@@ -36,13 +36,13 @@ Disabled[]=exp_render
 
 | Profile | What it is for | Native tools listed | Registered on a plain installation | Generated tools (patterns) |
 |---|---|---|---|---|
-| `core` (default) | The tools of 0.2.0 and the read-only tools of tier 1 | 29 (23 read, 6 write) | 28 (22 read, 6 write) | none |
-| `content` | Content, locations, URLs, metadata, with their write tools | 21 (15 read, 6 write) | 18 (13 read, 5 write) | node, object, version, urlalias, location, relation, translation |
+| `core` (default) | The tools of 0.2.0 and the read-only tools of tier 1 | 30 (24 read, 6 write) | 28 (22 read, 6 write) | none |
+| `content` | Content, locations, URLs, metadata, the search index, with their write tools | 23 (16 read, 7 write) | 18 (13 read, 5 write) | node, object, version, urlalias, location, relation, translation |
 | `users` | Accounts, groups, roles, policies, access, audit | 8 (6 read, 2 write) | 6 (4 read, 2 write) | user, usergroup, role, policy, sessionadmin |
-| `system` | Configuration, templates, modules, caches, cronjobs, schema, checks, sections and states, dataset export and import | 24 (19 read, 5 write) | 22 (17 read, 5 write) | system, cache, cronjob, ini, extension, package, workflow |
+| `system` | Configuration, templates, modules, caches, cronjobs, schema, checks, sections and states, dataset export and import, the search index | 26 (20 read, 6 write) | 22 (17 read, 5 write) | system, cache, cronjob, ini, extension, package, workflow |
 | `shop` | Orders, products, currencies, VAT, information collections | 6 (6 read) | 6 (6 read) | order, product, basket, currency, vat, discount, payment, shipping, wishlist |
 | `services` | The expservices bridge | 3 (2 read, 1 write) | 1 (1 read) | every `exp_svc_*` |
-| `all` | Everything this server can register | all 54 (39 read, 15 write) | 46 (33 read, 13 write) | all |
+| `all` | Everything this server can register | all 56 (40 read, 16 write) | 46 (33 read, 13 write) | all |
 
 "Listed" is what the profile names in expmcp.ini. "Registered on a plain installation" is what
 `ext:expmcp:tools --profiles` reports on an Exponential 6 installation without the optional parts
@@ -53,7 +53,8 @@ as if the write gate were open. The counts leave out:
 - **tools whose optional part is missing.** They are not registered at all, whatever the profile:
   `exp_access_check` needs the kernel class `expContentAccessReport`, `exp_audit` the audit trail
   (`expAudit`), `exp_content_job` and `exp_content_job_write` content jobs (`expContentJob`),
-  `exp_service` and `exp_service_write` the extension expservices. `exp_system_info` names each of
+  `exp_service` and `exp_service_write` the extension expservices, `exp_index_check` and
+  `exp_index_write` the extension ezfind (active for the siteaccess). `exp_system_info` names each of
   them under `tools.not_registered` with that reason;
 - **generated tools** while `[Services] Enabled` is off.
 

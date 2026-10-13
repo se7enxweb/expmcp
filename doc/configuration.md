@@ -37,7 +37,7 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Name` | `exponential-expmcp` | Server name reported in the MCP `initialize` handshake |
-| `Version` | `4.0.0` | Server version reported in the handshake |
+| `Version` | `5.0.0` | Server version reported in the handshake |
 | `SessionTtlSeconds` | `2592000` (30 days) | stdio: how long an idle MCP session lives. The SDK's default is an hour, after which every call of the session is refused ("Session not found or has expired."); with stdio there is one client per process that never initializes again, so the default never expires in practice. The HTTP transport uses `[TransportSettings] HttpSessionTtlSeconds` instead |
 | `ListPageSize` | `1000` | Tools per `tools/list` answer. Clients that follow `nextCursor` get every tool either way; some stop after the first page, and the library default (50) is below what the profile `all` registers |
 
@@ -99,9 +99,44 @@ has reached `RotateSize`, as `eZLog` does; the cronjob part `mcp` and
 | `RenderMaxBytes` | `20000` | `exp_render`: bytes of rendered output returned at most |
 | `ScanMaxFiles` | `20000` | `exp_cache_info` and `exp_system_check`: files counted or hashed per call at most; the answer says `truncated` when the limit was reached |
 | `SolrMaxResponseBytes` | `60000` | `exp_solr_query`: bytes of returned documents kept at most; the answer then says `truncated` and how many documents were left out (`omitted`). Commented out in the defaults, the value applies anyway. `0`: no cap of this tool's own, as with `ResponseMaxBytes`; the `ResponseMaxBytes` net still applies |
+| `IndexSolrMaxRows` | `5000` | `exp_index_check` and `exp_index_write`: Solr documents (or facet values) read at most per batch and kind; a batch with more says `truncated`, its counts are lower bounds. Commented out in the defaults |
+| `IndexReindexMax` | `50` | `exp_index_write` `reindex`: objects reindexed at most in one call; a larger list is refused, a larger subtree becomes a content job where the kernel has a `reindex` job type and is refused otherwise. Commented out in the defaults |
 | `ResponseMaxBytes` | `100000` | Every tool: bytes of one answer at most (`0`: no limit). Answers are compact JSON; a larger one keeps as many rows of its biggest list as fit and says so under `response_truncated` (`list`, `returned`, `of`, `hint`; for a page also `next_offset`, with the answer's own `returned` and `has_more` corrected). A net under the limits of the single tools |
+| `ContentWriteMaxItems` | `50` | `exp_content_write` `upsert`: items per call at most. A larger `items` list is refused before anything is written (`max_items` in the answer); split the batch |
+| `ContentWritePruneMax` | `50` | `exp_content_write` `prune`: objects moved to the trash per call at most. More candidates are reported as `deferred` and are taken by the next call (dry run and confirmation again). Commented out in the defaults |
+| `ContentWritePruneKeepMax` | `5000` | `exp_content_write` `prune`: entries of `keep_remote_ids` at most; a longer list is refused (`keep_max` in the answer). Commented out in the defaults |
 
 These keep a broad query from flooding the agent's context window.
+
+## [FileImport]
+
+File sources of `exp_content_write`: the value `{"source": "<path or URL>", ...}` of an `ezimage`,
+`ezbinaryfile` or `ezmedia` attribute, and images in `html`/`markdown` text when
+`[RichText] ImageParentNodeID` is set ([tools.md](tools.md#file-sources-files-images-and-media)).
+**Off by default**: with both lists empty every source is refused. Why each rule exists:
+[security.md](security.md#file-sources-ssrf).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AllowedDirectories[]` | empty | Local directories files may be read from, absolute or relative to the installation root. A path is compared after `realpath()` (links and `..` resolved), so a symlink pointing out is refused; regular files only. Directories that do not exist are ignored |
+| `AllowedHosts[]` | empty | Hosts files may be downloaded from: `media.example.org` exactly, or `*.example.org` for every subdomain (not `example.org` itself). `http` and `https` only, ports 80 and 443, no user name or password in the URL. Every address the host resolves to must be public, and the connection is pinned to the checked address; at most 3 redirects, each checked like the first, never from `https` to `http` |
+| `MaxBytes` | `20971520` (20 MB) | Largest file in bytes, enforced while the bytes arrive (a download stops there) and for local files before copying. Commented out in the defaults |
+| `TimeoutSeconds` | `20` | Seconds one download may take. Commented out in the defaults |
+| `AllowedImageMimeTypes[]` | `image/jpeg`, `image/png`, `image/gif`, `image/webp` | Types an `ezimage` attribute and a rich text image accept, sniffed from the content (`finfo`); never the file name or a `Content-Type` header. SVG is not on the list on purpose (it can carry script) |
+| `AllowedFileMimeTypes[]` | `application/pdf`, `text/plain`, `text/csv`, `application/rtf`, `text/rtf`, `application/zip`, `application/epub+zip`, the Microsoft Office and OpenDocument text, spreadsheet and presentation types, and the four image types | Types an `ezbinaryfile` attribute accepts. HTML is never on the default list |
+| `AllowedMediaMimeTypes[]` | `audio/mpeg`, `audio/ogg`, `audio/wav`, `audio/x-wav`, `audio/mp4`, `audio/x-m4a`, `video/mp4`, `video/webm`, `video/ogg`, `video/quicktime` | Types an `ezmedia` attribute accepts |
+
+A list given in an override replaces the default list of that target (it is not added to it).
+Temporary files go to `<VarDir>/cache/expmcp/file-import/` of the siteaccess and are removed after
+every item.
+
+## [RichText]
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MaxInputBytes` | 1048576 | Largest `html`/`markdown` text `exp_content_write` converts for one attribute; a larger one is refused with an error before it is parsed |
+| `ImageParentNodeID` | empty (off) | Images in `html`/`markdown` input whose source `[FileImport]` allows become image objects below this node and are embedded; the same file is stored once (remote id `expmcp-img-<sha1>`) and reused. Empty: an image that is no `ezobject://ID`/`eznode://ID` becomes a link to its URL, with a warning. The write account needs `content/create` of `ImageClass` there |
+| `ImageClass` | `image` | Class of those objects: its first `ezimage` attribute takes the file and alt text, its `name` attribute (or its first `ezstring`) the alt text or the file name |
 
 ## [Tools]
 

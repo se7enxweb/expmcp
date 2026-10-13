@@ -66,6 +66,9 @@ foreach ( array(
     'classes/expmcptooltable.php',
     'classes/expmcpwriteguard.php',
     'classes/expmcpredactor.php',
+    'classes/expmcprichtextconverter.php',
+    'classes/expmcpfilesource.php',
+    'classes/expmcpcontentwritefiles.php',
     'classes/tools/expmcptoolbase.php',
 ) as $classFile )
 {

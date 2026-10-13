@@ -542,6 +542,10 @@ final class ExpMcpWriteToolBehaviourTest extends TestCase
         yield 'meta relation'           => [$meta, 'relation', ['assertCan($object,\'edit\')'], ['->addRelatedObject(', '->removeContentObjectRelation(', '::operation('], false];
         yield 'meta restore_version'    => [$meta, 'restoreVersion', ['assertCan($object,\'edit\')'], ['->store(', '::operation(', 'copyRevertTo('], false];
         yield 'meta reindex'            => [$meta, 'reindex', ['assertCan($object,\'edit\')'], ['eZSearch::', 'addObject('], true];
+        yield 'meta remove_archived'    => [$meta, 'removeArchivedVersions', ['assertCan($object,\'edit\')', '->canVersionRemove()'], ['->removeThis('], true];
+        yield 'meta set_remote_id'      => [$meta, 'setRemoteId', ['assertCan($object,\'edit\')'], ['remoteIdHolder(', '->setAttribute(', '->sync(', 'registerSearch('], true];
+        yield 'meta add_translation'    => [$meta, 'addTranslation', ['assertCan($object,\'edit\',$locale)'], ['createNewVersionIn(', '->fromString(', 'publishSynchronously('], true];
+        yield 'meta republish'          => [$meta, 'republish', ['assertCan($object,\'edit\')'], ['publishSynchronously('], true];
 
         $trash = 'classes/tools/expmcptrashtool.php';
         yield 'trash restore' => [$trash, 'restore', ['assertCan($object,\'restore\')', 'assertCanCreate($parent,$class)'], ['->assignToNode(', '->store('], true];

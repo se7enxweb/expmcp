@@ -436,6 +436,11 @@ customers, phone numbers, password hashes, session ids and tokens. It applies to
 - `exp_solr_query` refuses every way into another core (`fromIndex`, `shards`, `collection`,
   `zkHost`, `solrUrl`, `crossCollection`, `xcjf`) after resolving Lucene escapes, since Solr
   unescapes a quoted `_query_` value before reading its local params (`fromInde\x=` is `fromIndex=`).
+- `exp_index_check` and `exp_index_write`: documents and objects of user-account classes are left
+  out on both sides, whatever the setting (`-meta_class_identifier_ms:(...)` on every Solr read, the
+  classes skipped in the database), and an object of such a class is refused; the answers carry ids,
+  languages, classes and dates, never a field value. They read and write only documents of this
+  installation (`meta_installation_id_ms`) in the core of the siteaccess they run for.
 - `exp_log_tail`: e-mail and IP addresses in the lines, before the `contains` filter is applied.
 - `exp_user_get`: the e-mail of the account, and its login and name (the name is the person's full name; the login often a name or an
   address itself) unless the account was looked up by exactly that login, so a
@@ -505,6 +510,73 @@ whose own rights must stay fixed. It is not a proof against every indirect route
 an account allowed to edit content that other code turns into rights (a workflow, an extension that
 reads permissions from content) is outside what expmcp can see. Give the write account only the
 rights the agent should have; that remains the actual limit.
+
+## File sources (SSRF)
+
+`exp_content_write` can read files the caller names: an `ezimage`, `ezbinaryfile` or `ezmedia` value
+`{"source": "<path or URL>"}`, and images in `html`/`markdown` text when `[RichText] ImageParentNodeID`
+is set. A tool that fetches what an AI client names is a server-side request forgery and a local file
+read waiting to happen, so `expMcpFileSource` refuses everything that is not allowed, and the defaults
+allow nothing. Only behind the write gate; the write account's permissions apply to the object the
+file goes into (and `content/create` of `[RichText] ImageClass` for image objects).
+
+**Local files.** Only below `[FileImport] AllowedDirectories[]`. The path is resolved with
+`realpath()` and must lie below a resolved allowed directory, so `..`, a symlink pointing out, or a
+symlinked directory inside cannot escape; only regular files. The file is opened through the resolved
+path and resolved once more after opening (same path, same inode), so swapping in a symlink between the
+check and the read is refused. List directories that hold import material only -- never the
+installation root, `var/` or `settings/`.
+
+**URLs.** Only `http`/`https`, ports 80 and 443, no credentials in the URL, and only a host on
+`[FileImport] AllowedHosts[]` (exact name, or `*.example.org` for subdomains). Then:
+
+- **Every resolved address is checked** (A and AAAA, and the system resolver, which reads
+  `/etc/hosts`): loopback, private (RFC 1918), shared (100.64/10), link-local (169.254/16, which
+  includes cloud metadata services at 169.254.169.254, and fe80::/10), unique local (fc00::/7),
+  multicast, documentation, benchmarking and the other reserved ranges of IPv4 and IPv6 are refused.
+  IPv4 inside IPv6 is unpacked and checked as IPv4: IPv4-mapped (`::ffff:127.0.0.1`),
+  IPv4-compatible, NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`); Teredo is refused. One bad address
+  refuses the host, even when another one is public.
+- **DNS rebinding**: the request goes to the URL rebuilt from the checked, normalized host (lower
+  case, no trailing dot, no fragment), and the connection is pinned to the checked address twice:
+  `CURLOPT_CONNECT_TO` (every host and port go to that address) and `CURLOPT_RESOLVE`. Where PHP
+  has `CURLOPT_PREREQFUNCTION` (PHP 8.4+, curl 7.80+) the connected address is compared with the
+  checked one after connecting and before the request is sent; in every case `CURLINFO_PRIMARY_IP`
+  is compared after the transfer, and an answer from another address is discarded. No proxy is
+  used (a proxy would resolve the name itself). PHP's curl binding has no open-socket callback,
+  so these are the hooks there are.
+- **Redirects** are not followed by curl. Each `Location` is resolved and checked like the first
+  URL -- scheme, credentials, port, host list, every address -- at most 3 hops, never from `https`
+  to `http`. A refused hop is never requested.
+- **Size**: `[FileImport] MaxBytes` (20 MB) is enforced while the bytes arrive; the transfer stops
+  there. No content decoding is asked for, so a compressed body is not inflated.
+- **Timeout**: `[FileImport] TimeoutSeconds` (20) for the whole request.
+- TLS certificates are verified.
+
+**Type.** The MIME type is sniffed from the content (`finfo`), never taken from the file name, the URL
+or a `Content-Type` header, and must be on the list of the target (`AllowedImageMimeTypes[]`,
+`AllowedFileMimeTypes[]`, `AllowedMediaMimeTypes[]`). SVG and HTML are on no default list. The stored
+file name gets the extension of the sniffed type (`evil.php` holding a PNG is stored as
+`evil.php.png`; a type without a known extension gets `.bin`), path separators, control characters
+and `|` are replaced.
+
+**Order.** Nothing is downloaded, no image object created and no link URL registered before the
+write's own permission and existence checks passed: rich text is first converted in plan mode
+([tools.md](tools.md#file-sources-files-images-and-media), "Order of a write"). A reused image
+object must be of `[RichText] ImageClass` and readable by the write account.
+
+**Temporary files** go to a directory of their own (mode 0700) below `<VarDir>/cache/expmcp/file-import/`
+of the siteaccess and are removed after every item, also when it failed.
+
+**Never silent.** Each refusal names the source and the reason (`host not allowed`, `resolves to a
+private or reserved address`, `too large`, `mime not allowed`, `not below a directory of
+[FileImport] AllowedDirectories[]`, ...). A refused attribute value rejects the item before
+anything is written; a refused rich text image stays a link with a warning. A dry run checks the
+sources (including the DNS answers) but downloads and creates nothing.
+
+What remains: an allowed host is trusted to serve what it serves -- a public file host on the list
+lets the write account store any file of an allowed type from it. Keep `AllowedHosts[]` to the hosts
+an import really needs.
 
 ## Dataset export and import
 
@@ -581,11 +653,13 @@ allowlist. `Disabled[]` is the kill switch for a single tool and wins over every
 
 ## The admin module
 
-- Three policy functions: `mcp/dashboard` (every view that only reads),
+- Four policy functions: `mcp/dashboard` (every view that only reads),
   `mcp/console` (the console and the self-test, which start the server
-  process) and `mcp/dataset_export` (the dataset export view and the download
-  of its packages). Grant `mcp/console` only to people who may run the
-  server, `mcp/dataset_export` only to people who may take data out.
+  process), `mcp/dataset_export` (the dataset export view and the download
+  of its packages) and `mcp/index` (no view: what `exp_index_write` asks of
+  the write account before it changes the search index). Grant `mcp/console`
+  only to people who may run the server, `mcp/dataset_export` only to people
+  who may take data out.
 - Running anything needs a POST with a valid form token. The views act on a
   POST only when ezformtoken really checks it: the extension is in
   `ActiveExtensions[]`, its `request/input` listener is registered and it is

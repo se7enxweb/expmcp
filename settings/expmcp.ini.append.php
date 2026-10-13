@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=4.0.0
+Version=5.0.0
 
 # How long an idle session of the stdio transport lives, in seconds.
 # Default 30 days.
@@ -112,12 +112,74 @@ ScanMaxFiles=20000
 # exp_solr_query: at most this many bytes of a Solr answer are kept
 # (unset: 60000; 0: no limit of the tool's own, ResponseMaxBytes still applies).
 #SolrMaxResponseBytes=60000
+# exp_index_check and exp_index_write: at most this many Solr documents (or
+# facet values) are read per batch and kind; a batch with more says
+# "truncated" (unset: 5000).
+#IndexSolrMaxRows=5000
+# exp_index_write reindex: at most this many objects in one call (unset: 50).
+#IndexReindexMax=50
 
 # The most bytes one tool answer may have, for every tool (0: no limit).
 # Answers are compact JSON; a larger one keeps as many rows of its biggest
 # list as fit and says so under "response_truncated". A net under the
 # limits of the single tools, so one call cannot fill the context window.
 ResponseMaxBytes=100000
+
+# exp_content_write upsert: at most this many items per call ("items").
+# A larger batch is refused before anything is written.
+ContentWriteMaxItems=50
+
+# exp_content_write prune: at most this many objects go to the trash per
+# call. The rest is reported as "deferred" and taken by the next call.
+#ContentWritePruneMax=50
+
+# exp_content_write prune: the longest "keep_remote_ids" list accepted (the
+# remote ids still in the source). A longer list is refused.
+#ContentWritePruneKeepMax=5000
+
+[FileImport]
+# File sources of exp_content_write: an ezimage, ezbinaryfile or ezmedia
+# attribute value {"source": "<path or URL>", "alt": "...", "filename": "..."},
+# and the images of html/markdown text when [RichText] ImageParentNodeID is
+# set. Off by default: with both lists empty every source is refused. See
+# doc/security.md, "File sources (SSRF)".
+#
+# Local directories files may be read from, absolute or relative to the
+# installation root. A path is compared after resolving links and "..", so
+# a symlink pointing out of the directory is refused; regular files only.
+AllowedDirectories[]
+# Hosts files may be downloaded from (http and https, ports 80 and 443):
+# "media.example.org" exactly, or "*.example.org" for every subdomain (not
+# example.org itself). Every address a host resolves to must be public --
+# private, loopback, link-local, multicast and reserved ranges are refused,
+# IPv4 inside IPv6 included -- and the connection is pinned to the checked
+# address. Redirects (at most 3) are checked like the first request.
+AllowedHosts[]
+# Largest file in bytes, enforced while reading (unset: 20971520 = 20 MB).
+#MaxBytes=20971520
+# Seconds one download may take (unset: 20).
+#TimeoutSeconds=20
+# MIME types accepted per target, sniffed from the content (never the file
+# name or a Content-Type header). Unset: the defaults in
+# doc/configuration.md (images: jpeg, png, gif, webp; SVG and HTML never).
+#AllowedImageMimeTypes[]
+#AllowedFileMimeTypes[]
+#AllowedMediaMimeTypes[]
+
+[RichText]
+# Largest html/markdown text exp_content_write converts for one attribute,
+# in bytes (unset: 1048576). A larger one is refused before it is parsed.
+#MaxInputBytes=1048576
+# Images in html/markdown given to exp_content_write. Empty (the default): an
+# image that is no ezobject://ID / eznode://ID becomes a link to its URL,
+# with a warning. Set to a node id: an image whose source [FileImport]
+# allows becomes an object of ImageClass below this node (the write account
+# needs content/create there) and is embedded; the same file is stored once
+# (remote id expmcp-img-<sha1>) and reused after that.
+#ImageParentNodeID=
+# The class of those objects: its first ezimage attribute takes the file,
+# its "name" (or first ezstring) attribute the alt text or file name.
+#ImageClass=image
 
 [Tools]
 # The tool profile this server registers: one of the [ToolProfile_<name>]
@@ -173,10 +235,11 @@ Tools[]=exp_module
 Tools[]=exp_extension
 Tools[]=exp_cache_info
 Tools[]=exp_search
+Tools[]=exp_index_check
 Patterns[]
 
 [ToolProfile_content]
-Description=Content work: the native content, location, URL and metadata tools with their write tools, and the generated services of the domains node, object, version, urlalias, location, relation and translation.
+Description=Content work: the native content, location, URL and metadata tools with their write tools, the search index check and repair, and the generated services of the domains node, object, version, urlalias, location, relation and translation.
 Tools[]
 Tools[]=exp_system_info
 Tools[]=exp_class_list
@@ -199,6 +262,8 @@ Tools[]=exp_content_write
 Tools[]=exp_location_write
 Tools[]=exp_content_meta_write
 Tools[]=exp_url_write
+Tools[]=exp_index_check
+Tools[]=exp_index_write
 Patterns[]
 Patterns[]=exp_svc_node_*
 Patterns[]=exp_svc_object_*
@@ -227,7 +292,7 @@ Patterns[]=exp_svc_policy_*
 Patterns[]=exp_svc_sessionadmin_*
 
 [ToolProfile_system]
-Description=Running the installation: configuration, templates, modules, extensions, caches, cronjobs, workflows, schema and system checks, sections and object states, dataset export and import, and the generated services of the domains system, cache, cronjob, ini, extension, package and workflow.
+Description=Running the installation: configuration, templates, modules, extensions, caches, cronjobs, workflows, schema and system checks, sections and object states, dataset export and import, the search index check and repair, and the generated services of the domains system, cache, cronjob, ini, extension, package and workflow.
 Tools[]
 Tools[]=exp_system_info
 Tools[]=exp_ini_resolve
@@ -253,6 +318,8 @@ Tools[]=exp_dataset_inspect
 Tools[]=exp_dataset_import
 Tools[]=exp_section_write
 Tools[]=exp_state_write
+Tools[]=exp_index_check
+Tools[]=exp_index_write
 Patterns[]
 Patterns[]=exp_svc_system_*
 Patterns[]=exp_svc_cache_*
