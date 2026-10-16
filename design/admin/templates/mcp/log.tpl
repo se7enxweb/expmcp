@@ -48,7 +48,7 @@
 
 <div class="exp-mcp-pager">
     <p class="exp-mcp-meta">{if $total|gt( 0 )}{'Entries %first to %last of %total, newest first'|i18n( 'extension/mcp/log',, hash( '%first', $first, '%last', $last, '%total', $total ) )}{else}{'No entry matches.'|i18n( 'extension/mcp/log' )}{/if}</p>
-    <div class="exp-mcp-actions" style="margin: 0">
+    <div class="exp-mcp-actions exp-mcp-m-0">
         {if $prev_url}<a class="exp-mcp-btn exp-mcp-btn-small" href={$prev_url|ezurl}>{'Newer'|i18n( 'extension/mcp/log' )}</a>{/if}
         {if $next_url}<a class="exp-mcp-btn exp-mcp-btn-small" href={$next_url|ezurl}>{'Older'|i18n( 'extension/mcp/log' )}</a>{/if}
     </div>
@@ -70,7 +70,7 @@
 </div>
 <div class="exp-mcp-pager">
     <span></span>
-    <div class="exp-mcp-actions" style="margin: 0">
+    <div class="exp-mcp-actions exp-mcp-m-0">
         {if $prev_url}<a class="exp-mcp-btn exp-mcp-btn-small" href={$prev_url|ezurl}>{'Newer'|i18n( 'extension/mcp/log' )}</a>{/if}
         {if $next_url}<a class="exp-mcp-btn exp-mcp-btn-small" href={$next_url|ezurl}>{'Older'|i18n( 'extension/mcp/log' )}</a>{/if}
     </div>

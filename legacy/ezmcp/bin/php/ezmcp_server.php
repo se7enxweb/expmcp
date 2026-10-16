@@ -9,7 +9,7 @@
  * AI clients registered with ezmcp 0.2.0 or earlier start that path, for
  * example
  *
- *   claude mcp add exponential -- php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=admin
+ *   php extension/ezmcp/bin/php/ezmcp_server.php --siteaccess=admin
  *
  * The extension is now extension/expmcp and its server bin/php/server.php.
  * So that such registrations keep working, copy this file to the old place:

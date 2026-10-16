@@ -33,13 +33,15 @@ class expMcpSystemInfoTool extends expMcpToolBase
     public static function description()
     {
         return 'Reports live Exponential runtime state: active siteaccess, available siteaccesses, '
-             . 'the tool profile and which tools are registered, active extensions, database handler, PHP and kernel versions. Use this to ground '
+             . 'the tool profile and which tools are registered (and why others are not), whether write tools are '
+             . 'enabled, which optional parts are installed, active extensions, database handler, PHP and kernel '
+             . 'versions. Use this to ground '
              . 'assumptions about how the installation is actually configured.';
     }
 
     /**
-     * @return array Structured report; php-mcp/server JSON-encodes it into a
-     *               single TextContent item.
+     * @return array Structured report; expMcpPresenter encodes it into a
+     *               single text content item.
      */
     public function run()
     {
@@ -54,10 +56,15 @@ class expMcpSystemInfoTool extends expMcpToolBase
                 'legacy_tool_names'     => expMcpSettings::legacyToolNames( $this->ini ),
                 'tools'                 => $this->reporter instanceof Closure ? ( $this->reporter )() : null,
                 'features'              => array(
-                    'expservices'  => self::featureAvailable( 'expservices' ),
-                    'content_jobs' => self::featureAvailable( 'contentjobs' ),
-                    'audit'        => self::featureAvailable( 'audit' ),
-                    'eztags'       => self::featureAvailable( 'eztags' ),
+                    'expservices'               => self::featureAvailable( 'expservices' ),
+                    'content_jobs'              => self::featureAvailable( 'contentjobs' ),
+                    'audit'                     => self::featureAvailable( 'audit' ),
+                    'eztags'                    => self::featureAvailable( 'eztags' ),
+                    'access_report'             => self::featureAvailable( 'accessreport' ),
+                    'file_consistency_report'   => self::featureAvailable( 'fileconsistency' ),
+                    'schema_consistency_report' => self::featureAvailable( 'schemaconsistency' ),
+                    'solr'                      => self::featureAvailable( 'solr' ),
+                    'shop'                      => self::featureAvailable( 'shop' ),
                 ),
                 'redact_personal_data'  => $this->redacting(),
                 'active_extensions'     => $this->activeExtensions( $siteIni ),

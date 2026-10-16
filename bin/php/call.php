@@ -7,7 +7,7 @@
  *
  * Usage:
  *   php extension/expmcp/bin/php/call.php --siteaccess=<name> --tool=<tool> [--args='<json>'] [--raw] [--allow-write]
- *   (or ./console ext:expmcp:call)
+ *   (or php bin/php/console ext:expmcp:call)
  *   --help shows the options.
  *
  * The server is started for the siteaccess given with --siteaccess, which must be on the allowlist. Write tools
@@ -35,7 +35,7 @@ $script = eZScript::instance( array(
 $script->startup();
 $options = $script->getOptions( '[tool:][args:][raw][allow-write][timeout:][profile:]', '', array(
     'profile'     => 'Tool profile the server starts with; default: [Tools] Profile when it has the tool, else all',
-    'tool'        => 'The tool to run, e.g. exp_system_info (list them with ext:expmcp:tools)',
+    'tool'        => 'The tool to run, e.g. exp_system_info (list them with php extension/expmcp/bin/php/tools.php)',
     'args'        => 'Arguments as a JSON object, default {}',
     'raw'         => 'Print the whole JSON-RPC response instead of the tool result',
     'allow-write' => 'Start the server with --allow-write (write tools; needs [Security] AllowWrite=true)',
@@ -61,6 +61,24 @@ if ( $tool['write'] && !$options['allow-write'] )
 if ( $tool['write'] && !expMcpAdmin::writeGate()['ini'] )
 {
     $cli->error( "FAIL {$toolName} is a write tool and [Security] AllowWrite is not true in expmcp.ini, so the server would not register it." );
+    $script->shutdown( 1 );
+}
+
+// A tool the configuration switches off ([Tools] Disabled[]), or whose
+// optional part is missing, is not registered by any profile; the server
+// would only answer "not found".
+$currentName = $tool['legacy_of'] ?? $toolName;
+$decision    = ( new expMcpToolSelection( expMcpAdmin::ini(), $options['profile'] ? (string)$options['profile'] : 'all' ) )->decide( $currentName );
+if ( !$decision['active'] && str_starts_with( $decision['reason'], '[Tools] Disabled[]' ) )
+{
+    $cli->error( "FAIL {$toolName} is switched off by {$decision['reason']} in expmcp.ini, so no server registers it. "
+                 . 'Remove that entry (settings/override/expmcp.ini.append.php) to call it.' );
+    $script->shutdown( 1 );
+}
+$missing = !$tool['generated'] && expMcpToolTable::has( $currentName ) ? expMcpToolTable::missingFeature( $currentName ) : null;
+if ( $missing !== null )
+{
+    $cli->error( "FAIL {$toolName} is not registered: it {$missing}." );
     $script->shutdown( 1 );
 }
 
@@ -90,7 +108,9 @@ if ( !$report['ok'] || !isset( $report['results'][0] ) )
     $cli->error( 'FAIL ' . $report['error'] );
     if ( $report['stderr'] !== '' )
     {
-        $cli->error( $report['stderr'] );
+        // Already redacted by expMcpStdioClient; once more, as this is the
+        // last stop before the terminal.
+        $cli->error( expMcpStdioClient::redactStderr( $report['stderr'] ) );
     }
     $script->shutdown( 1 );
 }
@@ -103,9 +123,16 @@ if ( $options['raw'] )
 else
 {
     $cli->output( $result['payload'] !== null ? expMcpAdmin::prettyJson( $result['payload'] ) : $result['text'] );
+    // Notes after the answer (the deprecation note of an old ez_* name), on
+    // their own lines and not glued to the JSON.
+    foreach ( $result['notes'] ?? array() as $note )
+    {
+        $cli->output( '' );
+        $cli->output( $note );
+    }
 }
-// A tool reports a domain error (unknown class, bad argument) as a normal result
-// with a top-level "error" key; the protocol marks only server faults isError.
+// A tool reports a domain error (unknown class, bad argument) as a result with
+// a top-level "error" key, which the server sends with isError: true.
 $failed = $result['is_error'] || ( is_array( $result['payload'] ) && isset( $result['payload']['error'] ) );
 fwrite( STDERR, sprintf( "%s %s on %s: %d ms call, %d ms start to stop, %d tools registered%s%s\n",
     $failed ? 'FAIL' : 'PASS', $toolName, $siteAccess, $result['elapsed_ms'], $report['elapsed_ms'],

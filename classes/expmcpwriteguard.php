@@ -59,6 +59,12 @@ class expMcpWriteGuard
         {
             throw new RuntimeException( "The configured write account '{$login}' does not exist." );
         }
+        // A disabled account cannot sign in to the admin, so it acts nowhere
+        // else either (as expMcpIdentity::user() for the read accounts).
+        if ( !$user->isEnabled() )
+        {
+            throw new RuntimeException( "The configured write account '{$login}' is disabled." );
+        }
 
         $userID = (int)$user->attribute( 'contentobject_id' );
         eZUser::setCurrentlyLoggedInUser( $user, $userID, eZUser::NO_SESSION_REGENERATE );
@@ -82,22 +88,127 @@ class expMcpWriteGuard
     }
 
     /**
+     * Whether $objectId is the content object of the write account itself.
+     * Changing its locations changes its groups and with them its roles, so
+     * the tools refuse that, as exp_role_write refuses the account's roles.
+     */
+    public function isWriteAccount( $objectId )
+    {
+        return self::inIdentity( $objectId, array( $this->userId() ) );
+    }
+
+    /**
+     * The write account's object and every object its roles come from: the
+     * groups above each of its locations, up the whole path, as
+     * eZUser::groups() collects them.
+     *
+     * @return int[]
+     */
+    public function ownIdentity()
+    {
+        $user = $this->user();
+        $ids  = array_map( 'intval', (array)$user->groups() );
+        $ids[] = (int)$user->attribute( 'contentobject_id' );
+
+        return array_values( array_unique( $ids ) );
+    }
+
+    /**
+     * @param bool $withGroups also refuse the groups and ancestors the
+     *                         account's roles are inherited from
+     * @throws RuntimeException when $objectId is the write account (or one
+     *                          of its groups).
+     */
+    public function assertNotWriteAccount( $objectId, $what, $withGroups = false )
+    {
+        $ids = $withGroups ? $this->ownIdentity() : array( $this->userId() );
+        if ( self::inIdentity( $objectId, $ids ) )
+        {
+            throw new RuntimeException( sprintf(
+                "Object %d is the write account '%s'%s; expmcp never %s it, because that would change "
+                . 'the groups the account takes its roles from. Do it in the administration interface.',
+                (int)$objectId,
+                $this->login(),
+                $withGroups ? ' or a group above it' : ' itself',
+                $what
+            ) );
+        }
+    }
+
+    /**
+     * Whether $objectId (a positive id) is one of $identity.
+     */
+    public static function inIdentity( $objectId, array $identity )
+    {
+        return (int)$objectId > 0 && in_array( (int)$objectId, array_map( 'intval', $identity ), true );
+    }
+
+    /**
+     * The language a policy check is made for: false (any language, as the
+     * kernel's default) when none is known.
+     */
+    public static function checkLanguage( $language )
+    {
+        return ( $language === null || $language === '' || $language === false ) ? false : (string)$language;
+    }
+
+    /**
+     * Whether ezformtoken actually checks the form token of a POST in this
+     * request: the extension is active, its request/input listener is
+     * registered, and it is not switched off. The class alone proves
+     * nothing -- the autoload map knows it also when the extension is
+     * inactive. The admin views refuse every POST action when this is false.
+     */
+    public static function formTokenProtects()
+    {
+        $listeners = class_exists( 'eZINI' ) ? (array)eZINI::instance( 'site.ini' )->variable( 'Event', 'Listeners' ) : array();
+
+        return self::formTokenActive(
+            class_exists( 'eZExtension' ) ? (array)eZExtension::activeExtensions() : array(),
+            $listeners,
+            class_exists( 'ezxFormToken' ) && ezxFormToken::isEnabled()
+        );
+    }
+
+    /**
+     * The decision behind formTokenProtects(), from its three inputs.
+     */
+    public static function formTokenActive( array $activeExtensions, array $listeners, $tokenEnabled )
+    {
+        if ( !$tokenEnabled || !in_array( 'ezformtoken', array_map( 'strval', $activeExtensions ), true ) )
+        {
+            return false;
+        }
+        foreach ( $listeners as $listener )
+        {
+            if ( preg_replace( '/\s+/', '', (string)$listener ) === 'request/input@ezxFormToken::input' )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Checks one policy function against an object.
      *
      * @throws RuntimeException when the write account lacks the permission.
      */
-    public function assertCan( eZContentObject $object, $function )
+    public function assertCan( eZContentObject $object, $function, $language = null )
     {
         $this->activate();
 
-        if ( $object->checkAccess( $function ) !== 1 )
+        $language = self::checkLanguage( $language );
+        if ( $object->checkAccess( $function, false, false, false, $language ) !== 1 )
         {
             throw new RuntimeException( sprintf(
-                "The write account '%s' has no '%s' permission on object %d (%s).",
+                "The write account '%s' has no '%s' permission on object %d (%s)%s.",
                 $this->login(),
                 $function,
                 (int)$object->attribute( 'id' ),
-                (string)$object->attribute( 'class_identifier' )
+                (string)$object->attribute( 'class_identifier' ),
+                $language === false ? '' : " in {$language}"
             ) );
         }
     }
@@ -110,7 +221,7 @@ class expMcpWriteGuard
      *
      * @throws RuntimeException when creation is not permitted.
      */
-    public function assertCanCreate( eZContentObjectTreeNode $parentNode, eZContentClass $class )
+    public function assertCanCreate( eZContentObjectTreeNode $parentNode, eZContentClass $class, $language = null )
     {
         $this->activate();
 
@@ -120,19 +231,23 @@ class expMcpWriteGuard
             throw new RuntimeException( 'Could not load the parent object for a permission check.' );
         }
 
-        $access = $parentObject->checkAccess(
+        $language = self::checkLanguage( $language );
+        $access   = $parentObject->checkAccess(
             'create',
             (int)$class->attribute( 'id' ),
-            (int)$parentObject->attribute( 'contentclass_id' )
+            (int)$parentObject->attribute( 'contentclass_id' ),
+            false,
+            $language
         );
 
         if ( $access !== 1 )
         {
             throw new RuntimeException( sprintf(
-                "The write account '%s' may not create '%s' under node %d.",
+                "The write account '%s' may not create '%s' under node %d%s.",
                 $this->login(),
                 (string)$class->attribute( 'identifier' ),
-                (int)$parentNode->attribute( 'node_id' )
+                (int)$parentNode->attribute( 'node_id' ),
+                $language === false ? '' : " in {$language}"
             ) );
         }
     }

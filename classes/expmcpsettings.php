@@ -10,6 +10,9 @@
  * an empty allowlist refuses every siteaccess, so after the rename the server
  * would simply stop answering.
  *
+ * [Security] is taken from ezmcp.ini only while no expmcp.ini of the
+ * installation's own exists at all; see applyLegacy().
+ *
  * While [Compatibility] LegacySettings is enabled, every setting an ezmcp.ini
  * file sets is therefore applied to expmcp.ini in memory -- unless expmcp.ini
  * sets that value itself anywhere outside this extension's own defaults, in
@@ -69,10 +72,11 @@ class expMcpSettings
     /**
      * @return bool [Compatibility] LegacyToolNames: register the ez_* tool
      *              names of 0.2.0 as deprecated aliases of the exp_* tools.
+     *              Off unless set to enabled (or true/yes/1).
      */
     public static function legacyToolNames( ?eZINI $ini = null )
     {
-        return self::enabled( $ini ?? self::ini(), 'LegacyToolNames' );
+        return self::flag( $ini ?? self::ini(), 'Compatibility', 'LegacyToolNames', false );
     }
 
     /**
@@ -166,9 +170,35 @@ class expMcpSettings
         $legacyPlacements = ( clone $legacy )->groupPlacements();
         $placements       = ( clone $ini )->groupPlacements();
 
+        // [Security] -- allowlist, write gate, write account -- moves over as
+        // a whole or not at all. Once any expmcp.ini of its own exists, the
+        // installation is being moved over, and a half-renamed setup must not
+        // keep an old AllowWrite=true or WriteUserLogin nobody sees in
+        // expmcp.ini. The old file then only fills the other blocks.
+        $migrating = false;
+        foreach ( $placements as $variables )
+        {
+            foreach ( (array)$variables as $placement )
+            {
+                foreach ( self::files( $placement ) as $file )
+                {
+                    if ( !str_starts_with( $file, self::OWN_DEFAULTS ) )
+                    {
+                        $migrating = true;
+                        break 3;
+                    }
+                }
+            }
+        }
+
         foreach ( $legacyGroups as $block => $variables )
         {
             if ( !is_array( $variables ) )
+            {
+                continue;
+            }
+
+            if ( $migrating && $block === 'Security' )
             {
                 continue;
             }

@@ -35,7 +35,8 @@ class expMcpUserTool extends expMcpToolBase
 
     public static function getDescription()
     {
-        return 'Reads one user account by "login" or "user_id": its email, whether it is enabled, the '
+        return 'Reads one user account by "login" or "user_id": its email (redacted while [Privacy] RedactPersonalData is on; '
+             . 'so are the login and the name, unless the account was looked up by exactly that login), whether it is enabled, the '
              . 'user groups it sits in (node id and name), the roles it holds and which password hash '
              . 'type it uses. The password hash itself is never returned. Use exp_role_describe for the '
              . 'policies behind those roles, and this tool to check the result of an exp_user_write.';
@@ -91,8 +92,34 @@ class expMcpUserTool extends expMcpToolBase
 
             $result['roles'] = $this->roleRows( $user );
 
-            return $result;
+            // The e-mail address is personal data like everywhere else
+            // ([Privacy] RedactPersonalData). So is the login -- often a
+            // name or an e-mail address itself -- unless the caller looked
+            // the account up by exactly that login and knows it already;
+            // looked up by user_id (or by a login that matched only
+            // case-insensitively) it would hand out the login of any id.
+            // The object name of a user is the person's full name, so it
+            // follows the same rule.
+            if ( $this->redacting() && !self::loginKnownToCaller( $login, $result['login'] ) )
+            {
+                $result['login'] = $result['login'] === '' ? '' : '[redacted]';
+                if ( isset( $result['name'] ) && $result['name'] !== '' )
+                {
+                    $result['name'] = '[redacted]';
+                }
+            }
+
+            return $this->redact( $result, array( 'email' ) );
         } );
+    }
+
+    /**
+     * Whether the caller named the account by exactly this login (byte for
+     * byte), so returning it tells them nothing new.
+     */
+    public static function loginKnownToCaller( $requestedLogin, $login )
+    {
+        return $requestedLogin !== null && (string)$requestedLogin !== '' && (string)$requestedLogin === (string)$login;
     }
 
     // ── exp_user_write ────────────────────────────────────────────────────────
@@ -104,8 +131,10 @@ class expMcpUserTool extends expMcpToolBase
              . 'class comes from [UserSettings] UserClassID and the password is hashed with the hash '
              . 'type this installation is configured for), "set_password", "assign_group", '
              . '"remove_group", "set_enabled", "kill_sessions" (ends every session of the account) and '
-             . '"unlock" (resets the failed-login counter that locks an account); the last two need the '
-             . 'user/setting policy and "confirm": true. Target an existing account with "login" or "user_id". '
+             . '"unlock" (resets the failed-login counter that locks an account); both need "confirm": true, '
+             . 'kill_sessions the setup/administrate policy and unlock user/preferences, as the kernel views. '
+             . 'Target an existing account with "login" or "user_id". The groups of the write account itself '
+             . 'are never changed here. '
              . 'Removing the last group is refused, because an account with no location is unreachable '
              . 'from the administration interface. Runs as the configured write account and is refused '
              . 'if that account lacks the permission. Passwords never appear in the result, the log or '
@@ -504,6 +533,15 @@ class expMcpUserTool extends expMcpToolBase
             return array( 'error' => "Could not load the content class of account {$id}." );
         }
 
+        // The account's groups decide its roles: the write account may not
+        // put itself into another group.
+        $this->guardian->assertNotWriteAccount( $id, 'changes the groups of' );
+
+        // As content/action AddAssignment: edit on the account or the
+        // content/manage_locations policy ...
+        $this->assertLocationRight( $object );
+
+        // ... and creating its class below the group, because
         // eZContentOperationCollection::addAssignment silently skips nodes the
         // account may not create in, which would report success and change
         // nothing. Check first so a refusal is a refusal.
@@ -545,7 +583,8 @@ class expMcpUserTool extends expMcpToolBase
 
     /**
      * Removal drops one location, following kernel/content/action.php's
-     * RemoveAssignment: permission from canRemove(), mechanics from
+     * RemoveAssignment: edit on the account or content/manage_locations,
+     * then canRemove() or canRemoveLocation() on that location; mechanics from
      * eZContentOperationCollection::removeNodes(), which promotes a new main
      * node and purges the user's policy cache.
      */
@@ -574,6 +613,8 @@ class expMcpUserTool extends expMcpToolBase
                 'performed' => false,
             );
         }
+
+        $this->guardian->assertNotWriteAccount( $id, 'changes the groups of' );
 
         $locations = $object->assignedNodes();
         $remaining = ( is_array( $locations ) ? count( $locations ) : 0 ) - 1;
@@ -624,7 +665,15 @@ class expMcpUserTool extends expMcpToolBase
             );
         }
 
-        $this->guardian->assertCan( $object, 'remove' );
+        $this->assertLocationRight( $object );
+        if ( !$location->canRemove() && !$location->canRemoveLocation() )
+        {
+            throw new RuntimeException( sprintf(
+                "The write account '%s' may not remove the location %d.",
+                $this->guardian->login(),
+                (int)$location->attribute( 'node_id' )
+            ) );
+        }
 
         $removedNodeId = (int)$location->attribute( 'node_id' );
         eZContentOperationCollection::removeNodes( array( $removedNodeId ) );
@@ -728,16 +777,24 @@ class expMcpUserTool extends expMcpToolBase
     // ── kill_sessions / unlock ───────────────────────────────────────────────
 
     /**
-     * kill_sessions ends every session of the account (the sessions view's
-     * "end sessions"); unlock resets the failed-login counter as the user
-     * settings view's "Reset" does. Both need user/setting, as that view.
+     * kill_sessions ends every session of the account, as the session view
+     * setup/session does (policy setup/administrate); unlock resets the
+     * failed-login counter as the "Reset" of the view user/setting does
+     * (policy user/preferences -- "setting" is a view, not a policy function).
      */
     private function sessionAction( $action, $login, $userId, $confirm )
     {
         $user = $this->resolveUser( $login, $userId );
         $id   = (int)$user->attribute( 'contentobject_id' );
         $name = (string)$user->attribute( 'login' );
-        $this->guardian->assertPolicy( 'user', 'setting' );
+        if ( $action === 'kill_sessions' )
+        {
+            $this->guardian->assertPolicy( 'setup', 'administrate' );
+        }
+        else
+        {
+            $this->guardian->assertPolicy( 'user', 'preferences' );
+        }
 
         if ( $action === 'kill_sessions' && strcasecmp( $name, $this->guardian->login() ) === 0 )
         {
@@ -754,7 +811,8 @@ class expMcpUserTool extends expMcpToolBase
                 'login'     => $name,
                 'performed' => false,
                 'failed_login_attempts' => $before,
-                'error'     => $action === 'kill_sessions'
+                'confirmation_required' => true,
+                'message'   => $action === 'kill_sessions'
                     ? "Ending every session of '{$name}' signs the account out everywhere. Repeat with \"confirm\": true."
                     : "Unlocking '{$name}' resets its failed-login counter ({$before}). Repeat with \"confirm\": true.",
             );
@@ -780,6 +838,24 @@ class expMcpUserTool extends expMcpToolBase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    /**
+     * Locations of an account change with edit on its object or the
+     * content/manage_locations policy, as content/action checks them for
+     * AddAssignment and RemoveAssignment.
+     */
+    private function assertLocationRight( eZContentObject $object )
+    {
+        $user = $this->guardian->user();
+        if ( $object->checkAccess( 'edit' ) !== 1 && !$user->hasManageLocations() )
+        {
+            throw new RuntimeException( sprintf(
+                "The write account '%s' may change the groups of account %d neither by edit nor by content/manage_locations.",
+                $this->guardian->login(),
+                (int)$object->attribute( 'id' )
+            ) );
+        }
+    }
 
     /**
      * @return eZUser

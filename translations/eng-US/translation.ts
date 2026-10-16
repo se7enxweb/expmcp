@@ -86,6 +86,10 @@
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
         <translation>The form token extension (ezformtoken) is not active, so nothing is run.</translation>
     </message>
+    <message>
+        <source>Dataset export</source>
+        <translation>Dataset export</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -225,8 +229,24 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
-        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
-        <translation>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</translation>
+        <source>HTTP transport</source>
+        <translation>HTTP transport</translation>
+    </message>
+    <message>
+        <source>On, with bearer token and Host/Origin check</source>
+        <translation>On, with bearer token and Host/Origin check</translation>
+    </message>
+    <message>
+        <source>On without a bearer token</source>
+        <translation>On without a bearer token</translation>
+    </message>
+    <message>
+        <source>Off ([TransportSettings] AllowHttp=false)</source>
+        <translation>Off ([TransportSettings] AllowHttp=false)</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</translation>
     </message>
     <message>
         <source>Overview</source>
@@ -301,8 +321,8 @@
         <translation>%count packages</translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/expmcp.</source>
-        <translation>None found. Run composer install in extension/expmcp.</translation>
+        <source>None found. Run composer install in the installation root.</source>
+        <translation>None found. Run composer install in the installation root.</translation>
     </message>
     <message>
         <source>Server</source>
@@ -355,14 +375,6 @@
     <message>
         <source>Plain JSON</source>
         <translation>Plain JSON</translation>
-    </message>
-    <message>
-        <source>Server-Sent Events</source>
-        <translation>Server-Sent Events</translation>
-    </message>
-    <message>
-        <source>stateless</source>
-        <translation>stateless</translation>
     </message>
     <message>
         <source>with sessions</source>
@@ -541,16 +553,16 @@
         <translation>Run the self-test</translation>
     </message>
     <message>
-        <source>Connect from Claude Code</source>
-        <translation>Connect from Claude Code</translation>
+        <source>Connect an MCP client</source>
+        <translation>Connect an MCP client</translation>
     </message>
     <message>
-        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
-        <translation>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</translation>
+        <source>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</translation>
     </message>
     <message>
-        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
-        <translation>Check with claude mcp list; remove with claude mcp remove followed by the name.</translation>
+        <source>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</source>
+        <translation>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</translation>
     </message>
     <message>
         <source>For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.</source>
@@ -635,6 +647,237 @@
     <message>
         <source>yes</source>
         <translation>yes</translation>
+    </message>
+</context>
+<context>
+    <name>extension/mcp/dataset</name>
+    <message>
+        <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
+        <translation>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</translation>
+    </message>
+    <message>
+        <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
+        <translation>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</translation>
+    </message>
+    <message>
+        <source>New export</source>
+        <translation>New export</translation>
+    </message>
+    <message>
+        <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
+        <translation>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</translation>
+    </message>
+    <message>
+        <source>Rule file</source>
+        <translation>Rule file</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>missing</translation>
+    </message>
+    <message>
+        <source>Dry run</source>
+        <translation>Dry run</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Export</translation>
+    </message>
+    <message>
+        <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
+        <translation>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</translation>
+    </message>
+    <message>
+        <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
+        <translation>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</translation>
+    </message>
+    <message>
+        <source>Run %run</source>
+        <translation>Run %run</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>In progress</translation>
+    </message>
+    <message>
+        <source>Package built</source>
+        <translation>Package built</translation>
+    </message>
+    <message>
+        <source>Aborted</source>
+        <translation>Aborted</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Failed</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Mode</translation>
+    </message>
+    <message>
+        <source>leak findings allowed</source>
+        <translation>leak findings allowed</translation>
+    </message>
+    <message>
+        <source>Started from</source>
+        <translation>Started from</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>Phase</translation>
+    </message>
+    <message>
+        <source>Last change</source>
+        <translation>Last change</translation>
+    </message>
+    <message>
+        <source>%done of %total objects written, %percent% in all.</source>
+        <translation>%done of %total objects written, %percent% in all.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continue</translation>
+    </message>
+    <message>
+        <source>Estimated size</source>
+        <translation>Estimated size</translation>
+    </message>
+    <message>
+        <source>Attributes in clear text</source>
+        <translation>Attributes in clear text</translation>
+    </message>
+    <message>
+        <source>Leak findings</source>
+        <translation>Leak findings</translation>
+    </message>
+    <message>
+        <source>Cut relations</source>
+        <translation>Cut relations</translation>
+    </message>
+    <message>
+        <source>Rejected values</source>
+        <translation>Rejected values</translation>
+    </message>
+    <message>
+        <source>Download %file</source>
+        <translation>Download %file</translation>
+    </message>
+    <message>
+        <source>The package %file is no longer in the package directory.</source>
+        <translation>The package %file is no longer in the package directory.</translation>
+    </message>
+    <message>
+        <source>Counts</source>
+        <translation>Counts</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Count</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Value</translation>
+    </message>
+    <message>
+        <source>Attributes exported in clear text</source>
+        <translation>Attributes exported in clear text</translation>
+    </message>
+    <message>
+        <source>Class</source>
+        <translation>Class</translation>
+    </message>
+    <message>
+        <source>Attribute</source>
+        <translation>Attribute</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Objects</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Reason</translation>
+    </message>
+    <message>
+        <source>Showing %shown of %total.</source>
+        <translation>Showing %shown of %total.</translation>
+    </message>
+    <message>
+        <source>None: every attribute value was replaced.</source>
+        <translation>None: every attribute value was replaced.</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Location</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Kind</translation>
+    </message>
+    <message>
+        <source>Masked</source>
+        <translation>Masked</translation>
+    </message>
+    <message>
+        <source>No leak findings.</source>
+        <translation>No leak findings.</translation>
+    </message>
+    <message>
+        <source>From object</source>
+        <translation>From object</translation>
+    </message>
+    <message>
+        <source>To object</source>
+        <translation>To object</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>Object</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Warnings</translation>
+    </message>
+    <message>
+        <source>Recent runs</source>
+        <translation>Recent runs</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Run</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Package</source>
+        <translation>Package</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Download</translation>
+    </message>
+    <message>
+        <source>No export has been run yet.</source>
+        <translation>No export has been run yet.</translation>
+    </message>
+    <message>
+        <source>A run id is 16 hexadecimal digits.</source>
+        <translation>A run id is 16 hexadecimal digits.</translation>
+    </message>
+    <message>
+        <source>Choose a rule file from [Dataset] RuleFiles[].</source>
+        <translation>Choose a rule file from [Dataset] RuleFiles[].</translation>
+    </message>
+    <message>
+        <source>The export did not start.</source>
+        <translation>The export did not start.</translation>
+    </message>
+    <message>
+        <source>There is no export run %run.</source>
+        <translation>There is no export run %run.</translation>
     </message>
 </context>
 <context>
@@ -782,6 +1025,22 @@
         <translation>Resolve again</translation>
     </message>
     <message>
+        <source>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</source>
+        <translation>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</translation>
+    </message>
+    <message>
+        <source>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</source>
+        <translation>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</translation>
+    </message>
+    <message>
+        <source>Not resolved yet</source>
+        <translation>Not resolved yet</translation>
+    </message>
+    <message>
+        <source>outdated</source>
+        <translation>outdated</translation>
+    </message>
+    <message>
         <source>A result is kept for %seconds seconds, or until an INI file changes.</source>
         <translation>A result is kept for %seconds seconds, or until an INI file changes.</translation>
     </message>
@@ -843,14 +1102,6 @@
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
         <translation>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</translation>
-    </message>
-    <message>
-        <source>Read-only, always registered</source>
-        <translation>Read-only, always registered</translation>
-    </message>
-    <message>
-        <source>Write, behind the write gate</source>
-        <translation>Write, behind the write gate</translation>
     </message>
     <message>
         <source>Registered on %siteaccess, %time</source>

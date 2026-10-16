@@ -10,18 +10,24 @@ expMcpAdmin::redirectQuery( 'settings', array( 'refresh' => null ) );
 $tpl  = eZTemplate::factory();
 $http = eZHTTPTool::instance();
 
-$force = $_SERVER['REQUEST_METHOD'] === 'POST' && $http->hasPostVariable( 'RefreshButton' );
-if ( $force && !class_exists( 'ezxFormToken' ) )
-{
-    $force = false;
-}
+// Resolving starts one server process per allowed siteaccess. A plain GET
+// only shows what is stored; a refresh needs a POST with the form token and
+// the mcp/console policy, like every other view that starts the server.
+$access = eZUser::currentUser()->hasAccessTo( 'mcp', 'console' );
+$canRun = ( $access['accessWord'] ?? 'no' ) !== 'no';
+$force  = $canRun
+       && $_SERVER['REQUEST_METHOD'] === 'POST'
+       && $http->hasPostVariable( 'RefreshButton' )
+       && expMcpWriteGuard::formTokenProtects();
 
 $results = array();
 foreach ( expMcpAdmin::allowedSiteAccesses() as $siteAccess )
 {
-    $results[] = expMcpSettingsResolver::resolve( $siteAccess, $force );
+    $results[] = expMcpSettingsResolver::resolve( $siteAccess, $force, $force );
 }
 
+$tpl->setVariable( 'can_run', $canRun );
+$tpl->setVariable( 'legacy_settings', expMcpSettings::legacyApplied() );
 $tpl->setVariable( 'results', $results );
 $tpl->setVariable( 'refreshed', $force );
 $tpl->setVariable( 'ttl', (int)expMcpAdmin::setting( 'AdminSettings', 'SettingsCacheTTL', 600 ) );

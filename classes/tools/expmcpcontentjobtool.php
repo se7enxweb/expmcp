@@ -1,16 +1,18 @@
 <?php
 /**
- * exp_content_job — the background content jobs of the kernel (expContentJob):
- * large subtree moves, copies, removals, hide/reveal, section and state
- * changes that run in batches in a worker instead of in one request.
+ * exp_content_job and exp_content_job_write — the background content jobs of
+ * the kernel (expContentJob): large subtree moves, copies, removals,
+ * hide/reveal, section and state changes that run in batches in a worker
+ * instead of in one request.
  *
- * Hybrid, like exp_trash: "list" and "status" are read-only and always
- * available; "cancel" changes a running operation and needs the write gate.
- * The write tools hand their large operations to a job (runOrJob() below)
- * and answer with its id; this tool is how a caller follows it.
+ * exp_content_job ("list", "status") is read-only. exp_content_job_write
+ * ("cancel") changes a running operation and is registered only behind the
+ * write gate. The write tools hand their large operations to a job
+ * (runOrJob() below) and answer with its id; exp_content_job is how a caller
+ * follows it.
  *
- * Where the kernel has no content jobs (an installation without
- * expContentJob), every action says so as data.
+ * Neither tool is registered where the kernel has no content jobs (an
+ * installation without expContentJob); called anyway, they say so as data.
  */
 class expMcpContentJobTool extends expMcpToolBase
 {
@@ -19,9 +21,8 @@ class expMcpContentJobTool extends expMcpToolBase
         return 'Background content jobs (large subtree move, copy, remove, hide, reveal, section, state and '
              . 'location changes run in batches by a worker). "list" shows the jobs, newest first, optionally '
              . 'filtered by "state" or to the write account\'s own ("mine"); "status" shows one job by "job_id" '
-             . 'with its progress and the last log lines. "cancel" stops a queued, running or failed job; it '
-             . 'needs write access and is allowed for the write account\'s own jobs, or with the content/jobs '
-             . 'policy. The write tools answer with a job_id when they hand work to a job.';
+             . 'with its progress and the last log lines. Read-only; cancelling a job is exp_content_job_write. '
+             . 'The write tools answer with a job_id when they hand work to a job.';
     }
 
     public static function inputSchema()
@@ -31,12 +32,12 @@ class expMcpContentJobTool extends expMcpToolBase
             'properties' => array(
                 'action' => array(
                     'type'        => 'string',
-                    'enum'        => array( 'list', 'status', 'cancel' ),
+                    'enum'        => array( 'list', 'status' ),
                     'description' => 'Defaults to "list".',
                 ),
                 'job_id' => array(
                     'type'        => 'string',
-                    'description' => 'status/cancel: the job id.',
+                    'description' => 'status: the job id.',
                 ),
                 'state' => array(
                     'type'        => 'string',
@@ -49,6 +50,9 @@ class expMcpContentJobTool extends expMcpToolBase
                 ),
                 'log_lines' => array(
                     'type'        => 'integer',
+                    'minimum'     => 0,
+                    'maximum'     => 200,
+                    'default'     => 20,
                     'description' => 'status: last log lines to include (default 20, at most 200).',
                 ),
                 'limit'  => array( 'type' => 'integer', 'description' => 'list: maximum rows.' ),
@@ -58,6 +62,36 @@ class expMcpContentJobTool extends expMcpToolBase
         );
     }
 
+    public static function writeDescription()
+    {
+        return 'Cancels a background content job by "job_id": a queued, running or failed job stops after the '
+             . 'worker\'s current batch. Allowed for the write account\'s own jobs, or with the content/jobs '
+             . 'policy. exp_content_job lists the jobs and shows their state.';
+    }
+
+    public static function writeInputSchema()
+    {
+        return array(
+            'type'       => 'object',
+            'properties' => array(
+                'action' => array(
+                    'type'        => 'string',
+                    'enum'        => array( 'cancel' ),
+                    'description' => 'Always "cancel".',
+                ),
+                'job_id' => array(
+                    'type'        => 'string',
+                    'description' => 'The job to cancel.',
+                ),
+            ),
+            'required'             => array( 'action', 'job_id' ),
+            'additionalProperties' => false,
+        );
+    }
+
+    /**
+     * exp_content_job: list and status.
+     */
     public function run( $action = null, $job_id = null, $state = null, $mine = null, $log_lines = null, $limit = null, $offset = null )
     {
         return $this->guard( function () use ( $action, $job_id, $state, $mine, $log_lines, $limit, $offset ) {
@@ -76,11 +110,41 @@ class expMcpContentJobTool extends expMcpToolBase
                     case 'status':
                         return $this->status( $job_id, $log_lines );
                     case 'cancel':
-                        $this->assertWritable( 'cancel' );
-                        return $this->cancel( $job_id );
+                        return array(
+                            'error' => "exp_content_job only reads. 'cancel' is exp_content_job_write.",
+                            'hint'  => 'exp_content_job_write is registered only on a server with write access.',
+                        );
                     default:
-                        return array( 'error' => "Unknown action '{$action}'.", 'available' => array( 'list', 'status', 'cancel' ) );
+                        return array( 'error' => "Unknown action '{$action}'.", 'available' => array( 'list', 'status' ) );
                 }
+            }
+            catch ( RuntimeException $e )
+            {
+                return array( 'error' => $e->getMessage() );
+            }
+        } );
+    }
+
+    /**
+     * exp_content_job_write: cancel.
+     */
+    public function runWrite( $action, $job_id = null )
+    {
+        return $this->guard( function () use ( $action, $job_id ) {
+            if ( !self::featureAvailable( 'contentjobs' ) )
+            {
+                return $this->unavailable( 'content jobs (expContentJob)', 'exp_content_job_write' );
+            }
+
+            try
+            {
+                if ( (string)$action !== 'cancel' )
+                {
+                    return array( 'error' => "Unknown action '{$action}'.", 'available' => array( 'cancel' ) );
+                }
+                $this->assertWritable( 'cancel' );
+
+                return $this->cancel( $job_id );
             }
             catch ( RuntimeException $e )
             {

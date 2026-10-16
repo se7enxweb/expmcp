@@ -15,6 +15,7 @@ Every view has tabs to the others.
 | Log | `mcp/log` | `mcp/dashboard` | The end of the server log, filtered and paged |
 | Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved per allowed siteaccess, with the file of every value |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs the protocol probe and keeps the result |
+| Dataset export | `mcp/dataset` | `mcp/dataset_export` | Runs an anonymized dataset export from a configured rule file, shows its report, offers the package for download |
 
 ### View parameters
 
@@ -36,17 +37,26 @@ falls back to the default.
 | Console | `(siteaccess)` | An allowed siteaccess; otherwise the current one or the first allowed |
 | Log | `(level)`, `(audit)`, `(search)`, `(offset)` | See [Log](#log) |
 | Self-test | `(siteaccess)` | An allowed siteaccess, preselected in the form |
+| Dataset export | `(run)` | A run id (16 hex digits); otherwise the newest run |
+| Dataset export | `(download)` | A run id whose package is to be downloaded |
 
 ## Permissions
 
-The module defines two policy functions:
+The module defines four policy functions:
 
 - **`mcp/dashboard`** — every view that only reads: dashboard, tools, log,
   settings. The Setup menu entry is shown with this policy.
 - **`mcp/console`** — the console and the self-test, which start the server
   as a process on the host.
+- **`mcp/dataset_export`** — the dataset export view and the download of its
+  packages. The tab is shown only with this policy. It is also what
+  `exp_dataset_export` asks of its account. Give it only to people who may
+  take data out of the installation.
+- **`mcp/index`** — no view. `exp_index_write` asks it of the write account
+  before it reindexes objects or removes documents from the Solr index. Give it
+  to the account of a server that may repair the search index.
 
-A role with all modules (`*/*`, as the default Administrator role) has both.
+A role with all modules (`*/*`, as the default Administrator role) has all four.
 To give an editor group read access only, add a policy *Module: mcp,
 Function: dashboard* to its role (Roles and policies > the role > New
 policy). Give `mcp/console` only to people who may start processes on the
@@ -58,11 +68,10 @@ Sections:
 
 - **Overview** — the counts that matter: tools, allowed siteaccesses, the
   state of the write gate, the last self-test.
-- **Server software** — `php-mcp/server` and `php-mcp/schema` versions and
+- **Server software** — the `mcp/sdk` version and
   the autoloader they come from, the entry point, the PHP binary the module
   starts it with (`[AdminSettings] PhpBinary`).
-- **Transport** — default transport, HTTP host, port, path, JSON or SSE,
-  sessions or stateless.
+- **Transport** — default transport, HTTP host, port and path.
 - **Siteaccesses** — the siteaccesses where expmcp is active (globally or as
   an access extension) or that are on the allowlist, with both facts per
   row. Siteaccesses that are neither are left out.
@@ -73,9 +82,9 @@ Sections:
   warning when the log is not writable for the web server's user.
 - **Last self-test** — result, time, siteaccess and who ran it (admin, cli
   or cron).
-- **Connect from Claude Code** — a ready `claude mcp add` command for every
-  allowed siteaccess, with a copy button (check with `claude mcp list`,
-  remove with `claude mcp remove <name>`).
+- **Connect an MCP client** — for every allowed siteaccess the server
+  command (stdio) and a ready JSON client configuration, each with a copy
+  button. Where the configuration goes depends on the MCP client.
 - **What to ask** — sample questions for an agent, with links to the
   console and the tool list.
 
@@ -86,15 +95,17 @@ Detection of per-siteaccess activation reads the line
 ## Tools
 
 Every tool with its description and argument table (name, type, required,
-description), read from the server's own registrations, so it is always in
-step with the code. Write tools are listed and marked as gated. When the
+description), read from `expMcpToolTable`, the table the server registers
+from, so it is always in step with the code. Write tools are listed and marked as gated. When the
 console or the self-test has started a server for a siteaccess, the view
 also shows which tools that server really registered, and when.
 
 The **profiles** table lists every `[ToolProfile_<name>]` with how many read and
 write tools it registers; choose one (`mcp/tools/(profile)/<name>`) to see, for
 every native tool, whether that profile registers it and why not
-(`not in profile core`, `[Tools] Disabled[]=exp_render`). The **generated
+(`not in profile core`, `[Tools] Disabled[]=exp_render`, or a missing part
+of the installation such as `needs content jobs (expContentJob), which this
+installation does not have`). The **generated
 service tools** (one per expservices service) follow, grouped by domain, with
 their state for the chosen profile; with `[Services] Enabled` off the view says
 that none is registered. The dashboard shows the configured profile, the
@@ -105,8 +116,16 @@ personal data is redacted and role writes are allowed.
 
 Runs one **read-only** tool on one allowed siteaccess through the real
 server and shows the JSON it returned. Generated read tools are offered when
-`[Services] Enabled` is on. A tool outside the configured profile runs on a
-server started with the profile `all` (still read-only).
+`[Services] Enabled` is on. The console starts its server with
+`--profile=all`, so a read tool outside the configured profile runs there
+too. That is intended: the console is a diagnostic for holders of
+`mcp/console`, and the server is still read-only and limited to the
+allowlisted siteaccess. It offers only what such a server registers: a tool
+in `[Tools] Disabled[]` or one whose optional part is missing is not in the
+list. A read tool with side effects is left out as well: `exp_render` fills
+caches and carries no read-only hint, so the console does not offer it even
+where the profile has it. A tool that must stay out of the console belongs in
+`Disabled[]`, not merely outside the profile.
 
 1. Pick the tool and the siteaccess. The form starts with example
    arguments, so a first run shows something.
@@ -118,7 +137,10 @@ server started with the profile `all` (still read-only).
 The result shows the request, the decoded result (pretty printed, with a
 copy button), its size, the time of the call and of the whole server run,
 the server name and version, how many tools it registered, anything the
-server wrote to stderr, and the command that was run.
+server wrote to stderr, and the command that was run. Only the first text
+item of the answer is decoded as the result; further items (such as the
+deprecation note of an old `ez_*` name) are shown apart as notes. An error
+answer (`isError`) is shown with its hints.
 
 A tool and a siteaccess can be preselected in the URL:
 
@@ -131,8 +153,15 @@ as a separate process (at `nice` priority, with `[AdminSettings] ConsoleTimeout`
 does the handshake, `tools/list` and one `tools/call` over stdio, and closes
 it. It never starts the server with `--allow-write`, so write tools are not
 registered in it; a write tool name posted by hand is refused before
-anything starts. Running needs a POST with the form token of `ezformtoken`;
-without that extension active the console runs nothing.
+anything starts. Running needs a POST with the form token of `ezformtoken`,
+and the console acts on a POST only when ezformtoken really checks it: the
+extension is in `ActiveExtensions[]`, its listener
+`request/input@ezxFormToken::input` is registered in `site.ini [Event]
+Listeners[]` and it is not switched off. That the class can be loaded is not
+enough (the autoload map knows it also when the extension is inactive).
+Otherwise the console runs nothing and says so: *The form token extension
+(ezformtoken) is not active, so nothing is run.* The self-test and the
+refresh button of the settings view follow the same rule.
 
 ## Log
 
@@ -180,6 +209,37 @@ only on the button (a POST with the form token).
 Time limit: `[AdminSettings] SelfTestTimeout`. The same test runs from the
 command line (`ext:expmcp:selftest`) and from the cronjob part `mcp`.
 
+## Dataset export
+
+`mcp/dataset` runs the anonymized dataset export ([dataset.md](dataset.md)) for installations
+without a shell and without an MCP client. It needs the policy `mcp/dataset_export` (checked by the
+view itself as well as by the kernel) and `[Dataset] AllowExport=true` for every request; with the
+export off it says so and shows no runs.
+
+- **Rule file**: a select of `[Dataset] RuleFiles[]`. There is no upload and no free path.
+- **Dry run** selects and counts only; **Start** builds the package. Both are POSTs with the form
+  token, and nothing runs without `ezformtoken` active. There is no way to override the leak scan
+  here: a package with findings is not built. Dismiss a false positive in the rule file
+  (`[Anonymize] LeakAllow[]`, `LeakAllowLocation[]`, `LeakAllowEmailDomain[]`); the global override
+  is `dataset_export.php --allow-findings` on the shell.
+- A run advances by `[Dataset] WebSliceSeconds` per request; the page then shows the phase and the
+  progress and a **Continue** button. Nothing re-posts by itself. A reload shows the run without
+  advancing it (post/redirect/get to `mcp/dataset/(run)/<run_id>`).
+- **Report** of the run: counts, the attributes exported in clear text (with the number of objects
+  and the reason), the leak findings (masked), the cut relations, the rejected values and the
+  warnings. No content value is shown; the report holds none.
+- **Recent runs**: the last ten, with result, size estimate and package.
+- **Download**: `mcp/dataset/(download)/<run_id>` streams the package of a finished run; each
+  download is an `AUDIT dataset.export.download` line.
+- **Expiry**: runs and packages older than `[Dataset] KeepPackagesHours` are removed on every visit,
+  by the next export and by the cronjob part `mcp` (which covers every siteaccess's var directory).
+- **Errors**: a failed run shows the exception class and a fixed text; the detail is only in the
+  run's `error.log`, never on the page.
+
+Runs live in `<VarDir>/expmcp/dataset/<run_id>/` of the siteaccess the admin runs on, packages in
+`[Dataset] PackageDir`. The view uses the export engine directly; it needs no MCP SDK and starts no
+process.
+
 ## Look and translations
 
 Templates are in `design/admin/templates/mcp/`, which every administration
@@ -206,10 +266,11 @@ keep the classes they loaded at start.
 
 ## State
 
-The module keeps small JSON files in `<var dir>/mcp/`:
+The module keeps small JSON files in `var/mcp/` (fixed, under the installation root):
 `selftest-last.json`, `settings-<siteaccess>.json`, `tools-<siteaccess>.json`.
 The cronjob part `mcp` and `ext:expmcp:prune` remove stale temporary files
-there; the stored results are kept.
+there; the stored results are kept. Dataset export runs are kept separately,
+in `<VarDir>/expmcp/dataset/`, see [Dataset export](#dataset-export).
 
 ## What is written where
 

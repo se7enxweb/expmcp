@@ -9,6 +9,12 @@
  */
 class expMcpContentTool extends expMcpToolBase
 {
+    /** exp_content_get: characters per attribute value when the caller names no length. */
+    const DEFAULT_VALUE_LENGTH = 2000;
+
+    /** exp_content_get: most characters per attribute value. */
+    const MAX_VALUE_LENGTH = 100000;
+
     /**
      * Both tools are bridge-safe: the query applies the current user's read
      * limitation and the siteaccess's hidden-node rule, the get answers only
@@ -50,6 +56,8 @@ class expMcpContentTool extends expMcpToolBase
                 ),
                 'depth' => array(
                     'type'        => 'integer',
+                    'minimum'     => 0,
+                    'default'     => 0,
                     'description' => 'Maximum depth below the parent. 0 or omitted means unlimited.',
                 ),
                 'limit'  => array( 'type' => 'integer', 'description' => 'Maximum nodes to return.' ),
@@ -236,7 +244,11 @@ class expMcpContentTool extends expMcpToolBase
                 'remote_id' => array( 'type' => 'string',  'description' => 'Content object remote id.' ),
                 'max_value_length' => array(
                     'type'        => 'integer',
-                    'description' => 'Truncate each attribute value to this many characters. Default 2000.',
+                    'minimum'     => 1,
+                    'maximum'     => self::MAX_VALUE_LENGTH,
+                    'default'     => self::DEFAULT_VALUE_LENGTH,
+                    'description' => 'Truncate each attribute value to this many characters, 1 to '
+                                   . self::MAX_VALUE_LENGTH . '. Default ' . self::DEFAULT_VALUE_LENGTH . '.',
                 ),
             ),
             'additionalProperties' => false,
@@ -246,9 +258,7 @@ class expMcpContentTool extends expMcpToolBase
     public function runGet( $node_id = null, $object_id = null, $remote_id = null, $max_value_length = null )
     {
         return $this->guard( function () use ( $node_id, $object_id, $remote_id, $max_value_length ) {
-            $maxLen = ( $max_value_length === null || (int)$max_value_length <= 0 )
-                ? 2000
-                : (int)$max_value_length;
+            $maxLen = $this->clampCount( $max_value_length, self::DEFAULT_VALUE_LENGTH, self::MAX_VALUE_LENGTH );
 
             $object = null;
             $node   = null;
@@ -291,12 +301,14 @@ class expMcpContentTool extends expMcpToolBase
             foreach ( $object->fetchDataMap() as $identifier => $attribute )
             {
                 $datatype = (string)$attribute->attribute( 'data_type_string' );
-                // The account attribute exports login, email and password
-                // hash; in bridge mode that leaves the process for a model
-                // provider, so it is withheld while personal data is redacted.
+                // attributeValue() always masks the password hash of an
+                // account attribute, and login and e-mail while personal
+                // data is redacted. In bridge mode the answer leaves the
+                // process for a model provider, so there the whole account
+                // value is withheld.
                 $value = ( $this->runAsCurrentUser && $datatype === 'ezuser' && $this->redacting() )
                     ? '[redacted]'
-                    : $this->truncate( $attribute->toString(), $maxLen );
+                    : $this->truncate( $this->attributeValue( $attribute, $datatype ), $maxLen );
                 $attributes[] = array(
                     'identifier' => (string)$identifier,
                     'datatype'   => $datatype,
@@ -330,5 +342,44 @@ class expMcpContentTool extends expMcpToolBase
 
             return $result;
         } );
+    }
+
+    /**
+     * The attribute as text, without the password hash and, while
+     * [Privacy] RedactPersonalData is on, without the login and e-mail of an
+     * account and the address of an e-mail attribute.
+     */
+    private function attributeValue( $attribute, $datatype )
+    {
+        return self::attributeText( $attribute, $datatype, $this->redactor(), $this->redacting() );
+    }
+
+    /**
+     * The text form of an attribute as every content-reading tool returns it
+     * (exp_content_get, exp_content_versions).
+     *
+     * eZUserType::toString() is "login|email|password_hash|hash_type|enabled"
+     * — the import format of the datatype, hash included. For the md5-based
+     * hash types that hash looks like any remote_id, so no pattern downstream
+     * could catch it; it has to go here, where the field position is known.
+     * expMcpRedactor::redactUserAccount() masks it always, login and e-mail
+     * with $personal. An ezemail value is masked with $personal.
+     *
+     * @param object $attribute eZContentObjectAttribute (anything with toString())
+     */
+    public static function attributeText( $attribute, $datatype, expMcpRedactor $redactor, $personal )
+    {
+        $value = (string)$attribute->toString();
+
+        if ( $datatype === 'ezuser' )
+        {
+            return $redactor->redactUserAccount( $value, (bool)$personal );
+        }
+        if ( $datatype === 'ezemail' && $personal && $value !== '' )
+        {
+            return expMcpRedactor::EMAIL_REDACTED;
+        }
+
+        return $value;
     }
 }

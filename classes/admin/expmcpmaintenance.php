@@ -81,7 +81,11 @@ class expMcpMaintenance
                 return $report;
             }
             @touch( $file );
-            @chmod( $file, 0666 );
+            // The same permissions expMcpLogger gives a new log: no bits for others.
+            $ini = eZINI::instance();
+            @chmod( $file, $ini->hasVariable( 'FileSettings', 'LogFilePermissions' )
+                ? octdec( $ini->variable( 'FileSettings', 'LogFilePermissions' ) ) & 0770
+                : 0640 );
         }
 
         $report['rotated'] = true;
@@ -107,7 +111,7 @@ class expMcpMaintenance
         foreach ( glob( $dir . '/*' ) ?: array() as $path )
         {
             $name  = basename( $path );
-            $stale = preg_match( '/^selftest-\d+-\d+\.(out|err)$/', $name ) || preg_match( '/\.tmp$/', $name );
+            $stale = preg_match( '/^selftest-\d+-\d+\.(out|err)$/', $name ) || preg_match( '/(\.tmp|^state-[A-Za-z0-9]+)$/', $name );
             if ( !$stale || !is_file( $path ) || $now - (int)filemtime( $path ) < $maxAge )
             {
                 $report['kept']++;
@@ -121,6 +125,85 @@ class expMcpMaintenance
         }
 
         return $report;
+    }
+
+    /**
+     * Removes dataset export runs and their packages older than
+     * [Dataset] KeepPackagesHours (expMcpDatasetTool::exportPrune()), in the
+     * var directory of every siteaccess of the installation
+     * ([SiteAccessSettings] AvailableSiteAccessList[] and the current one),
+     * each with the [Dataset] settings of its own siteaccess. Siteaccesses
+     * that share a var directory are pruned once. Packages placed in a
+     * package directory for an import are not touched.
+     *
+     * @return array dir (of the current siteaccess), dirs (every base directory pruned), keep_hours, removed (run ids), dry_run
+     */
+    public static function pruneDatasetExports( $dryRun = false )
+    {
+        $root    = expMcpAdmin::rootDir();
+        $current = expMcpDatasetTool::exportSettings( expMcpAdmin::ini(), $root );
+        $targets = array( $current['base_dir'] => $current );
+        foreach ( self::installationSiteAccesses() as $siteAccess )
+        {
+            try
+            {
+                $varDir = trim( (string)eZSiteAccess::getIni( $siteAccess, 'site.ini' )->variable( 'FileSettings', 'VarDir' ), '/' );
+                if ( $varDir === '' )
+                {
+                    continue;
+                }
+                $baseDir  = ( strncmp( $varDir, '/', 1 ) === 0 ? '' : $root . '/' ) . $varDir . '/expmcp/dataset';
+                $settings = expMcpDatasetTool::exportSettings( eZSiteAccess::getIni( $siteAccess, 'expmcp.ini' ), $root, $baseDir );
+            }
+            catch ( Throwable $e )
+            {
+                continue;
+            }
+            if ( !isset( $targets[$settings['base_dir']] ) )
+            {
+                $targets[$settings['base_dir']] = $settings;
+            }
+        }
+
+        $removed = array();
+        $dirs    = array();
+        foreach ( $targets as $baseDir => $settings )
+        {
+            $dirs[]  = expMcpAdmin::relativePath( $baseDir );
+            $removed = array_merge( $removed, expMcpDatasetTool::exportPrune( $baseDir, $settings['package_dir'], $settings['keep_hours'], (bool)$dryRun ) );
+        }
+
+        return array(
+            'dir'        => expMcpAdmin::relativePath( $current['base_dir'] ),
+            'dirs'       => $dirs,
+            'keep_hours' => $current['keep_hours'],
+            'removed'    => $removed,
+            'dry_run'    => (bool)$dryRun,
+        );
+    }
+
+    /**
+     * The siteaccesses of this installation: AvailableSiteAccessList[] of
+     * site.ini, plus the current one.
+     *
+     * @return string[]
+     */
+    private static function installationSiteAccesses()
+    {
+        $list = array();
+        if ( class_exists( 'eZINI' ) )
+        {
+            $ini = eZINI::instance();
+            if ( $ini->hasVariable( 'SiteAccessSettings', 'AvailableSiteAccessList' ) )
+            {
+                $list = (array)$ini->variable( 'SiteAccessSettings', 'AvailableSiteAccessList' );
+            }
+        }
+        $list[] = expMcpAdmin::currentSiteAccess();
+
+        return array_values( array_unique( array_filter( array_map( 'strval', $list ), static function ( $sa ) {
+            return (bool)preg_match( '/^[A-Za-z0-9_-]+$/', $sa );
+        } ) ) );
     }
 
     /**

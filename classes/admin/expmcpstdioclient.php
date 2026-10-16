@@ -13,7 +13,15 @@
  */
 class expMcpStdioClient
 {
-    const PROTOCOL_VERSION = '2025-03-26';
+    /**
+     * The protocol version asked for in the handshake: the newest one that is
+     * negotiated through initialize (2025-11-25). A server may answer with an
+     * older one it supports; SUPPORTED_PROTOCOL_VERSIONS are those this
+     * client can continue with (it uses nothing a later version added).
+     */
+    const PROTOCOL_VERSION = '2025-11-25';
+
+    const SUPPORTED_PROTOCOL_VERSIONS = array( '2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25' );
 
     /** @var string */
     private $siteAccess;
@@ -130,6 +138,11 @@ class expMcpStdioClient
                 'version'         => (string)( $init['result']['serverInfo']['version'] ?? '' ),
                 'protocolVersion' => (string)( $init['result']['protocolVersion'] ?? '' ),
             );
+            if ( !in_array( $report['server']['protocolVersion'], self::SUPPORTED_PROTOCOL_VERSIONS, true ) )
+            {
+                throw new RuntimeException( sprintf( 'The server answered the handshake with protocol version "%s", which this client does not speak (it asked for %s).',
+                                                     $report['server']['protocolVersion'], self::PROTOCOL_VERSION ) );
+            }
 
             $this->notify( 'notifications/initialized' );
 
@@ -160,7 +173,10 @@ class expMcpStdioClient
                 $params    = array( 'name' => (string)$call['name'], 'arguments' => $arguments );
                 $response  = $this->request( 'tools/call', $params );
 
-                $text    = '';
+                // The first text item is the tool's answer (JSON); items after
+                // it are notes, such as the deprecation note of an old ez_*
+                // name. They are kept apart, so the answer stays parseable.
+                $texts   = array();
                 $isError = true;
                 if ( isset( $response['result'] ) )
                 {
@@ -169,22 +185,23 @@ class expMcpStdioClient
                     {
                         if ( ( $item['type'] ?? '' ) === 'text' )
                         {
-                            $text .= (string)( $item['text'] ?? '' );
+                            $texts[] = (string)( $item['text'] ?? '' );
                         }
                     }
                 }
                 elseif ( isset( $response['error'] ) )
                 {
-                    $text = (string)( $response['error']['message'] ?? '' );
+                    $texts[] = (string)( $response['error']['message'] ?? '' );
                 }
 
-                $payload = json_decode( $text, true );
+                $payload = json_decode( $texts[0] ?? '', true );
                 $report['results'][] = array(
                     'name'       => (string)$call['name'],
                     'request'    => array( 'jsonrpc' => '2.0', 'method' => 'tools/call', 'params' => $params ),
                     'response'   => $response,
-                    'text'       => $text,
-                    'payload'    => ( json_last_error() === JSON_ERROR_NONE ) ? $payload : null,
+                    'text'       => implode( "\n", $texts ),
+                    'notes'      => array_slice( $texts, 1 ),
+                    'payload'    => ( json_last_error() === JSON_ERROR_NONE && is_array( $payload ) ) ? $payload : null,
                     'is_error'   => $isError,
                     'elapsed_ms' => (int)round( ( microtime( true ) - $callStart ) * 1000 ),
                 );
@@ -439,6 +456,13 @@ class expMcpStdioClient
         return ezpI18n::tr( 'extension/mcp', 'The server gave no usable answer to %method.', null, array( '%method' => $method ) );
     }
 
+    /**
+     * The server's stderr as it is shown (admin page, CLI): the last 8000
+     * bytes, redacted like a tool answer -- a boot error or a PHP warning
+     * can carry a DSN, a token or an address. Secrets always, personal data
+     * while [Privacy] RedactPersonalData is on (on as well when expmcp.ini
+     * cannot be read).
+     */
     private function trimStderr( $stderr )
     {
         $stderr = trim( (string)$stderr );
@@ -447,6 +471,26 @@ class expMcpStdioClient
             $stderr = substr( $stderr, -8000 );
         }
 
-        return $stderr;
+        return self::redactStderr( $stderr );
+    }
+
+    /**
+     * @param eZINI|null $ini expmcp.ini; null reads the current one.
+     */
+    public static function redactStderr( $stderr, ?eZINI $ini = null )
+    {
+        try
+        {
+            $ini      = $ini ?? expMcpAdmin::ini();
+            $redactor = expMcpRedactor::fromIni( $ini );
+            $personal = expMcpSettings::flag( $ini, 'Privacy', 'RedactPersonalData', true );
+        }
+        catch ( Throwable $e )
+        {
+            $redactor = new expMcpRedactor();
+            $personal = true;
+        }
+
+        return $redactor->redactMessage( (string)$stderr, $personal );
     }
 }

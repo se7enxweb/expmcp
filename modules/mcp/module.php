@@ -3,9 +3,11 @@
  * The admin module "mcp" (Setup > MCP): the dashboard, tools, console, log,
  * settings and self-test of the expmcp MCP server.
  *
- * Policies: mcp/dashboard (every view that only reads) and mcp/console (the
- * console and the self-test, which start the server process). Only the
- * Administrator role, which holds every policy, has them in a new installation.
+ * Policies: mcp/dashboard (every view that only reads), mcp/console (the
+ * console and the self-test, which start the server process) and
+ * mcp/dataset_export (the dataset export and the download of its packages).
+ * Only the Administrator role, which holds every policy, has them in a new
+ * installation.
  *
  * The module exists only on the siteaccesses that activate expmcp (an access
  * extension of admin and editor on alpha).
@@ -58,8 +60,24 @@ $ViewList['selftest'] = array(
     'params' => array(),
     'unordered_params' => array( 'siteaccess' => 'SiteAccess' ) );
 
+// The anonymized dataset export: rule file, runs in time slices
+// (run), the finished package (download).
+$ViewList['dataset'] = array(
+    'default_navigation_part' => 'ezsetupnavigationpart',
+    'script' => 'dataset.php',
+    'functions' => array( 'dataset_export' ),
+    'params' => array(),
+    'single_post_actions' => array( 'StartButton' => 'Start',
+                                    'DryRunButton' => 'DryRun',
+                                    'ContinueButton' => 'Continue' ),
+    'unordered_params' => array( 'run' => 'Run', 'download' => 'Download' ) );
+
 $FunctionList = array();
 $FunctionList['dashboard'] = array();
 $FunctionList['console'] = array();
+$FunctionList['dataset_export'] = array();
+// Not a view: the policy exp_index_write checks before it reindexes or
+// removes documents from the Solr index.
+$FunctionList['index'] = array();
 
 ?>

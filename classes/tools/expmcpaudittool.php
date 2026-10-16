@@ -48,7 +48,7 @@ class expMcpAuditTool extends expMcpToolBase
                 'from'     => array( 'type' => 'string', 'description' => 'From this date/time.' ),
                 'to'       => array( 'type' => 'string', 'description' => 'Up to this date/time.' ),
                 'q'        => array( 'type' => 'string', 'description' => 'Free text.' ),
-                'limit'    => array( 'type' => 'integer', 'description' => 'Events per page (at most 100).' ),
+                'limit'    => array( 'type' => 'integer', 'maximum' => 100, 'description' => 'Events per page (at most 100).' ),
                 'offset'   => array( 'type' => 'integer', 'description' => 'Events to skip.' ),
             ),
             'additionalProperties' => false,
@@ -87,7 +87,7 @@ class expMcpAuditTool extends expMcpToolBase
                 switch ( $action )
                 {
                     case 'recent':
-                        $limit  = min( 100, $this->clampLimit( $limit ) );
+                        $limit  = $this->clampLimitTo( $limit, 100 );
                         $offset = max( 0, (int)$offset );
                         $rows   = (array)( expAuditFunctionCollection::fetchEvents( ...array_values( $f + array( 'offset' => $offset, 'limit' => $limit ) ) )['result'] ?? array() );
                         $total  = (int)( expAuditFunctionCollection::fetchCount( ...array_values( $f ) )['result'] ?? 0 );

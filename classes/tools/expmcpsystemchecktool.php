@@ -17,6 +17,20 @@ class expMcpSystemCheckTool extends expMcpToolBase
 {
     const ACTIONS = array( 'php', 'setup_tests', 'files', 'schema', 'translations' );
 
+    /** Actions that need an optional part (a key of expMcpToolBase::FEATURES). */
+    const ACTION_FEATURES = array( 'files' => 'fileconsistency', 'schema' => 'schemaconsistency' );
+
+    /**
+     * The actions this installation can run; see
+     * expMcpDbSchemaTool::availableActions().
+     *
+     * @return string[]
+     */
+    public static function availableActions()
+    {
+        return self::actionsWithFeatures( self::ACTIONS, self::ACTION_FEATURES );
+    }
+
     /** Setup tests that only read the running PHP and settings. */
     const SAFE_TESTS = array(
         'phpversion', 'variables_order', 'php_session', 'database_extensions', 'database_all_extensions',
@@ -34,8 +48,10 @@ class expMcpSystemCheckTool extends expMcpToolBase
         return 'Health checks. "php" the PHP version, extensions and limits; "setup_tests" the read-only tests '
              . 'of the setup wizard (tests that write, fetch or execute are skipped and listed); "files" compares '
              . 'files with share/filelist.md5 (bounded by [ToolSettings] ScanMaxFiles and a time budget, says '
-             . '"truncated" when cut); "schema" summarises the database against the shipped schema (details: '
-             . 'exp_db_schema diff); "translations" the translation files of the site languages.';
+             . '"truncated" when cut; needs the kernel class expFileConsistencyReport); "schema" summarises the '
+             . 'database against the shipped schema (details: exp_db_schema diff; needs the kernel class '
+             . 'expSchemaConsistencyReport); "translations" the translation files of the site languages. An action '
+             . 'whose kernel class is missing is not offered.';
     }
 
     public static function inputSchema()
@@ -43,7 +59,7 @@ class expMcpSystemCheckTool extends expMcpToolBase
         return array(
             'type'       => 'object',
             'properties' => array(
-                'action' => array( 'type' => 'string', 'enum' => self::ACTIONS, 'description' => 'Default "php".' ),
+                'action' => array( 'type' => 'string', 'enum' => self::availableActions(), 'description' => 'Default "php".' ),
                 'limit'  => array( 'type' => 'integer', 'description' => 'files: problem paths to list.' ),
             ),
             'additionalProperties' => false,
@@ -66,7 +82,7 @@ class expMcpSystemCheckTool extends expMcpToolBase
                 case 'translations':
                     return $this->translations();
                 default:
-                    return array( 'error' => "Unknown action '{$action}'.", 'available' => self::ACTIONS );
+                    return array( 'error' => "Unknown action '{$action}'.", 'available' => self::availableActions() );
             }
         } );
     }

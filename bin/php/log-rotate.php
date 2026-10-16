@@ -8,7 +8,7 @@
  *
  * Usage:
  *   php extension/expmcp/bin/php/log-rotate.php --siteaccess=<name> [--force] [--dry-run]
- *   (or ./console ext:expmcp:log-rotate)
+ *   (or php bin/php/console ext:expmcp:log-rotate)
  *   --help shows the options.
  *
  * @copyright Copyright (C) 2026 the expmcp contributors.

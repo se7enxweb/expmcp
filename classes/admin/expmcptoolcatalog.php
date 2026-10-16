@@ -1,20 +1,21 @@
 <?php
 /**
- * Every tool the expmcp server registers, read from the server itself.
+ * Every tool the expmcp server can register, from the same table the server
+ * registers from.
  *
- * The tool names live only in expMcpServerFactory, where each registration
- * pairs a name with the tool class's own description() and inputSchema()
- * methods. This catalog reads those registrations from the factory's source
- * (read-only ones from registerReadOnlyTools, write tools from
- * registerWriteTools) and calls the static methods on the tool classes, so a
- * tool added to the server appears here without a list to keep in step.
+ * The native tools come from expMcpToolTable: name, tool class, description
+ * and input schema (the class's static methods), whether it writes, its MCP
+ * annotations and the optional part it needs. expMcpServerFactory registers
+ * exactly these rows, so the tools view, the console and the CLI commands
+ * show what a server registers -- without reading the factory's source.
+ * The generated service tools come from expMcpServiceCatalog.
  *
  * Calling the static methods needs no kernel boot and no SDK: they return
  * plain arrays and strings.
  *
- * Whether a tool is read-only is taken from where the factory registers it,
- * cross-checked against the tool contract tests/acceptance-cases.json: a tool
- * either of them calls a write tool is treated as one.
+ * The mode the tool contract tests/acceptance-cases.json gives a tool is
+ * kept next to it ("contract"): a tool the contract calls a write tool is
+ * treated as one, whatever the table says, so the console never runs it.
  */
 class expMcpToolCatalog
 {
@@ -28,7 +29,7 @@ class expMcpToolCatalog
     private static $contract = null;
 
     /**
-     * @return array[] name, class, description, schema, write, properties, required.
+     * @return array[] name, class, title, description, schema, write, annotations, feature, properties, required.
      */
     public static function all()
     {
@@ -38,57 +39,44 @@ class expMcpToolCatalog
         }
 
         self::$tools = array();
-        $file = expMcpAdmin::rootDir() . '/extension/expmcp/classes/expmcpserverfactory.php';
-        $source = is_file( $file ) ? (string)file_get_contents( $file ) : '';
-        if ( $source === '' )
+        self::$error = '';
+        $ini          = expMcpAdmin::ini();
+        $defaultLimit = (int)expMcpSettings::value( $ini, 'ToolSettings', 'DefaultLimit', 25 );
+        $maxLimit     = (int)expMcpSettings::value( $ini, 'ToolSettings', 'MaxLimit', 200 );
+
+        foreach ( expMcpToolTable::names() as $name )
         {
-            self::$error = 'expmcpserverfactory.php could not be read.';
-            return self::$tools;
-        }
-
-        $writeStart = strpos( $source, 'function registerWriteTools' );
-        $pattern = "/name:\s*'([a-z0-9_]+)'\s*,\s*description:\s*(expMcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)\s*,"
-                 . "\s*inputSchema:\s*(expMcp[A-Za-z0-9_]+)::([A-Za-z0-9_]+)\(\)/";
-
-        if ( !preg_match_all( $pattern, $source, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) )
-        {
-            self::$error = 'No tool registration was found in expmcpserverfactory.php.';
-            return self::$tools;
-        }
-
-        foreach ( $matches as $m )
-        {
-            $name        = $m[1][0];
-            $descClass   = $m[2][0];
-            $descMethod  = $m[3][0];
-            $schemaClass = $m[4][0];
-            $schemaMethod = $m[5][0];
-            $contract    = self::contractMode( $name );
-            // Registered among the write tools, or contracted as one: either
-            // is enough to keep a tool out of the console.
-            $isWrite     = ( $writeStart !== false && $m[0][1] > $writeStart ) || $contract === 'write';
-
-            $description = self::callStatic( $descClass, $descMethod );
-            $schema      = self::callStatic( $schemaClass, $schemaMethod );
-            $schema      = json_decode( json_encode( $schema ), true );
+            $entry    = expMcpToolTable::entry( $name );
+            $contract = self::contractMode( $name );
+            $schema   = json_decode( json_encode( expMcpToolTable::schema( $name, $defaultLimit, $maxLimit ) ), true );
             if ( !is_array( $schema ) )
             {
                 $schema = array( 'type' => 'object' );
             }
+            $schema = self::emptyObjects( $schema );
 
             self::$tools[$name] = array(
                 'name'        => $name,
-                'class'       => $descClass,
-                'description' => is_string( $description ) ? $description : '',
+                'class'       => $entry['class'],
+                'title'       => $entry['title'],
+                'description' => expMcpToolTable::description( $name ),
                 'schema'      => $schema,
                 'schema_json' => expMcpAdmin::prettyJson( $schema ),
-                'write'       => $isWrite,
+                // Registered among the write tools, or contracted as one:
+                // either is enough to keep a tool out of the console.
+                'write'       => $entry['write'] || $contract === 'write',
+                'annotations' => expMcpToolTable::annotations( $name ),
+                'feature'     => $entry['feature'],
                 'contract'    => $contract,
                 'properties'  => self::properties( $schema ),
                 'required'    => isset( $schema['required'] ) ? (array)$schema['required'] : array(),
                 'generated'   => false,
                 'domain'      => '',
             );
+        }
+        if ( self::$tools === array() )
+        {
+            self::$error = 'expMcpToolTable lists no tool.';
         }
 
         // The generated tools, one per expservices service. Listed whether or
@@ -98,14 +86,22 @@ class expMcpToolCatalog
         {
             foreach ( expMcpServiceCatalog::definitions() as $name => $definition )
             {
-                $schema = json_decode( json_encode( $definition['schema'] ), true );
+                $schema = self::emptyObjects( (array)json_decode( json_encode( $definition['schema'] ), true ) );
                 self::$tools[$name] = array(
                     'name'        => $name,
                     'class'       => 'expMcpServiceCatalog',
+                    'title'       => '',
                     'description' => $definition['description'],
                     'schema'      => $schema,
                     'schema_json' => expMcpAdmin::prettyJson( $definition['schema'] ),
                     'write'       => $definition['write'],
+                    'annotations' => array(
+                        'readOnlyHint'    => !$definition['write'],
+                        'destructiveHint' => $definition['write'] ? (bool)$definition['destructive'] : false,
+                        'idempotentHint'  => !$definition['write'],
+                        'openWorldHint'   => false,
+                    ),
+                    'feature'     => 'expservices',
                     'contract'    => 'generated',
                     'properties'  => self::properties( $schema ),
                     'required'    => isset( $schema['required'] ) ? (array)$schema['required'] : array(),
@@ -138,6 +134,17 @@ class expMcpToolCatalog
             $decision = $selection->decide( $name );
             $active   = $decision['active'];
             $reason   = $decision['reason'];
+
+            // The optional part the tool needs, as the server checks it.
+            if ( $active && !$tool['generated'] )
+            {
+                $missing = expMcpToolTable::missingFeature( $name );
+                if ( $missing !== null )
+                {
+                    $active = false;
+                    $reason = $missing;
+                }
+            }
 
             if ( $active && $tool['generated'] )
             {
@@ -241,10 +248,10 @@ class expMcpToolCatalog
             return $all[$name];
         }
 
-        if ( str_starts_with( $name, 'ez_' ) && expMcpSettings::legacyToolNames() )
+        $current = expMcpToolSelection::currentName( $name );
+        if ( $current !== null && expMcpSettings::legacyToolNames() )
         {
-            $current = 'exp_' . substr( $name, strlen( 'ez_' ) );
-            if ( isset( $all[$current] ) && in_array( $current, expMcpToolSelection::ORIGINAL_TOOLS, true ) )
+            if ( isset( $all[$current] ) )
             {
                 $tool              = $all[$current];
                 $tool['name']      = $name;
@@ -258,20 +265,38 @@ class expMcpToolCatalog
     }
 
     /**
-     * @return string[] Tools the console may run: only those registered as read-only.
+     * @return string[] Tools the console may run: only those registered as
+     *                  read-only. A read tool with side effects (exp_render
+     *                  fills caches; annotated without readOnlyHint) is left
+     *                  out as well: the console promises tools that change
+     *                  nothing.
      */
     public static function readOnlyNames()
     {
-        $names    = array();
-        $services = class_exists( 'expMcpServiceCatalog' ) && expMcpServiceCatalog::enabled( expMcpAdmin::ini() );
+        $names     = array();
+        $services  = class_exists( 'expMcpServiceCatalog' ) && expMcpServiceCatalog::enabled( expMcpAdmin::ini() );
+        // The console starts the server with --profile=all: what it registers
+        // then is everything except Disabled[] and tools whose optional part
+        // is missing. Offering those would only end in "Method not found".
+        $selection = new expMcpToolSelection( expMcpAdmin::ini(), 'all' );
         foreach ( self::all() as $name => $tool )
         {
             // Generated read tools only when the bridge is on: the server
             // the console starts would not know them otherwise.
-            if ( !$tool['write'] && ( !$tool['generated'] || $services ) )
+            if ( $tool['write'] || ( $tool['generated'] && !$services ) )
             {
-                $names[] = $name;
+                continue;
             }
+            if ( ( $tool['annotations']['readOnlyHint'] ?? true ) !== true )
+            {
+                continue;
+            }
+            if ( !$tool['generated']
+                 && ( !$selection->decide( $name )['active'] || expMcpToolTable::missingFeature( $name ) !== null ) )
+            {
+                continue;
+            }
+            $names[] = $name;
         }
 
         return $names;
@@ -279,23 +304,22 @@ class expMcpToolCatalog
 
     /**
      * The native tools the server registers, as name => tool class, read from
-     * the factory's source alone: no tool class is loaded and no generated
-     * service tool is listed (those are the services of expservices, counted
-     * there). The registry "expmcp_tools" of settings/rad.ini.append.php
-     * (Setup > RAD tools > Extension point survey) reads this list.
+     * the tool table (expMcpToolTable::TOOLS) the factory registers from: no
+     * tool class is loaded and no generated service tool is listed (those are
+     * the services of expservices, counted there). The registry
+     * "expmcp_tools" of settings/rad.ini.append.php (Setup > RAD tools >
+     * Extension point survey) reads this list.
      *
      * @return array name => class
      */
     public static function nativeClasses()
     {
-        $file = expMcpAdmin::rootDir() . '/extension/expmcp/classes/expmcpserverfactory.php';
-        $source = is_file( $file ) ? (string)file_get_contents( $file ) : '';
         $classes = array();
-        if ( preg_match_all( "/name:\s*'([a-z0-9_]+)'\s*,\s*description:\s*(expMcp[A-Za-z0-9_]+)::[A-Za-z0-9_]+\(\)/", $source, $matches, PREG_SET_ORDER ) )
+        if ( class_exists( 'expMcpToolTable' ) )
         {
-            foreach ( $matches as $m )
+            foreach ( expMcpToolTable::TOOLS as $name => $row )
             {
-                $classes[$m[1]] = $m[2];
+                $classes[(string)$name] = (string)$row['class'];
             }
         }
         ksort( $classes );
@@ -308,20 +332,28 @@ class expMcpToolCatalog
         return in_array( (string)$name, self::readOnlyNames(), true );
     }
 
-    private static function callStatic( $class, $method )
+    /**
+     * Turns every empty "properties" back into an object. Decoding a schema
+     * into arrays makes {} an empty array, which a JSON encoder writes as [] -
+     * not a valid JSON Schema "properties" for a tool without arguments.
+     *
+     * @param array $schema
+     * @return array
+     */
+    private static function emptyObjects( array $schema )
     {
-        if ( !class_exists( $class ) || !method_exists( $class, $method ) )
+        foreach ( $schema as $key => $value )
         {
-            return null;
+            if ( $key === 'properties' && $value === array() )
+            {
+                $schema[$key] = new stdClass();
+            }
+            else if ( is_array( $value ) )
+            {
+                $schema[$key] = self::emptyObjects( $value );
+            }
         }
-
-        $reflection = new ReflectionMethod( $class, $method );
-        if ( !$reflection->isStatic() || !$reflection->isPublic() || $reflection->getNumberOfRequiredParameters() > 0 )
-        {
-            return null;
-        }
-
-        return $reflection->invoke( null );
+        return $schema;
     }
 
     /**
@@ -522,8 +554,10 @@ class expMcpToolCatalog
             'exp_commerce' => array( 'action' => 'orders', 'limit' => 10 ),
             'exp_info_collection' => array( 'action' => 'objects' ),
             'exp_inventory' => array( 'action' => 'sessions' ),
-            'about' => 'Example arguments for expMcpToolCatalog::exampleArguments() (console starts with them). Only exp_content_job is read-only; the write tools are never run by the console, the examples are for the tools view.',
             'exp_content_job' => array( 'action' => 'list', 'limit' => 10 ),
+            // Write tools: never run by the console; the examples are for the tools view.
+            'exp_trash_write' => array( 'action' => 'purge_all' ),
+            'exp_content_job_write' => array( 'action' => 'cancel', 'job_id' => '' ),
             'exp_location_write' => array( 'action' => 'move', 'node_id' => 0, 'target_node_id' => 0 ),
             'exp_content_meta_write' => array( 'action' => 'reindex', 'node_id' => 0 ),
             'exp_url_write' => array( 'action' => 'alias_add', 'path' => 'my-alias', 'node_id' => 0 ),

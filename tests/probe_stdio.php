@@ -16,7 +16,7 @@
  * Speaks real MCP over stdio: initialize, initialized, tools/list, then the
  * cases from tests/acceptance-cases.json. It keeps stdin open across the
  * exchange, which a plain shell pipe does not — a pipe closes immediately and
- * the event loop shuts down before answering anything.
+ * the server ends its session before answering anything.
  *
  * The server is checked against that contract, never against its own
  * tools/list. A registered tool the contract does not name fails the probe
@@ -38,6 +38,11 @@
  */
 
 declare( strict_types=1 );
+
+// The newest protocol version negotiated through initialize; the server must
+// answer with exactly this one. (Older versions are covered by
+// ExpMcpProtocolTest.)
+const PROBE_PROTOCOL_VERSION = '2025-11-25';
 
 $rootDir    = dirname( __FILE__, 4 );
 $options    = getopt( '', array( 'siteaccess:', 'allow-write', 'cases:', 'profile:' ) );
@@ -62,15 +67,16 @@ $descriptors = array(
 
 // PHP_BINARY, not "php" from PATH: the server must run on the interpreter the
 // probe was started with, or a green probe says nothing about that version.
+$serverCommand = sprintf(
+    '%s %s --siteaccess=%s%s%s',
+    escapeshellarg( PHP_BINARY ),
+    escapeshellarg( $rootDir . '/extension/expmcp/bin/php/server.php' ),
+    escapeshellarg( $siteAccess ),
+    $allowWrite ? ' --allow-write' : '',
+    $profile !== '' ? ' --profile=' . escapeshellarg( $profile ) : ''
+);
 $process = proc_open(
-    sprintf(
-        '%s %s --siteaccess=%s%s%s',
-        escapeshellarg( PHP_BINARY ),
-        escapeshellarg( $rootDir . '/extension/expmcp/bin/php/server.php' ),
-        escapeshellarg( $siteAccess ),
-        $allowWrite ? ' --allow-write' : '',
-        $profile !== '' ? ' --profile=' . escapeshellarg( $profile ) : ''
-    ),
+    $serverCommand,
     $descriptors,
     $pipes,
     $rootDir
@@ -92,8 +98,11 @@ $stderrOutput = '';
 /**
  * Sends one JSON-RPC message and, when $id is given, waits for the matching
  * response. Waiting is bounded so a hung server fails the probe.
+ *
+ * $acceptIdless also takes an error response without an id as the answer:
+ * the SDK sends some protocol errors that way (see the conformance section).
  */
-function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30.0 )
+function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30.0, bool $acceptIdless = false )
 {
     fwrite( $pipes[0], json_encode( $message ) . "\n" );
     fflush( $pipes[0] );
@@ -149,6 +158,10 @@ function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30
         {
             return $decoded;
         }
+        if ( $acceptIdless && is_array( $decoded ) && ( $decoded['id'] ?? null ) === null && isset( $decoded['error'] ) )
+        {
+            return $decoded;
+        }
     }
 
     return null;
@@ -157,8 +170,15 @@ function rpc( array $pipes, array $message, ?int $id = null, float $timeout = 30
 /**
  * Calls a tool and returns everything a case may assert on: the decoded
  * payload, and whether and how the call was refused. A tool reports ordinary
- * failures as data ("error" in the payload); the transport reports them as
- * isError or as a JSON-RPC error. All three count as a refusal.
+ * failures as data ("error" in the payload), which the server sends with
+ * isError: true; the SDK reports invalid arguments and unknown tools as a
+ * JSON-RPC error. All count as a refusal. The refusal text is the payload's
+ * "error" where there is one, so a case matches the message, not its JSON
+ * escaping.
+ *
+ * "text" is the payload pretty-printed as the SDK used to send it: the
+ * server now sends compact JSON, and the expect_absent_text fragments of the
+ * contract are written for the pretty form ('"ip": "1').
  */
 function callToolRaw( array $pipes, string $name, array $arguments = array() )
 {
@@ -173,6 +193,10 @@ function callToolRaw( array $pipes, string $name, array $arguments = array() )
 
     $text = (string)( $response['result']['content'][0]['text'] ?? '' );
     $data = json_decode( $text, true );
+    if ( is_array( $data ) )
+    {
+        $text = (string)json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+    }
 
     $errorText = null;
     if ( !is_array( $response ) )
@@ -183,13 +207,13 @@ function callToolRaw( array $pipes, string $name, array $arguments = array() )
     {
         $errorText = (string)( $response['error']['message'] ?? 'JSON-RPC error' );
     }
-    elseif ( ( $response['result']['isError'] ?? true ) !== false )
-    {
-        $errorText = $text;
-    }
     elseif ( is_array( $data ) && isset( $data['error'] ) && is_string( $data['error'] ) )
     {
         $errorText = $data['error'];
+    }
+    elseif ( ( $response['result']['isError'] ?? true ) !== false )
+    {
+        $errorText = $text;
     }
 
     return array(
@@ -224,6 +248,29 @@ function check( string $label, bool $ok, string $detail = '' )
 
     $failures++;
     fwrite( STDOUT, "  FAIL  {$label}" . ( $detail !== '' ? " — {$detail}" : '' ) . "\n" );
+}
+
+/**
+ * A JSON-RPC conformance point the SDK is known to get wrong. The expected
+ * behaviour passes as "ok"; the behaviour recorded as the known deviation
+ * passes as well, but prints a note, so a change of the SDK in either
+ * direction is noticed. Anything else fails: then the SDK changed into a
+ * third behaviour nobody has looked at.
+ */
+function conformance( string $label, bool $expected, bool $knownDeviation, string $note, string $actual )
+{
+    if ( $expected )
+    {
+        fwrite( STDOUT, "  ok    {$label} (the SDK conforms now; the known deviation can go)\n" );
+        return;
+    }
+    if ( $knownDeviation )
+    {
+        fwrite( STDOUT, "  note  {$label} -- known deviation: {$note}\n" );
+        return;
+    }
+
+    check( $label, false, 'neither the expected behaviour nor the known deviation: ' . $actual );
 }
 
 /**
@@ -403,7 +450,7 @@ $init = rpc( $pipes, array(
     'id'      => $nextId,
     'method'  => 'initialize',
     'params'  => array(
-        'protocolVersion' => '2025-03-26',
+        'protocolVersion' => PROBE_PROTOCOL_VERSION,
         'capabilities'    => new stdClass(),
         'clientInfo'      => array( 'name' => 'expmcp-probe', 'version' => '1.0' ),
     ),
@@ -412,6 +459,8 @@ $init = rpc( $pipes, array(
 check( 'initialize returns a result', is_array( $init ) && isset( $init['result'] ) );
 check( 'server identifies itself', isset( $init['result']['serverInfo']['name'] ) );
 check( 'tools capability advertised', isset( $init['result']['capabilities']['tools'] ) );
+check( 'protocol version ' . PROBE_PROTOCOL_VERSION . ' negotiated', ( $init['result']['protocolVersion'] ?? null ) === PROBE_PROTOCOL_VERSION,
+       'answered ' . json_encode( $init['result']['protocolVersion'] ?? null ) );
 
 if ( !is_array( $init ) )
 {
@@ -535,6 +584,27 @@ foreach ( $expected as $name )
     }
 }
 check( 'every tool carries a description', $undescribed === array(), implode( ', ', $undescribed ) );
+
+// Annotations: every native tool says whether it only reads; a write tool
+// never claims to, and none reaches beyond this installation.
+$unannotated = array();
+$wrongHints  = array();
+foreach ( $toolNames as $name )
+{
+    $hints = $schemas[$name]['annotations'] ?? null;
+    if ( !is_array( $hints ) || !isset( $hints['title'], $hints['readOnlyHint'] ) || !array_key_exists( 'openWorldHint', $hints ) )
+    {
+        $unannotated[] = $name;
+        continue;
+    }
+    $isWrite = ( $contract['tools'][$name]['mode'] ?? '' ) === 'write';
+    if ( ( $isWrite && $hints['readOnlyHint'] !== false ) || $hints['openWorldHint'] !== false )
+    {
+        $wrongHints[] = $name;
+    }
+}
+check( 'every tool carries annotations (title, readOnlyHint, openWorldHint)', $unannotated === array(), implode( ', ', $unannotated ) );
+check( 'no write tool is annotated read-only, none open-world', $wrongHints === array(), implode( ', ', $wrongHints ) );
 check( 'required inputs match the contract', $wrongInput === array(), implode( '; ', $wrongInput ) );
 
 check(
@@ -630,6 +700,22 @@ foreach ( $contract['cases'] ?? array() as $case )
     }
 
     $raw      = callToolRaw( $pipes, (string)$case['tool'], (array)( $case['arguments'] ?? array() ) );
+
+    // A tool that needs a kernel class or an extension this installation
+    // does not have (an older kernel, no expservices) says so instead of
+    // answering. That is not a failure of the tool; the case is skipped and
+    // the tool needs no positive case.
+    $answerText = json_encode( array( $raw['error'] ?? null, $raw['data'] ?? null ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+    if ( preg_match( '/needs ([^.,]+?), which is not available in this installation/', (string)$answerText, $missing ) )
+    {
+        fwrite( STDOUT, "  skip  {$case['tool']}: {$case['name']} -- needs {$missing[1]}, which is missing here\n" );
+        if ( !isset( $positive[$case['tool']] ) )
+        {
+            $exclusions[$case['tool']] = "needs {$missing[1]}, which this installation does not have";
+        }
+        continue;
+    }
+
     $problems = evaluateCase( $case, $raw );
 
     check( "{$case['tool']}: {$case['name']}", $problems === array(), implode( '; ', $problems ) );
@@ -739,14 +825,47 @@ else
     }
 }
 
+// ── error answers ────────────────────────────────────────────────────────────
+//
+// A tool that refuses answers with "error" in its payload, and the server
+// marks that answer isError: true; a successful answer is never marked.
+fwrite( STDOUT, "\n-- error answers --\n" );
+$refusal = rpc( $pipes, array(
+    'jsonrpc' => '2.0',
+    'id'      => ++$nextId,
+    'method'  => 'tools/call',
+    'params'  => array( 'name' => 'exp_class_describe', 'arguments' => array( 'identifier' => 'no_such_class_xyz' ) ),
+), $nextId );
+$refusalData = json_decode( (string)( $refusal['result']['content'][0]['text'] ?? '' ), true );
+check(
+    'a refusal as data is sent with isError: true and its JSON intact',
+    ( $refusal['result']['isError'] ?? null ) === true && is_array( $refusalData ) && isset( $refusalData['error'] ),
+    (string)json_encode( $refusal )
+);
+$success = rpc( $pipes, array(
+    'jsonrpc' => '2.0',
+    'id'      => ++$nextId,
+    'method'  => 'tools/call',
+    'params'  => array( 'name' => 'exp_system_info', 'arguments' => new stdClass() ),
+), $nextId );
+$successText = (string)( $success['result']['content'][0]['text'] ?? '' );
+check( 'a successful answer is sent with isError: false', ( $success['result']['isError'] ?? null ) === false );
+check( 'answers are compact JSON', $successText !== '' && !str_contains( $successText, "\n    " ) );
+
 // ── calls that depend on an earlier answer ───────────────────────────────────
 fwrite( STDOUT, "\n-- chained --\n" );
 
 $account = callTool( $pipes, 'exp_user_get', array( 'login' => 'admin' ) );
 if ( !empty( $account['user_id'] ) )
 {
+    // Looked up by id, the login is masked while [Privacy] RedactPersonalData
+    // is on (the caller did not name it); the id is what has to match.
     $byId = callTool( $pipes, 'exp_user_get', array( 'user_id' => (int)$account['user_id'] ) );
-    check( 'exp_user_get resolves a user id', ( $byId['login'] ?? null ) === 'admin' );
+    check(
+        'exp_user_get resolves a user id',
+        ( $byId['user_id'] ?? null ) === (int)$account['user_id'] && in_array( $byId['login'] ?? null, array( 'admin', '[redacted]' ), true ),
+        json_encode( array( 'user_id' => $byId['user_id'] ?? null, 'login' => $byId['login'] ?? null ) )
+    );
 }
 else
 {
@@ -775,26 +894,52 @@ $others = array_values( array_intersect(
 ) );
 $other  = $others[0] ?? null;
 
+// Language siteaccesses share the SiteName of their main siteaccess, so the
+// alternation needs one whose SiteName differs; without one only the answer
+// itself is checked.
+$iniOther = null;
+$differs  = false;
+foreach ( $others as $candidate )
+{
+    $answer = callTool( $pipes, 'exp_ini_resolve', array(
+        'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
+        'siteaccess' => $candidate,
+    ) );
+    if ( $iniOther === null || ( $answer['value'] ?? null ) !== ( $ini['value'] ?? null ) )
+    {
+        $other    = $candidate;
+        $iniOther = $answer;
+    }
+    if ( ( $answer['value'] ?? null ) !== ( $ini['value'] ?? null ) )
+    {
+        $differs = true;
+        break;
+    }
+}
+
 if ( $other === null )
 {
     fwrite( STDOUT, "  skip  siteaccess alternation (allowlist holds only {$siteAccess})\n" );
 }
 else
 {
-    $iniOther = callTool( $pipes, 'exp_ini_resolve', array(
-        'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
-        'siteaccess' => $other,
-    ) );
     check(
         "exp_ini_resolve answers for {$other}",
         ( $iniOther['siteaccess'] ?? null ) === $other && isset( $iniOther['value'] ),
         'got: ' . var_export( $iniOther, true )
     );
-    check(
-        "exp_ini_resolve reports a different SiteName for {$other}",
-        ( $iniOther['value'] ?? null ) !== ( $ini['value'] ?? null ),
-        'both siteaccesses reported ' . var_export( $ini['value'] ?? null, true )
-    );
+    if ( $differs )
+    {
+        check(
+            "exp_ini_resolve reports a different SiteName for {$other}",
+            true,
+            ''
+        );
+    }
+    else
+    {
+        fwrite( STDOUT, "  skip  different SiteName (every allowed siteaccess reports " . var_export( $ini['value'] ?? null, true ) . ")\n" );
+    }
 
     $iniBack = callTool( $pipes, 'exp_ini_resolve', array(
         'file' => 'site.ini', 'block' => 'SiteSettings', 'setting' => 'SiteName',
@@ -850,6 +995,67 @@ if ( $mode === 'read_only' )
         'the call was not refused'
     );
 }
+
+// ── JSON-RPC conformance ─────────────────────────────────────────────────────
+//
+// Points where mcp/sdk deviates from JSON-RPC 2.0 or the MCP lifecycle. They
+// are not expmcp's to fix, so the deviation is recorded and passes with a
+// note; the probe fails only when the behaviour turns into something else.
+// The second initialize runs last: it may leave the session in any state.
+fwrite( STDOUT, "\n-- JSON-RPC conformance --\n" );
+
+$unknown = rpc( $pipes, array( 'jsonrpc' => '2.0', 'id' => ++$nextId, 'method' => 'expmcp/no-such-method' ), $nextId, 10.0, true );
+$code    = $unknown['error']['code'] ?? null;
+conformance(
+    'an unknown method is answered with -32601 (method not found)',
+    $code === -32601,
+    $code === -32600,
+    'answered -32600 (invalid request)',
+    (string)json_encode( $unknown )
+);
+
+$fresh = proc_open( $serverCommand, $descriptors, $freshPipes, $rootDir );
+if ( is_resource( $fresh ) )
+{
+    stream_set_blocking( $freshPipes[1], false );
+    stream_set_blocking( $freshPipes[2], false );
+    $ping = rpc( $freshPipes, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping' ), 1, 15.0, true );
+    fclose( $freshPipes[0] );
+    $stderrOutput .= (string)stream_get_contents( $freshPipes[2] );
+    fclose( $freshPipes[1] );
+    fclose( $freshPipes[2] );
+    proc_close( $fresh );
+
+    conformance(
+        'ping before initialize is answered',
+        is_array( $ping ) && isset( $ping['result'] ) && ( $ping['id'] ?? null ) === 1,
+        is_array( $ping ) && ( $ping['error']['code'] ?? null ) === -32600 && !isset( $ping['id'] ),
+        'refused with -32600 and no id ("a valid session id is required")',
+        (string)json_encode( $ping )
+    );
+}
+else
+{
+    check( 'ping before initialize is answered', false, 'could not start a second server' );
+}
+
+$again = rpc( $pipes, array(
+    'jsonrpc' => '2.0',
+    'id'      => ++$nextId,
+    'method'  => 'initialize',
+    'params'  => array(
+        'protocolVersion' => PROBE_PROTOCOL_VERSION,
+        'capabilities'    => new stdClass(),
+        'clientInfo'      => array( 'name' => 'expmcp-probe', 'version' => '1.0' ),
+    ),
+), $nextId, 10.0, true );
+conformance(
+    'a second initialize is refused with an error that carries its id',
+    is_array( $again ) && isset( $again['error'] ) && ( $again['id'] ?? null ) === $nextId,
+    is_array( $again ) && ( $again['error']['code'] ?? null ) === -32600 && !isset( $again['id'] ),
+    'refused with -32600 but without the request id',
+    (string)json_encode( $again )
+);
 
 // ── teardown ─────────────────────────────────────────────────────────────────
 fclose( $pipes[0] );

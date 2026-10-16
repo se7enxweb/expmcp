@@ -23,6 +23,9 @@
  */
 class expMcpIniResolveTool extends expMcpToolBase
 {
+    /** Include nesting limit of the replay, as eZINI::INCLUDE_MAX_DEPTH. */
+    const INCLUDE_MAX_DEPTH = 16;
+
     public static function description()
     {
         return 'Resolves an Exponential INI setting for a siteaccess and reports which file each '
@@ -32,8 +35,13 @@ class expMcpIniResolveTool extends expMcpToolBase
              . 'Works for any INI the running system can resolve, including the ones extensions '
              . 'bring along (ezfind.ini, ezfindrag.ini, ...), not just the files under settings/. '
              . 'Omit "setting" to get a whole block, omit "block" to list available blocks. '
+             . 'For arrays, "origins" names the file of every element: the value comes from the INI '
+             . 'cache, the origins from the files on disk, and a "note" says when the two disagree. '
              . 'Pass "siteaccess" to resolve for another siteaccess than the one this server runs '
-             . 'under, e.g. to compare a frontend siteaccess against its admin counterpart.';
+             . 'under, e.g. to compare a frontend siteaccess against its admin counterpart. '
+             . 'Settings whose name looks like a secret (…Key, …Secret, …Password, …Pass, …Token, '
+             . '…Credentials) report only "[redacted: set, n chars]" or "[redacted: empty]" plus '
+             . 'where they are defined; credentials inside URLs are redacted as well.';
     }
 
     public static function inputSchema()
@@ -82,7 +90,8 @@ class expMcpIniResolveTool extends expMcpToolBase
             // Two separate instances, because reading placement rewrites the
             // values on the object it is read from. The placement one must in
             // addition never be an instance anything else reads.
-            $placements = $this->isolatedIni( $target, $file )->groupPlacements();
+            $placementIni = $this->isolatedIni( $target, $file );
+            $placements   = $placementIni->groupPlacements();
 
             // Existence is decided by what the merge produced, not by
             // eZINI::exists(). That helper only stats settings/<file> and its
@@ -102,7 +111,16 @@ class expMcpIniResolveTool extends expMcpToolBase
                 );
             }
 
-            $values = $this->valuesIni( $target, $file );
+            $values  = $this->valuesIni( $target, $file );
+            // Read from disk only when an array setting asks for it: a scalar
+            // lookup or a block listing never needs the replay.
+            $replayed = null;
+            $origins  = function () use ( $placementIni, &$replayed ) {
+                return $replayed ??= self::elementOrigins(
+                    $this->inputFiles( $placementIni ),
+                    method_exists( 'eZINI', 'parseIncludes' )
+                );
+            };
 
             if ( $block === null )
             {
@@ -128,7 +146,7 @@ class expMcpIniResolveTool extends expMcpToolBase
                 $entries = array();
                 foreach ( array_keys( $placements[$block] ) as $name )
                 {
-                    $entries[$name] = $this->describeSetting( $values, $placements, $block, $name );
+                    $entries[$name] = $this->describeSetting( $values, $placements, $origins, $block, $name );
                 }
 
                 return array(
@@ -155,7 +173,7 @@ class expMcpIniResolveTool extends expMcpToolBase
                 'siteaccess' => $target,
                 'block'      => $block,
                 'setting'    => $setting,
-            ) + $this->describeSetting( $values, $placements, $block, $setting );
+            ) + $this->describeSetting( $values, $placements, $origins, $block, $setting );
         }, $target );
     }
 
@@ -257,40 +275,244 @@ class expMcpIniResolveTool extends expMcpToolBase
     }
 
     /**
+     * The files the instance reads, in load order.
+     *
+     * @return string[]
+     */
+    private function inputFiles( eZINI $ini )
+    {
+        $inputFiles = array();
+        $iniFile    = null;
+        $ini->findInputFiles( $inputFiles, $iniFile );
+
+        return is_array( $inputFiles ) ? array_values( $inputFiles ) : array();
+    }
+
+    /**
+     * For every array setting: the file each element of the merged value
+     * comes from, and the file of the last reset.
+     *
+     * Replays the lines of the files the way eZINI::parseFile() merges them
+     * (same line rules, same regular expressions): "Var[]" empties the array,
+     * "Var[]=v" appends, "Var[key]=v" sets the key -- where a key that is
+     * falsy in PHP ("0") appends, as it does in the kernel -- and "Var=v"
+     * replaces the setting with a plain value. With $followIncludes, an
+     * "[Include <pattern>]" line reads the matching files (relative to the
+     * including file, name order) at that point, as eZINI::parseIncludes()
+     * does; kernels without that method read the line as a block header.
+     *
+     * Kernel-free: it reads files and nothing else. Lines are compared as
+     * bytes, without the text codec eZINI applies to a file that declares a
+     * charset other than UTF-8; a hash key with non-ASCII characters in such
+     * a file therefore does not match the merged key, and the element ends
+     * up without a file (counted in the tool's note).
+     *
+     * @param string[] $files          In load order, as findInputFiles() gives them
+     * @param bool     $followIncludes Whether the kernel reads [Include ...] lines
+     * @return array block => name => array( 'elements' => key => file, 'reset_in' => file|null )
+     */
+    public static function elementOrigins( array $files, $followIncludes )
+    {
+        $state = array();
+        $stack = array();
+
+        foreach ( $files as $file )
+        {
+            if ( is_string( $file ) && is_file( $file ) )
+            {
+                self::replayFile( $file, (bool)$followIncludes, $state, $stack );
+            }
+        }
+
+        $result = array();
+        foreach ( $state as $block => $settings )
+        {
+            foreach ( $settings as $name => $entry )
+            {
+                if ( $entry['elements'] !== null )
+                {
+                    $result[$block][$name] = $entry;
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    private static function replayFile( $file, $followIncludes, array &$state, array &$stack )
+    {
+        $contents = @file_get_contents( $file );
+        if ( $contents === false )
+        {
+            return;
+        }
+
+        $block = '';
+
+        foreach ( explode( "\n", str_replace( "\r", '', $contents ) ) as $line )
+        {
+            if ( $line == '' || $line[0] == '#' )
+            {
+                continue;
+            }
+            if ( preg_match( "/^(.+)##.*/", $line, $regs ) )
+            {
+                $line = $regs[1];
+            }
+            if ( trim( $line ) == '' )
+            {
+                continue;
+            }
+
+            if ( $followIncludes && $line[0] === '[' && preg_match( "#^\[Include\s+(\S.*?)\s*\]\s*$#", $line, $include ) )
+            {
+                self::replayIncludes( $file, $include[1], $state, $stack );
+                $block = '';
+                continue;
+            }
+
+            if ( preg_match( "#^\[(.+)\]\s*$#", $line, $header ) )
+            {
+                $block = trim( $header[1] );
+                continue;
+            }
+
+            if ( preg_match( "#^([\w_*@-]+)\[\]$#", $line, $reset ) )
+            {
+                $state[$block][trim( $reset[1] )] = array( 'elements' => array(), 'reset_in' => $file );
+                continue;
+            }
+
+            if ( !preg_match( "#^([\w_*@-]+)(\[([^\]]*)\])?=(.*)$#", $line, $assign ) )
+            {
+                continue;
+            }
+
+            $name = trim( $assign[1] );
+
+            if ( !$assign[2] )
+            {
+                // A plain value: no elements, and no reset that still applies.
+                $state[$block][$name] = array( 'elements' => null, 'reset_in' => null );
+                continue;
+            }
+
+            if ( !isset( $state[$block][$name] ) || $state[$block][$name]['elements'] === null )
+            {
+                $state[$block][$name] = array( 'elements' => array(), 'reset_in' => null );
+            }
+
+            if ( $assign[3] )
+            {
+                $state[$block][$name]['elements'][$assign[3]] = $file;
+            }
+            else
+            {
+                $state[$block][$name]['elements'][] = $file;
+            }
+        }
+    }
+
+    private static function replayIncludes( $file, $pattern, array &$state, array &$stack )
+    {
+        $dir         = dirname( $file );
+        $fullPattern = ( $dir === '.' ? '' : $dir . '/' ) . ltrim( $pattern, '/' );
+        $matches     = glob( $fullPattern );
+        $matches     = is_array( $matches ) ? array_values( array_filter( $matches, 'is_file' ) ) : array();
+        sort( $matches, SORT_STRING );
+
+        if ( $matches === array() )
+        {
+            return;
+        }
+
+        $self   = realpath( $file );
+        $pushed = false;
+        if ( $self !== false && !in_array( $self, $stack, true ) )
+        {
+            $stack[] = $self;
+            $pushed  = true;
+        }
+
+        if ( count( $stack ) <= self::INCLUDE_MAX_DEPTH )
+        {
+            foreach ( $matches as $includeFile )
+            {
+                $real = realpath( $includeFile );
+                if ( $real !== false && in_array( $real, $stack, true ) )
+                {
+                    continue;
+                }
+                self::replayFile( $includeFile, true, $state, $stack );
+            }
+        }
+
+        if ( $pushed )
+        {
+            array_pop( $stack );
+        }
+    }
+
+    /**
      * Builds the value/provenance pair for one setting.
      *
-     * Arrays carry one placement per element, which is what makes it possible
-     * to see that e.g. ActiveExtensions[] was appended to by six different
-     * extensions. Scalars carry a single file.
+     * Arrays carry one origin per element of the merged value, which is what
+     * makes it possible to see that e.g. ActiveExtensions[] was appended to by
+     * six different extensions. Scalars carry a single file.
+     *
+     * @param callable $origins Gives elementOrigins() of the files eZINI reads; called for arrays only
      */
-    private function describeSetting( eZINI $values, array $placements, $block, $setting )
+    private function describeSetting( eZINI $values, array $placements, callable $origins, $block, $setting )
     {
         $value     = $values->hasVariable( $block, $setting ) ? $values->variable( $block, $setting ) : null;
         $placement = $placements[$block][$setting];
 
+        // A setting whose name looks like a secret (ApiKey, AppSecret,
+        // SearchServerUserPass, Password, ...) is reported as set/empty with
+        // its length, never with its value. Done here rather than left
+        // to the central pass in guard(), because only this method knows which
+        // fields are the value and which are provenance: the central pass
+        // would mask the file path in defined_in along with the secret, and
+        // "which layer sets AppSecret" is exactly what one asks here.
+        // There is no parameter to turn this off; whoever needs the value
+        // reads the INI on disk.
+        $secret = $this->redactor()->isSecretName( $setting );
+        if ( $secret )
+        {
+            $value = $this->redactor()->mask( $value );
+        }
+
         if ( is_array( $placement ) )
         {
-            $limit   = $this->clampLimit( null );
-            $origins = array();
+            $limit    = $this->clampLimit( null );
+            $replayed = $origins()[$block][$setting] ?? null;
+            $elements = $replayed['elements'] ?? array();
+            $list     = array();
+            $unknown  = 0;
 
-            foreach ( $placement as $key => $file )
+            // One origin per element of the merged value, from the replay of
+            // the files (elementOrigins()). The placement records cannot be
+            // paired with the elements by index: eZINI records a "Var[]" reset
+            // line as one more placement and never drops the records from
+            // before a reset, so every record after a reset named the file of
+            // an earlier one.
+            foreach ( is_array( $value ) ? $value : array() as $key => $element )
             {
-                $origin = array(
-                    'element' => $key,
-                    'file'    => $this->relativePath( $file ),
-                );
+                $origin = array( 'element' => $key );
 
-                // Placement records every append across every file, while the
-                // value array is the merged result — ResetArrays[] and
-                // overrides can make the two diverge. Only report a value when
-                // the index actually exists, rather than emitting null, which
-                // would read as "this element is null".
-                if ( is_array( $value ) && array_key_exists( $key, $value ) )
+                if ( isset( $elements[$key] ) )
                 {
-                    $origin['value'] = $value[$key];
+                    $origin['file'] = $this->relativePath( $elements[$key] );
+                }
+                else
+                {
+                    // Injected settings, or a file this process could not read:
+                    // better no file than a wrong one.
+                    $unknown++;
                 }
 
-                $origins[] = $origin;
+                $origin['value'] = $element;
+                $list[] = $origin;
             }
 
             $result = array(
@@ -298,35 +520,66 @@ class expMcpIniResolveTool extends expMcpToolBase
                 'is_array' => true,
                 // Named distinctly from the INI file name: the two are merged
                 // into one response and a shared key would silently drop this.
+                // Every file that touches the setting, including those whose
+                // elements a later reset dropped.
                 'defined_in_files' => array_values( array_unique( array_map(
                     function ( $f ) { return $this->relativePath( $f ); },
                     array_values( $placement )
                 ) ) ),
-                'origins' => array_slice( $origins, 0, $limit ),
+                'origins' => array_slice( $list, 0, $limit ),
             );
 
-            if ( count( $origins ) > $limit )
+            if ( isset( $replayed['reset_in'] ) )
             {
-                $result['origins_truncated'] = count( $origins ) - $limit;
+                // The last "Var[]" line: whatever earlier files added is gone.
+                $result['reset_in'] = $this->relativePath( $replayed['reset_in'] );
             }
 
-            if ( is_array( $value ) && count( $value ) !== count( $placement ) )
+            if ( count( $list ) > $limit )
+            {
+                $result['origins_truncated'] = count( $list ) - $limit;
+            }
+
+            if ( $secret )
+            {
+                $result['redacted'] = true;
+            }
+
+            // The value comes from the INI cache, the origins from the files
+            // as they are on disk now. Different keys mean the two disagree:
+            // a file changed after the cache was written, or a value was
+            // injected at runtime.
+            $replayedKeys = array_keys( $elements );
+            $mergedKeys   = is_array( $value ) ? array_keys( $value ) : array();
+            if ( $replayedKeys !== $mergedKeys )
             {
                 $result['note'] = sprintf(
-                    'The merged value has %d entries but %d placement records exist; element indices '
-                    . 'do not correspond one to one. Use defined_in_files for the contributing layers.',
-                    count( $value ),
-                    count( $placement )
+                    'The files on disk give %d elements, the merged value has %d%s; %d of them could not be '
+                    . 'traced to a file and carry no "file". The value comes from the INI cache, the origins '
+                    . 'from the files as they are now: a settings file changed since the cache was written '
+                    . '(clear the INI cache), a setting is injected at runtime, or a file is not readable by '
+                    . 'this process. Use defined_in_files for the contributing layers.',
+                    count( $replayedKeys ),
+                    count( $mergedKeys ),
+                    $replayedKeys !== array() && count( $replayedKeys ) === count( $mergedKeys ) ? ' with other keys or in another order' : '',
+                    $unknown
                 );
             }
 
             return $result;
         }
 
-        return array(
+        $result = array(
             'value'      => $value,
             'is_array'   => false,
             'defined_in' => $this->relativePath( $placement ),
         );
+
+        if ( $secret )
+        {
+            $result['redacted'] = true;
+        }
+
+        return $result;
     }
 }

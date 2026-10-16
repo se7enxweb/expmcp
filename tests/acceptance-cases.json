@@ -20,7 +20,7 @@
         "exp_content_write":    { "mode": "write", "required": [ "action" ], "alias": true },
         "exp_cache_clear":      { "mode": "write", "required": [], "alias": true },
         "exp_autoload_regen":   { "mode": "write", "required": [], "alias": true },
-        "exp_class_write":      { "mode": "write", "required": [ "action", "class_identifier" ], "alias": true },
+        "exp_class_write":      { "mode": "write", "required": [ "action" ], "alias": true },
         "exp_user_write":       { "mode": "write", "required": [ "action" ], "alias": true },
 
         "exp_service":          { "mode": "read_only", "required": [] },
@@ -48,10 +48,19 @@
         "exp_info_collection": { "mode": "read_only", "required": [] },
         "exp_inventory": { "mode": "read_only", "required": [] },
         "exp_content_job": { "mode": "read_only", "required": [] },
+        "exp_trash_write": { "mode": "write", "required": ["action"] },
+        "exp_content_job_write": { "mode": "write", "required": ["action", "job_id"] },
         "exp_location_write": { "mode": "write", "required": ["action"] },
         "exp_content_meta_write": { "mode": "write", "required": ["action"] },
         "exp_url_write": { "mode": "write", "required": ["action"] },
-        "exp_role_write": { "mode": "write", "required": ["action"] }
+        "exp_role_write": { "mode": "write", "required": ["action"] },
+        "exp_dataset_export": { "mode": "read_only", "required": [] },
+        "exp_dataset_inspect": { "mode": "read_only", "required": [] },
+        "exp_dataset_import": { "mode": "write", "required": [] },
+        "exp_section_write": { "mode": "write", "required": ["action"] },
+        "exp_state_write": { "mode": "write", "required": ["action"] },
+        "exp_index_check": { "mode": "read_only", "required": ["action"] },
+        "exp_index_write": { "mode": "write", "required": ["action"] }
     },
 
     "exclusions": {
@@ -61,9 +70,15 @@
         "exp_autoload_regen": "Takes no arguments, so every call regenerates var/autoload. There is no call that is both refused and harmless.",
         "exp_service_write": "Every successful call runs a write service of expservices. Only refusals are tested here; the allowlisted call is tested on objects the test creates itself.",
         "exp_location_write": "Every successful call moves, copies, hides or reorders content in the database the probe runs against. Only refusals are tested.",
-        "exp_content_meta_write": "Every successful call changes sections, states, translations, relations or versions of content. Only refusals are tested.",
+        "exp_content_meta_write": "Every successful call changes sections, states, translations, remote ids, relations or versions of content, or publishes it again. Only refusals are tested.",
         "exp_url_write": "Every successful call adds or removes URL aliases or wildcards visitors are routed by. Only refusals are tested.",
-        "exp_role_write": "Every successful call changes who may do what, and the tool is off unless [Security] AllowRoleWrite=true. Only refusals are tested."
+        "exp_role_write": "Every successful call changes who may do what, and the tool is off unless [Security] AllowRoleWrite=true. Only refusals are tested.",
+        "exp_trash_write": "Every successful call restores trashed content into the tree or deletes it for good. Only refusals are tested.",
+        "exp_content_job_write": "Every successful call stops a running content job. Only refusals are tested.",
+        "exp_dataset_export": "Off by default ([Tools] Disabled[]), and with it registered every successful call reads a whole rule-file selection and writes a package file. Only the refusal while [Dataset] AllowExport is off is tested.",
+        "exp_dataset_import": "Every successful call creates content, classes, roles and accounts in the database the probe runs against, and the tool is off unless [Dataset] AllowImport=true. Only refusals are tested.",
+        "exp_section_write": "Every successful call creates, changes or deletes a section, and with it which Section-limited policies apply. Only refusals are tested.",
+        "exp_state_write": "Every successful call creates, changes or deletes an object state or state group. Only refusals are tested."
     },
 
     "generated": {
@@ -215,6 +230,30 @@
             "expect_nonempty": [ "attributes", "attributes.0.datatype" ]
         },
         {
+            "name": "class describe reports groups, names per language and the main language",
+            "tool": "exp_class_describe",
+            "arguments": { "identifier": "folder" },
+            "expect_nonempty": [ "groups", "groups.0.name", "names", "main_language" ]
+        },
+        {
+            "name": "class list lists the class groups with class counts",
+            "tool": "exp_class_list",
+            "arguments": { "groups": true },
+            "expect_nonempty": [ "groups", "groups.0.name", "total" ]
+        },
+        {
+            "name": "class list filters by class group",
+            "tool": "exp_class_list",
+            "arguments": { "group": "1", "limit": 5 },
+            "expect_nonempty": [ "classes", "classes.0.groups", "group.name" ]
+        },
+        {
+            "name": "class list reports an unknown class group as data",
+            "tool": "exp_class_list",
+            "arguments": { "group": "no_such_group_xyz" },
+            "error_contains": "No class group named 'no_such_group_xyz'"
+        },
+        {
             "name": "class describe reports an unknown class as data",
             "tool": "exp_class_describe",
             "arguments": { "identifier": "no_such_class_xyz" },
@@ -301,11 +340,11 @@
             "expect_present": [ "total", "items" ]
         },
         {
-            "name": "trash refuses restore on a read-only server",
-            "tool": "exp_trash",
+            "name": "restore is not registered on a read-only server",
+            "tool": "exp_trash_write",
             "modes": [ "read_only" ],
             "arguments": { "action": "restore", "object_id": 1 },
-            "error_contains": "write access"
+            "error_contains": "not found"
         },
 
         {
@@ -359,10 +398,178 @@
             "error_contains": "delete requires \"node_id\""
         },
         {
+            "name": "content write create refuses a format outside its schema",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": "probe 357" }, "format": "json" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "content write create refuses a taken node id",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": "probe 357" }, "node_id": 2 },
+            "error_contains": "Node id 2 is taken"
+        },
+        {
+            "name": "content write create refuses serialized values that are no XML",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": "probe 357" }, "format": "serialized", "object_id": 999999999 },
+            "error_contains": "no well-formed ezobject:attribute"
+        },
+        {
+            "name": "content write upsert refuses an if_exists outside its schema",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "upsert", "remote_id": "probe-upsert", "class_identifier": "folder", "parent_node_id": 2, "attributes": { "name": "probe" }, "if_exists": "replace" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "content write upsert refuses item fields outside the items of a batch",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "upsert", "remote_id": "probe-upsert", "items": [ { "remote_id": "probe-upsert", "class_identifier": "folder" } ], "dry_run": true },
+            "error_contains": "give \"remote_id\" inside each item"
+        },
+        {
+            "name": "content write upsert does not take an object id",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "upsert", "remote_id": "probe-upsert", "class_identifier": "folder", "object_id": 1, "dry_run": true },
+            "error_contains": "upsert does not take \"object_id\""
+        },
+        {
+            "name": "content write create refuses a dry run",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": "probe" }, "dry_run": true },
+            "error_contains": "\"dry_run\" belongs to action upsert"
+        },
+        {
+            "name": "content write refuses a file source that is not allowed",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "image", "attributes": { "name": "probe", "image": { "source": "http://169.254.169.254/latest/meta-data/" } } },
+            "error_contains": "attribute value(s) rejected (image)"
+        },
+        {
+            "name": "content write refuses a file source for a datatype without files",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "parent_node_id": 2, "class_identifier": "folder", "attributes": { "name": { "source": "/etc/hosts" } } },
+            "error_contains": "attribute value(s) rejected (name)"
+        },
+        {
+            "name": "content write prune requires a remote id prefix",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "prune", "parent_node_id": 2, "class_identifier": "folder", "keep_remote_ids": [] },
+            "error_contains": "prune requires \"remote_id_prefix\""
+        },
+        {
+            "name": "content write prune refuses a prefix of hexadecimal digits only",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "prune", "parent_node_id": 2, "class_identifier": "folder", "remote_id_prefix": "abc123", "keep_remote_ids": [] },
+            "error_contains": "hexadecimal digits only"
+        },
+        {
+            "name": "content write prune requires an explicit keep list",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "prune", "parent_node_id": 2, "class_identifier": "folder", "remote_id_prefix": "probe-" },
+            "error_contains": "prune requires \"keep_remote_ids\""
+        },
+        {
+            "name": "content write prune never touches user accounts",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "prune", "parent_node_id": 2, "class_identifier": "user", "remote_id_prefix": "probe-", "keep_remote_ids": [] },
+            "error_contains": "holds user accounts or user groups"
+        },
+        {
+            "name": "content write delete refuses a prune argument",
+            "tool": "exp_content_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "delete", "node_id": 2, "confirm_objects": 1 },
+            "error_contains": "\"confirm_objects\" belongs to action prune"
+        },
+        {
             "name": "class write refuses an unknown class",
             "tool": "exp_class_write",
             "modes": [ "write" ],
             "arguments": { "action": "set_field", "class_identifier": "no_such_class_xyz", "field": "is_container", "value": "1" },
+            "error_contains": "no_such_class_xyz"
+        },
+        {
+            "name": "class write create refuses a definition with another identifier",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "class_identifier": "probe_class_357", "definition": { "identifier": "probe_other_357", "attributes": [ { "identifier": "title", "data_type_string": "ezstring" } ] } },
+            "error_contains": "must equal the definition's identifier"
+        },
+        {
+            "name": "class write create refuses a taken class id",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "class_identifier": "probe_class_357", "class_id": 1, "definition": { "identifier": "probe_class_357", "attributes": [ { "identifier": "title", "data_type_string": "ezstring" } ] } },
+            "error_contains": "Class id 1 is taken"
+        },
+        {
+            "name": "class write add_attribute refuses an unknown field",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "add_attribute", "class_identifier": "folder", "attribute_identifier": "probe_357", "datatype": "ezstring", "fields": { "data_int9": 1 } },
+            "error_contains": "Unknown attribute field 'data_int9'"
+        },
+        {
+            "name": "class write delete refuses the user class",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "delete", "class_identifier": "user" },
+            "error_contains": "is not deleted"
+        },
+        {
+            "name": "class write add_to_group refuses an unknown group",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "add_to_group", "class_identifier": "folder", "group": "no_such_group_xyz" },
+            "error_contains": "No class group named 'no_such_group_xyz'"
+        },
+        {
+            "name": "class write group_delete refuses a group with classes",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "group_delete", "group": "1" },
+            "error_contains": "is not deleted"
+        },
+        {
+            "name": "class write group_create requires a name",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "group_create" },
+            "error_contains": "group_create requires \"name\""
+        },
+        {
+            "name": "class write set_name refuses an unknown language",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "set_name", "class_identifier": "folder", "language": "xxx-YY", "name": "Probe" },
+            "error_contains": "Language 'xxx-YY' does not exist"
+        },
+        {
+            "name": "class write class actions require a class",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "set_name", "language": "eng-GB", "name": "Probe" },
+            "error_contains": "requires \"class_identifier\""
+        },
+        {
+            "name": "class write export refuses an unknown class",
+            "tool": "exp_class_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "export", "class_identifier": "no_such_class_xyz" },
             "error_contains": "no_such_class_xyz"
         },
         {
@@ -659,7 +866,7 @@
                 "node_id": 2,
                 "function": "no_such_function"
             },
-            "error_contains": "no_such_function"
+            "error_contains": "allowed values"
         },
         {
             "name": "the content module has views and policy functions",
@@ -771,6 +978,38 @@
                 ]
             },
             "error_contains": "no_such_class_xyz"
+        },
+        {
+            "name": "an unknown subtree node is refused",
+            "tool": "exp_search",
+            "arguments": { "text": "a", "subtree": [ 999999999 ] },
+            "error_contains": "999999999"
+        },
+        {
+            "name": "an unknown section is refused",
+            "tool": "exp_search",
+            "arguments": { "text": "a", "section_id": 999999999 },
+            "error_contains": "Unknown section id"
+        },
+        {
+            "name": "solr refuses transformers in fl",
+            "tool": "exp_solr_query",
+            "arguments": { "q": "*:*", "fl": [ "id", "[subquery fromIndex=other]" ] },
+            "error_contains": "Refused fl entries"
+        },
+        {
+            "name": "solr refuses a join into another core",
+            "tool": "exp_solr_query",
+            "arguments": { "q": "*:*", "fq": [ "{!join from=id to=id fromIndex=other}*:*" ] },
+            "error_contains": "another core"
+        },
+        {
+            "name": "solr shows no e-mail address of a user document",
+            "tool": "exp_solr_query",
+            "arguments": { "q": "meta_class_identifier_ms:user", "fl": [ "*" ], "limit": 20 },
+            "expect_one_of": [ "num_found", "error" ],
+            "expect_absent_text": [ "@" ],
+            "note": "Holds while [Privacy] RedactPersonalData is on (the default)."
         },
         {
             "name": "content query sorts and counts children",
@@ -1297,8 +1536,8 @@
             "error_contains": "no job"
         },
         {
-            "name": "content job cancel is refused on a read-only server",
-            "tool": "exp_content_job",
+            "name": "content job cancel is not registered on a read-only server",
+            "tool": "exp_content_job_write",
             "modes": [
                 "read_only"
             ],
@@ -1306,11 +1545,11 @@
                 "action": "cancel",
                 "job_id": "nosuchjob357"
             },
-            "error_contains": "needs write access"
+            "error_contains": "not found"
         },
         {
             "name": "content job cancel of an unknown job is reported as data",
-            "tool": "exp_content_job",
+            "tool": "exp_content_job_write",
             "modes": [
                 "write"
             ],
@@ -1394,6 +1633,55 @@
             "error_contains": "not configured"
         },
         {
+            "name": "set_remote_id without new_remote_id is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "set_remote_id",
+                "node_id": 2
+            },
+            "error_contains": "requires \"new_remote_id\""
+        },
+        {
+            "name": "set_remote_id with whitespace is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "set_remote_id",
+                "node_id": 2,
+                "new_remote_id": "a b"
+            },
+            "error_contains": "whitespace"
+        },
+        {
+            "name": "add_translation of an unknown language is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "add_translation",
+                "node_id": 2,
+                "language": "xxx-XX"
+            },
+            "error_contains": "not configured"
+        },
+        {
+            "name": "republish without an object is refused",
+            "tool": "exp_content_meta_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "republish"
+            },
+            "error_contains": "Provide one of"
+        },
+        {
             "name": "url alias add on a path that is a node's generated URL is refused",
             "tool": "exp_url_write",
             "modes": [
@@ -1430,6 +1718,23 @@
                 "path": "no-such-alias-357"
             },
             "error_contains": "no URL alias"
+        },
+        {
+            "name": "role write with a fixed policy id is refused while AllowRoleWrite is off",
+            "tool": "exp_role_write",
+            "modes": [
+                "write"
+            ],
+            "arguments": {
+                "action": "add_policy",
+                "role": "probe role 357",
+                "module": "content",
+                "function": "read",
+                "policy_id": 1,
+                "limitations": { "Subtree": [ 2 ] },
+                "confirm": true
+            },
+            "error_contains": "AllowRoleWrite"
         },
         {
             "name": "role write is refused while AllowRoleWrite is off",
@@ -1469,7 +1774,7 @@
             "error_contains": "does not exist"
         },
         {
-            "name": "user unlock without confirm reports and changes nothing",
+            "name": "user unlock without confirm asks for it and changes nothing",
             "tool": "exp_user_write",
             "modes": [
                 "write"
@@ -1478,11 +1783,14 @@
                 "action": "unlock",
                 "login": "anonymous"
             },
-            "error_contains": "confirm"
+            "expect_subset": {
+                "performed": false,
+                "confirmation_required": true
+            }
         },
         {
             "name": "trash purge_all with a count that cannot match is refused or reports an empty trash",
-            "tool": "exp_trash",
+            "tool": "exp_trash_write",
             "modes": [
                 "write"
             ],
@@ -1495,8 +1803,8 @@
             ]
         },
         {
-            "name": "trash purge_all is refused on a read-only server",
-            "tool": "exp_trash",
+            "name": "trash purge_all is not registered on a read-only server",
+            "tool": "exp_trash_write",
             "modes": [
                 "read_only"
             ],
@@ -1504,7 +1812,180 @@
                 "action": "purge_all",
                 "confirm_objects": 1
             },
-            "error_contains": "needs write access"
+            "error_contains": "not found"
+        },
+        {
+            "name": "dataset inspect lists the package directory",
+            "tool": "exp_dataset_inspect",
+            "expect_present": [ "package_dir", "packages", "total" ]
+        },
+        {
+            "name": "dataset inspect refuses paths with ..",
+            "tool": "exp_dataset_inspect",
+            "arguments": { "file": "../../../../settings/override/site.ini.append.php", "preflight": false },
+            "error_contains": "is not a package file inside the package directory"
+        },
+        {
+            "name": "dataset inspect refuses absolute paths outside the package directory",
+            "tool": "exp_dataset_inspect",
+            "arguments": { "file": "/etc/hosts", "preflight": false },
+            "error_contains": "is not a package file inside the package directory"
+        },
+        {
+            "name": "dataset inspect reports a missing package",
+            "tool": "exp_dataset_inspect",
+            "arguments": { "file": "no_such_package_357.zip" },
+            "error_contains": "is not a package file inside the package directory"
+        },
+        {
+            "name": "dataset export is refused while AllowExport is off",
+            "tool": "exp_dataset_export",
+            "arguments": { "rules": "no_such_rules_357.ini.append.php" },
+            "error_contains": "AllowExport"
+        },
+        {
+            "name": "dataset export continuation by run_id is gated by AllowExport as well",
+            "tool": "exp_dataset_export",
+            "arguments": { "run_id": "0123456789abcdef", "dry_run": false },
+            "error_contains": "AllowExport"
+        },
+        {
+            "name": "dataset import is not registered on a read-only server",
+            "tool": "exp_dataset_import",
+            "modes": [ "read_only" ],
+            "arguments": { "file": "no_such_package_357.zip" },
+            "error_contains": "not found"
+        },
+        {
+            "name": "dataset import is refused while AllowImport is off",
+            "tool": "exp_dataset_import",
+            "modes": [ "write" ],
+            "arguments": { "file": "no_such_package_357.zip", "dry_run": true },
+            "error_contains": "AllowImport"
+        },
+        {
+            "name": "section write is not registered on a read-only server",
+            "tool": "exp_section_write",
+            "modes": [ "read_only" ],
+            "arguments": { "action": "delete", "section_id": 999999999, "confirm": true },
+            "error_contains": "not found"
+        },
+        {
+            "name": "section write refuses an action outside its schema",
+            "tool": "exp_section_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "no_such_action" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "state write is not registered on a read-only server",
+            "tool": "exp_state_write",
+            "modes": [ "read_only" ],
+            "arguments": { "action": "delete", "state_id": 999999999, "confirm_objects": 0 },
+            "error_contains": "not found"
+        },
+        {
+            "name": "state write refuses an action outside its schema",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "no_such_action" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "section write refuses a delete of a missing section",
+            "tool": "exp_section_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "delete", "section_id": 999999999, "confirm": true },
+            "error_contains": "Section 999999999 does not exist"
+        },
+        {
+            "name": "section write create refuses a taken section id",
+            "tool": "exp_section_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create", "section_id": 1, "name": "probe 357", "identifier": "probe_357" },
+            "error_contains": "Section id 1 is taken"
+        },
+        {
+            "name": "state write refuses a delete of a missing state",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "delete", "state_id": 999999999, "confirm_objects": 0 },
+            "error_contains": "State 999999999 does not exist"
+        },
+        {
+            "name": "state write create_group refuses a reserved identifier",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create_group", "identifier": "ez_probe_357", "translations": { "eng-GB": { "name": "Probe" } } },
+            "error_contains": "reserved"
+        },
+        {
+            "name": "state write create_state refuses a missing group",
+            "tool": "exp_state_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "create_state", "group_id": 999999999, "identifier": "probe_357", "translations": { "eng-GB": { "name": "Probe" } } },
+            "error_contains": "State group 999999999 does not exist"
+        },
+        {
+            "name": "index check drift compares a batch and names siteaccess and core",
+            "tool": "exp_index_check",
+            "arguments": { "action": "drift", "limit": 20 },
+            "expect_one_of": [ "counts", "error" ],
+            "expect_absent_text": [ "@" ],
+            "note": "Solr may be down on a development machine; the contract is that this is reported, not thrown."
+        },
+        {
+            "name": "index check of one object reports its translations",
+            "tool": "exp_index_check",
+            "arguments": { "action": "object", "node_id": 2 },
+            "expect_one_of": [ "translations", "error" ]
+        },
+        {
+            "name": "index check object needs an identifier",
+            "tool": "exp_index_check",
+            "arguments": { "action": "object" },
+            "error_contains": "Provide one of"
+        },
+        {
+            "name": "index check drift refuses a missing subtree",
+            "tool": "exp_index_check",
+            "arguments": { "action": "drift", "parent_node_id": 999999999 },
+            "error_contains": "Node 999999999 does not exist"
+        },
+        {
+            "name": "index check does not inspect user accounts",
+            "tool": "exp_index_check",
+            "arguments": { "action": "object", "object_id": 14 },
+            "error_contains": "user account",
+            "note": "Object 14 is the administrator account of a stock installation."
+        },
+        {
+            "name": "index write is not registered on a read-only server",
+            "tool": "exp_index_write",
+            "modes": [ "read_only" ],
+            "arguments": { "action": "remove_orphans" },
+            "error_contains": "not found"
+        },
+        {
+            "name": "index write refuses an action outside its schema",
+            "tool": "exp_index_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "no_such_action" },
+            "error_contains": "Value must be one of the allowed values"
+        },
+        {
+            "name": "index write remove_orphans without confirm_count is a dry run",
+            "tool": "exp_index_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "remove_orphans", "limit": 20 },
+            "expect_one_of": [ "dry_run", "error" ]
+        },
+        {
+            "name": "index write remove_document refuses an unknown document",
+            "tool": "exp_index_write",
+            "modes": [ "write" ],
+            "arguments": { "action": "remove_document", "document_id": "no_such_document_357", "confirm": true },
+            "error_contains": "No document"
         }
     ],
 

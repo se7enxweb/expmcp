@@ -35,27 +35,35 @@ class expMcpInventoryTool extends expMcpToolBase
 
     public function run( $action = null, $name = null, $limit = null, $offset = null )
     {
+        // [Privacy] RedactPersonalData covers every action: sessions carry
+        // logins and IP addresses, notifications and packages names and
+        // e-mail addresses.
         return $this->guard( function () use ( $action, $name, $limit, $offset ) {
-            $limit  = $this->clampLimit( $limit );
-            $offset = max( 0, (int)$offset );
-            switch ( $action ?? 'packages' )
-            {
-                case 'packages':
-                    return $this->packages( $limit, $offset );
-                case 'package':
-                    return $this->package( $name );
-                case 'rss_exports':
-                    return $this->rss( 'eZRSSExport', array( 'title', 'url', 'site_access', 'rss_version', 'active', 'access_url', 'number_of_objects', 'main_node_only' ), $limit, $offset );
-                case 'rss_imports':
-                    return $this->rss( 'eZRSSImport', array( 'name', 'url', 'destination_node_id', 'class_id', 'active', 'import_description' ), $limit, $offset );
-                case 'notifications':
-                    return $this->notifications();
-                case 'sessions':
-                    return $this->sessions();
-                default:
-                    return array( 'error' => "Unknown action '{$action}'.", 'available' => self::ACTIONS );
-            }
+            return $this->redact( $this->dispatch( $action, $name, $limit, $offset ) );
         } );
+    }
+
+    private function dispatch( $action, $name, $limit, $offset )
+    {
+        $limit  = $this->clampLimit( $limit );
+        $offset = max( 0, (int)$offset );
+        switch ( $action ?? 'packages' )
+        {
+            case 'packages':
+                return $this->packages( $limit, $offset );
+            case 'package':
+                return $this->package( $name );
+            case 'rss_exports':
+                return $this->rss( 'eZRSSExport', array( 'title', 'url', 'site_access', 'rss_version', 'active', 'access_url', 'number_of_objects', 'main_node_only' ), $limit, $offset );
+            case 'rss_imports':
+                return $this->rss( 'eZRSSImport', array( 'name', 'url', 'destination_node_id', 'class_id', 'active', 'import_description' ), $limit, $offset );
+            case 'notifications':
+                return $this->notifications();
+            case 'sessions':
+                return $this->sessions();
+            default:
+                return array( 'error' => "Unknown action '{$action}'.", 'available' => self::ACTIONS );
+        }
     }
 
     private function packages( $limit, $offset )

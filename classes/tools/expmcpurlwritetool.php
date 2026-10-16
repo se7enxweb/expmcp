@@ -140,7 +140,8 @@ class expMcpUrlWriteTool extends expMcpToolBase
         $existing = array_values( array_filter( self::fullElements( $path ), static function ( $e ) {
             return (string)$e->attribute( 'action' ) !== 'nop:';
         } ) );
-        $replaced = false;
+        $replaced        = false;
+        $replacedActions = array();
         if ( $existing )
         {
             foreach ( $existing as $element )
@@ -156,6 +157,13 @@ class expMcpUrlWriteTool extends expMcpToolBase
                 throw new RuntimeException( "The path '{$path}' is taken by the alias to " . $existing[0]->attribute( 'action' )
                                           . '. Repeat with "force": true to replace that alias.' );
             }
+            // Replacing removes the old alias: the same right as alias_remove
+            // on every target the path held, checked before anything changes.
+            $replacedActions = self::actionsOf( $existing );
+            foreach ( $replacedActions as $old )
+            {
+                $this->assertMayRemoveAliasTo( $old, $path );
+            }
             $this->removeElements( $existing );
             $replaced = true;
         }
@@ -167,6 +175,13 @@ class expMcpUrlWriteTool extends expMcpToolBase
                                       . json_encode( is_array( $result ) ? $result['status'] : $result ) . ').' );
         }
         $this->expire( $action );
+        foreach ( $replacedActions as $old )
+        {
+            if ( $old !== $action )
+            {
+                $this->expire( $old );
+            }
+        }
         $stored = (string)$result['path'];
         $this->writeGuard->audit( 'url.alias_add', array( 'path' => $stored, 'action' => $action, 'language' => $language->attribute( 'locale' ),
                                                           'replaced' => $replaced ) );
@@ -197,21 +212,9 @@ class expMcpUrlWriteTool extends expMcpToolBase
             }
         }
         $action = (string)$elements[0]->attribute( 'action' );
-        if ( str_starts_with( $action, 'eznode:' ) )
+        foreach ( self::actionsOf( $elements ) as $target )
         {
-            $node = eZContentObjectTreeNode::fetch( (int)substr( $action, 7 ) );
-            if ( $node )
-            {
-                $this->writeGuard->assertCan( $node->object(), 'edit' );
-            }
-            else
-            {
-                $this->writeGuard->assertPolicy( 'content', 'urltranslator' );
-            }
-        }
-        else
-        {
-            $this->writeGuard->assertPolicy( 'content', 'urltranslator' );
+            $this->assertMayRemoveAliasTo( $target, $path );
         }
         $this->removeElements( $elements );
         $this->expire( $action );
@@ -282,6 +285,48 @@ class expMcpUrlWriteTool extends expMcpToolBase
         $this->writeGuard->audit( 'url.wildcard_remove', array( 'source' => $source, 'destination' => $existing['destination_url'] ) );
 
         return array( 'action' => 'wildcard_remove', 'performed' => true, 'source' => $source, 'destination' => (string)$existing['destination_url'] );
+    }
+
+    /**
+     * Removing an alias needs edit on the node it leads to; an alias to a
+     * module URL or to a node that is gone needs content/urltranslator, as
+     * the global alias list of content/urltranslator.
+     *
+     * @throws RuntimeException when the write account lacks that right.
+     */
+    private function assertMayRemoveAliasTo( $action, $path )
+    {
+        $action = (string)$action;
+        $node   = str_starts_with( $action, 'eznode:' ) ? eZContentObjectTreeNode::fetch( (int)substr( $action, 7 ) ) : null;
+        try
+        {
+            if ( $node instanceof eZContentObjectTreeNode )
+            {
+                $this->writeGuard->assertCan( $node->object(), 'edit' );
+            }
+            else
+            {
+                $this->writeGuard->assertPolicy( 'content', 'urltranslator' );
+            }
+        }
+        catch ( RuntimeException $e )
+        {
+            throw new RuntimeException( "The alias '{$path}' to {$action} may not be removed or replaced: " . $e->getMessage() );
+        }
+    }
+
+    /**
+     * @return string[] the distinct targets of $elements, in order.
+     */
+    private static function actionsOf( array $elements )
+    {
+        $actions = array();
+        foreach ( $elements as $element )
+        {
+            $actions[] = (string)$element->attribute( 'action' );
+        }
+
+        return array_values( array_unique( $actions ) );
     }
 
     /**

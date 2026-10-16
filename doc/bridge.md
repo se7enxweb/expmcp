@@ -23,7 +23,10 @@ process, without MCP, in **bridge mode**:
   administration interface asks for). Hidden and invisible nodes count only
   where the siteaccess shows them (`site.ini [SiteAccessSettings]
   ShowHiddenNodes`). Content the user may not read is answered exactly like
-  content that does not exist.
+  content that does not exist. That includes `exp_access_check`: a node or
+object the current user may not read is answered with the same "does not
+exist" error as a missing one, so the check cannot be used to probe what
+exists.
 - **Never a write.** A tool in bridge mode has no write guard, and its write
   check refuses whatever the settings say.
 - **Only declared tools.** A tool class lists its bridge-safe tools in
@@ -39,17 +42,17 @@ tool built that way never runs in bridge mode.
 | Tool | What bridge mode does |
 |---|---|
 | `exp_content_query` | The user's read limitation applies to the rows and the total; hidden nodes as the siteaccess shows them |
-| `exp_content_get` | Only a readable object or node; an `ezuser` attribute value is `[redacted]` while `[Privacy] RedactPersonalData` is on |
+| `exp_content_get` | Only a readable object or node; an `ezuser` attribute value is `[redacted]` as a whole while `[Privacy] RedactPersonalData` is on. (Outside the bridge the servers mask the login and e-mail of an `ezuser` value and the value of an `ezemail` attribute under the same setting, and the password hash always) |
 | `exp_search` | Runs as the current user; every hit is checked again (`withheld`) |
 | `exp_content_relations` | The object must be readable; unreadable locations and related objects are left out, totals count what is left |
-| `exp_content_versions` | The object must be readable; only versions the user may read (published: content/read; others: content/versionread) |
+| `exp_content_versions` | The object must be readable; only versions the user may read (published: content/read; others: content/versionread); attribute values as `exp_content_get` gives them |
 | `exp_content_meta` | Vocabulary (sections, states, languages) as on the servers; `object` and object tags need a readable object; the tag tree needs tags/read |
 | `exp_url` | `resolve` and `node` only for readable nodes; `wildcards` needs content/urltranslator, `links` the url module |
 | `exp_access_check` | Checks the current user; another user only with the role module; personal data redacted as configured |
 | `exp_class_list`, `exp_class_describe` | Unchanged: class definitions are the same for every user |
 
 Not bridge-safe, and refused: `exp_fetch` (runs arbitrary fetch functions),
-`exp_solr_query` (reads the index unfiltered), `exp_render`, `exp_service` and
+`exp_solr_query` and `exp_index_check` (read the index unfiltered), `exp_render`, `exp_service` and
 the generated `exp_svc_*` tools (service account), `exp_user_get`,
 `exp_role_describe`, `exp_log_tail`, `exp_audit`, every system tool and every
 write tool. Making one of them bridge-safe is a security decision: it needs a

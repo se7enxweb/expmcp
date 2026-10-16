@@ -15,16 +15,28 @@ class expMcpSettingsResolver
     /**
      * @return array siteaccess, time, cached, ok, error, blocks (name => rows), files
      */
-    public static function resolve( $siteAccess, $force = false )
+    public static function resolve( $siteAccess, $force = false, $run = true )
     {
         $state = 'settings-' . $siteAccess;
         if ( !$force )
         {
             $cached = expMcpAdmin::readState( $state );
-            if ( is_array( $cached ) && self::fresh( $cached ) )
+            if ( is_array( $cached ) && ( !$run || self::fresh( $cached ) ) )
             {
                 $cached['cached'] = true;
+                $cached['stale']   = !self::fresh( $cached );
+                $cached['pending'] = false;
                 return $cached;
+            }
+            // Without $run nothing is started: resolving means one server
+            // process per siteaccess, each up to ConsoleTimeout seconds, and
+            // starting processes is what the mcp/console policy is for.
+            if ( !$run )
+            {
+                return array(
+                    'siteaccess' => $siteAccess, 'time' => 0, 'cached' => false, 'stale' => false,
+                    'pending' => true, 'ok' => false, 'error' => '', 'blocks' => array(), 'files' => array(), 'elapsed_ms' => 0,
+                );
             }
         }
 
@@ -46,6 +58,8 @@ class expMcpSettingsResolver
             'siteaccess' => $siteAccess,
             'time'       => time(),
             'cached'     => false,
+            'stale'      => false,
+            'pending'    => false,
             'ok'         => $report['ok'],
             'error'      => $report['error'],
             'blocks'     => array(),

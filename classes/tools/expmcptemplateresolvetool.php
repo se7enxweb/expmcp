@@ -31,7 +31,7 @@ class expMcpTemplateResolveTool extends expMcpToolBase
                 'template' => array(
                     'type'        => 'string',
                     'description' => 'Template path, e.g. "node/view/full.tpl" or "content/view/line.tpl". '
-                                   . 'A leading slash is optional.',
+                                   . 'A leading slash is optional; it must end in .tpl and must not contain "..".',
                 ),
                 'conditions' => array(
                     'type'                 => 'object',
@@ -52,6 +52,12 @@ class expMcpTemplateResolveTool extends expMcpToolBase
     public function run( $template, $conditions = null, $limit = null )
     {
         return $this->guard( function () use ( $template, $conditions, $limit ) {
+            $refusal = self::refusedTemplatePath( $template );
+            if ( $refusal !== null )
+            {
+                return array( 'error' => $refusal );
+            }
+
             $limit    = $this->clampLimit( $limit );
             $normal   = '/' . ltrim( (string)$template, '/' );
             $bases    = eZTemplateDesignResource::allDesignBases( $this->siteAccess );
@@ -131,6 +137,35 @@ class expMcpTemplateResolveTool extends expMcpToolBase
 
             return $result;
         } );
+    }
+
+    /**
+     * Why a template path is refused, or null when it may be resolved: the
+     * same rule as exp_template_inspect "check" and exp_render -- a .tpl
+     * path below templates/, without "..". A single leading slash is
+     * allowed (the path is relative to templates/ either way); a file
+     * system path (several leading slashes, a drive letter, "~", a URL
+     * scheme), a backslash or a NUL byte is not.
+     */
+    public static function refusedTemplatePath( $template )
+    {
+        $template = (string)$template;
+        $message  = '"template" must be a .tpl path below templates/, e.g. "node/view/full.tpl", without "..".';
+        if ( $template === '' || !preg_match( '#\.tpl$#D', $template ) )
+        {
+            return $message;
+        }
+        if ( str_contains( $template, '..' ) || str_contains( $template, "\\" ) || str_contains( $template, "\0" ) )
+        {
+            return $message;
+        }
+        if ( str_starts_with( $template, '//' ) || str_starts_with( $template, '~' )
+             || preg_match( '#^[A-Za-z]:#', $template ) || str_contains( $template, '://' ) )
+        {
+            return $message . ' Absolute file system paths are refused.';
+        }
+
+        return null;
     }
 
     /**

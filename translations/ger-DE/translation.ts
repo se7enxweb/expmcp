@@ -86,6 +86,10 @@
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
         <translation>Die Formular-Token-Erweiterung (ezformtoken) ist nicht aktiv, daher wird nichts ausgeführt.</translation>
     </message>
+    <message>
+        <source>Dataset export</source>
+        <translation>Datenexport</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -225,8 +229,24 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
-        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
-        <translation>Mit expmcp kann ein KI-Client wie Claude Code diese Installation über das Model Context Protocol untersuchen: aufgelöste Einstellungen, Inhalte, Klassen, Templates, Rollen und Protokolle. Der Client startet den Server selbst, auf diesem Rechner, für einen Siteaccess.</translation>
+        <source>HTTP transport</source>
+        <translation>HTTP-Transport</translation>
+    </message>
+    <message>
+        <source>On, with bearer token and Host/Origin check</source>
+        <translation>An, mit Bearer-Token und Host-/Origin-Prüfung</translation>
+    </message>
+    <message>
+        <source>On without a bearer token</source>
+        <translation>An, ohne Bearer-Token</translation>
+    </message>
+    <message>
+        <source>Off ([TransportSettings] AllowHttp=false)</source>
+        <translation>Aus ([TransportSettings] AllowHttp=false)</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>Mit expmcp kann ein KI-Client (jeder MCP-Client) diese Installation über das Model Context Protocol untersuchen: aufgelöste Einstellungen, Inhalte, Klassen, Templates, Rollen und Protokolle. Der Client startet den Server selbst, auf diesem Rechner, für einen Siteaccess.</translation>
     </message>
     <message>
         <source>Overview</source>
@@ -301,8 +321,8 @@
         <translation>%count Pakete</translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/expmcp.</source>
-        <translation>Keiner gefunden. Führen Sie composer install in extension/expmcp aus.</translation>
+        <source>None found. Run composer install in the installation root.</source>
+        <translation>Keiner gefunden. Führen Sie composer install im Wurzelverzeichnis der Installation aus.</translation>
     </message>
     <message>
         <source>Server</source>
@@ -355,14 +375,6 @@
     <message>
         <source>Plain JSON</source>
         <translation>Reines JSON</translation>
-    </message>
-    <message>
-        <source>Server-Sent Events</source>
-        <translation>Server-Sent Events</translation>
-    </message>
-    <message>
-        <source>stateless</source>
-        <translation>zustandslos</translation>
     </message>
     <message>
         <source>with sessions</source>
@@ -541,16 +553,16 @@
         <translation>Selbsttest ausführen</translation>
     </message>
     <message>
-        <source>Connect from Claude Code</source>
-        <translation>Aus Claude Code verbinden</translation>
+        <source>Connect an MCP client</source>
+        <translation>Mit einem MCP-Client verbinden</translation>
     </message>
     <message>
-        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
-        <translation>Führen Sie einen dieser Befehle in einer Claude-Code-Sitzung auf diesem Server aus, als ein Benutzer, der die Installation lesen kann. Der Server wird nur für das aktuelle Projekt registriert (--scope local), startet lesend über stdio und berichtet den Laufzeitzustand des gewählten Siteaccess.</translation>
+        <source>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>Lassen Sie Ihren MCP-Client den Server mit einem dieser Befehle starten, auf diesem Server und als ein Benutzer, der die Installation lesen kann. Der Server startet lesend über stdio und berichtet den Laufzeitzustand des gewählten Siteaccess.</translation>
     </message>
     <message>
-        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
-        <translation>Prüfen mit claude mcp list; entfernen mit claude mcp remove und dem Namen.</translation>
+        <source>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</source>
+        <translation>Jeder Eintrag zeigt die Befehlszeile und denselben Server als JSON-Konfiguration für den Client. Wo diese Konfiguration hingehört, hängt vom MCP-Client ab.</translation>
     </message>
     <message>
         <source>For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.</source>
@@ -635,6 +647,237 @@
     <message>
         <source>yes</source>
         <translation>ja</translation>
+    </message>
+</context>
+<context>
+    <name>extension/mcp/dataset</name>
+    <message>
+        <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
+        <translation>Exportiert einen anonymisierten Datenbestand dieser Installation als ZIP-Paket: die Inhalte, die eine Regeldatei auswählt, jeder Attributwert ersetzt, sofern die Regeldatei ihn nicht behält, dazu Klassen, Sektionen, Zustände, Sprachen und Rollen. Der Export liest nur; er schreibt das Paket unterhalb des var-Verzeichnisses. Beginnen Sie mit einem Probelauf: Er wählt aus und zählt, und schreibt nichts.</translation>
+    </message>
+    <message>
+        <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
+        <translation>Der Datenexport ist ausgeschaltet: [Dataset] AllowExport ist in expmcp.ini nicht true.</translation>
+    </message>
+    <message>
+        <source>New export</source>
+        <translation>Neuer Export</translation>
+    </message>
+    <message>
+        <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
+        <translation>Ein Paket mit Leckfunden wird hier nie gebaut. Einen Fehlalarm verwerfen Sie in der Regeldatei ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); nur ein Betreiber kann die Prüfung auf der Kommandozeile übergehen.</translation>
+    </message>
+    <message>
+        <source>Rule file</source>
+        <translation>Regeldatei</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>fehlt</translation>
+    </message>
+    <message>
+        <source>Dry run</source>
+        <translation>Probelauf</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Exportieren</translation>
+    </message>
+    <message>
+        <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
+        <translation>Jede Anfrage arbeitet bis zu %seconds Sekunden; ein längerer Lauf wird mit der Schaltfläche Fortsetzen weitergeführt. Pakete werden nach %dir geschrieben und nach %hours Stunden gelöscht.</translation>
+    </message>
+    <message>
+        <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
+        <translation>Es ist keine Regeldatei eingerichtet. Tragen Sie die Regeldateien, die der Export verwenden darf, in [Dataset] RuleFiles[] von expmcp.ini ein.</translation>
+    </message>
+    <message>
+        <source>Run %run</source>
+        <translation>Lauf %run</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>Läuft</translation>
+    </message>
+    <message>
+        <source>Package built</source>
+        <translation>Paket gebaut</translation>
+    </message>
+    <message>
+        <source>Aborted</source>
+        <translation>Abgebrochen</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Art</translation>
+    </message>
+    <message>
+        <source>leak findings allowed</source>
+        <translation>Leckfunde erlaubt</translation>
+    </message>
+    <message>
+        <source>Started from</source>
+        <translation>Gestartet über</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>Phase</translation>
+    </message>
+    <message>
+        <source>Last change</source>
+        <translation>Letzte Änderung</translation>
+    </message>
+    <message>
+        <source>%done of %total objects written, %percent% in all.</source>
+        <translation>%done von %total Objekten geschrieben, insgesamt %percent %.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Fortsetzen</translation>
+    </message>
+    <message>
+        <source>Estimated size</source>
+        <translation>Geschätzte Größe</translation>
+    </message>
+    <message>
+        <source>Attributes in clear text</source>
+        <translation>Attribute im Klartext</translation>
+    </message>
+    <message>
+        <source>Leak findings</source>
+        <translation>Leckfunde</translation>
+    </message>
+    <message>
+        <source>Cut relations</source>
+        <translation>Gekappte Beziehungen</translation>
+    </message>
+    <message>
+        <source>Rejected values</source>
+        <translation>Abgelehnte Werte</translation>
+    </message>
+    <message>
+        <source>Download %file</source>
+        <translation>%file herunterladen</translation>
+    </message>
+    <message>
+        <source>The package %file is no longer in the package directory.</source>
+        <translation>Das Paket %file liegt nicht mehr im Paketverzeichnis.</translation>
+    </message>
+    <message>
+        <source>Counts</source>
+        <translation>Zählungen</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Zählung</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Wert</translation>
+    </message>
+    <message>
+        <source>Attributes exported in clear text</source>
+        <translation>Im Klartext exportierte Attribute</translation>
+    </message>
+    <message>
+        <source>Class</source>
+        <translation>Klasse</translation>
+    </message>
+    <message>
+        <source>Attribute</source>
+        <translation>Attribut</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Objekte</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Grund</translation>
+    </message>
+    <message>
+        <source>Showing %shown of %total.</source>
+        <translation>%shown von %total angezeigt.</translation>
+    </message>
+    <message>
+        <source>None: every attribute value was replaced.</source>
+        <translation>Keine: Jeder Attributwert wurde ersetzt.</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Fundstelle</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Art</translation>
+    </message>
+    <message>
+        <source>Masked</source>
+        <translation>Maskiert</translation>
+    </message>
+    <message>
+        <source>No leak findings.</source>
+        <translation>Keine Leckfunde.</translation>
+    </message>
+    <message>
+        <source>From object</source>
+        <translation>Von Objekt</translation>
+    </message>
+    <message>
+        <source>To object</source>
+        <translation>Zu Objekt</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>Objekt</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Warnungen</translation>
+    </message>
+    <message>
+        <source>Recent runs</source>
+        <translation>Letzte Läufe</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Lauf</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Package</source>
+        <translation>Paket</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Herunterladen</translation>
+    </message>
+    <message>
+        <source>No export has been run yet.</source>
+        <translation>Es wurde noch kein Export ausgeführt.</translation>
+    </message>
+    <message>
+        <source>A run id is 16 hexadecimal digits.</source>
+        <translation>Eine Lauf-ID besteht aus 16 Hexadezimalziffern.</translation>
+    </message>
+    <message>
+        <source>Choose a rule file from [Dataset] RuleFiles[].</source>
+        <translation>Wählen Sie eine Regeldatei aus [Dataset] RuleFiles[].</translation>
+    </message>
+    <message>
+        <source>The export did not start.</source>
+        <translation>Der Export wurde nicht gestartet.</translation>
+    </message>
+    <message>
+        <source>There is no export run %run.</source>
+        <translation>Es gibt keinen Exportlauf %run.</translation>
     </message>
 </context>
 <context>
@@ -782,6 +1025,22 @@
         <translation>Erneut auflösen</translation>
     </message>
     <message>
+        <source>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</source>
+        <translation>Die Werte unten stammen nur aus der expmcp.ini. Auf diesem Siteaccess werden diese Einstellungen noch aus einer alten ezmcp.ini übernommen und gelten zusätzlich:</translation>
+    </message>
+    <message>
+        <source>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</source>
+        <translation>Das Auflösen startet den Server für jeden Siteaccess und braucht die Richtlinie mcp/console. Angezeigt wird, was zuletzt aufgelöst wurde.</translation>
+    </message>
+    <message>
+        <source>Not resolved yet</source>
+        <translation>Noch nicht aufgelöst</translation>
+    </message>
+    <message>
+        <source>outdated</source>
+        <translation>veraltet</translation>
+    </message>
+    <message>
         <source>A result is kept for %seconds seconds, or until an INI file changes.</source>
         <translation>Ein Ergebnis wird %seconds Sekunden behalten, oder bis sich eine INI-Datei ändert.</translation>
     </message>
@@ -843,14 +1102,6 @@
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
         <translation>Jedes Werkzeug, das der Server registriert, mit der Beschreibung und dem Eingabeschema, die der KI-Client erhält. Die Liste wird aus dem Server und seinen Werkzeugklassen gelesen und entspricht daher immer der installierten Version.</translation>
-    </message>
-    <message>
-        <source>Read-only, always registered</source>
-        <translation>Lesend, immer registriert</translation>
-    </message>
-    <message>
-        <source>Write, behind the write gate</source>
-        <translation>Schreibend, hinter der Schreibsperre</translation>
     </message>
     <message>
         <source>Registered on %siteaccess, %time</source>

@@ -66,6 +66,11 @@ class expMcpIdentity
         $id       = (int)$user->attribute( 'contentobject_id' );
         $saved    = array_key_exists( "eZUserGlobalInstance_{$id}", $GLOBALS ) ? array( $GLOBALS["eZUserGlobalInstance_{$id}"] ) : null;
 
+        // eZContentObject remembers canRead()/canEdit() on the object, and the
+        // kernel keeps the objects in an in-memory cache for the life of the
+        // process. Without dropping it, an answer computed for one account
+        // would be reused for the other -- in both directions.
+        self::clearObjectCache();
         $GLOBALS['eZUserGlobalInstance_']      = $user;
         $GLOBALS["eZUserGlobalInstance_{$id}"] = $user;
         try
@@ -74,6 +79,7 @@ class expMcpIdentity
         }
         finally
         {
+            self::clearObjectCache();
             if ( $previous === null )
             {
                 unset( $GLOBALS['eZUserGlobalInstance_'] );
@@ -105,5 +111,13 @@ class expMcpIdentity
         $access = $user->hasAccessTo( 'ezjscore', 'call' );
 
         return isset( $access['accessWord'] ) && $access['accessWord'] !== 'no';
+    }
+
+    private static function clearObjectCache()
+    {
+        if ( class_exists( 'eZContentObject' ) )
+        {
+            eZContentObject::clearCache();
+        }
     }
 }

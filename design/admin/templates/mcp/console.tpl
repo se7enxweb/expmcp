@@ -26,7 +26,7 @@
     <h2 class="exp-mcp-h2"><code>{$tool.name|wash}</code> <span class="exp-mcp-badge is-ok">{'Read-only'|i18n( 'extension/mcp/tools' )}</span></h2>
     <p class="exp-mcp-meta">{$tool.description|wash}</p>
 
-    <div class="exp-mcp-toolbar" style="margin: 12px 0 0; padding: 0; border: 0">
+    <div class="exp-mcp-toolbar is-plain">
         <div class="exp-mcp-field">
             <label for="mcp-console-sa">{'Siteaccess'|i18n( 'extension/mcp' )}</label>
             <select id="mcp-console-sa" name="SiteAccess">
@@ -43,7 +43,7 @@
     </div>
 
     {if $tool.properties}
-    <div class="exp-mcp-toolbar" style="margin: 14px 0 0; background: var(--mcp-soft)" id="mcp-console-fields">
+    <div class="exp-mcp-toolbar is-soft" id="mcp-console-fields">
         {foreach $tool.properties as $property}
         {def $value = cond( is_set( $fields[$property.name] ), $fields[$property.name], '' )
              $field_id = concat( 'mcp-arg-', $property.name )}
@@ -80,10 +80,10 @@
         {/foreach}
     </div>
     {else}
-    <p class="exp-mcp-meta" style="margin-top: 12px">{'This tool takes no arguments.'|i18n( 'extension/mcp/console' )}</p>
+    <p class="exp-mcp-meta exp-mcp-mt-12">{'This tool takes no arguments.'|i18n( 'extension/mcp/console' )}</p>
     {/if}
 
-    <div class="exp-mcp-field" style="margin-top: 14px">
+    <div class="exp-mcp-field exp-mcp-mt-14">
         <label for="mcp-console-json">{'Arguments as JSON (used when JSON is chosen above)'|i18n( 'extension/mcp/console' )}</label>
         <textarea id="mcp-console-json" name="ArgumentsJson" rows="5" spellcheck="false">{$json_text|wash}</textarea>
     </div>
@@ -111,7 +111,7 @@
     </ul>
     {if $call.error}<div class="exp-mcp-feedback is-bad"><p>{$call.error|wash}</p></div>{/if}
     {if $call.result}
-    <div class="exp-mcp-actions" style="margin: 0">
+    <div class="exp-mcp-actions exp-mcp-m-0">
         <button type="button" class="exp-mcp-btn exp-mcp-btn-small" hidden data-exp-mcp-copy="mcp-console-output" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}">{'Copy the result'|i18n( 'extension/mcp/console' )}</button>
         {if is_set( $call.truncated )}<span class="exp-mcp-meta">{'The answer is long; only its beginning is shown.'|i18n( 'extension/mcp/console' )}</span>{/if}
     </div>
@@ -120,9 +120,9 @@
     <details class="exp-mcp-more">
         <summary>{'Request and process'|i18n( 'extension/mcp/console' )}</summary>
         {if $call.server}<p class="exp-mcp-meta">{'Server %name %version, protocol %protocol'|i18n( 'extension/mcp/console',, hash( '%name', $call.server.name, '%version', $call.server.version, '%protocol', $call.server.protocolVersion ) )|wash}</p>{/if}
-        <p class="exp-mcp-meta" style="margin-top: 4px">{'Command'|i18n( 'extension/mcp/console' )}: <code>{$call.command|wash}</code></p>
+        <p class="exp-mcp-meta exp-mcp-mt-4">{'Command'|i18n( 'extension/mcp/console' )}: <code>{$call.command|wash}</code></p>
         {if $call.request}<div class="exp-mcp-code is-short"><pre>{$call.request|wash}</pre></div>{/if}
-        {if $call.stderr}<p class="exp-mcp-meta" style="margin-top: 8px">{'Standard error'|i18n( 'extension/mcp/console' )}</p><div class="exp-mcp-code is-short"><pre>{$call.stderr|wash}</pre></div>{/if}
+        {if $call.stderr}<p class="exp-mcp-meta exp-mcp-mt-8">{'Standard error'|i18n( 'extension/mcp/console' )}</p><div class="exp-mcp-code is-short"><pre>{$call.stderr|wash}</pre></div>{/if}
     </details>
 </section>
 {/if}

@@ -28,20 +28,33 @@
  *                the method removes, deletes, purges, empties, revokes or
  *                cancels.
  *
- * The SDK binds call arguments to the handler's parameter *names*, so every
- * generated tool needs a handler whose parameters carry its argument names.
- * They are written once per distinct parameter list into a PHP file in the
- * cache directory (var/cache/expmcp/<uid>/), whose name is the hash of the
- * lists it holds; only names matching [a-z_][a-z0-9_]* ever reach it. The
- * descriptors themselves are cached next to it, keyed by the modification
- * times of the domain class files, so a server start reads them in a few
- * milliseconds.
+ * Every generated tool is registered with one expMcpServiceToolHandler,
+ * which receives the call's arguments as an array and passes them on in the
+ * order of the parameter list; no code is generated. Parameter names match
+ * [a-z_][a-z0-9_]*. The descriptors are cached in the cache directory
+ * (var/cache/expmcp-<uid>/, 0700), keyed by the modification times of the
+ * domain class files, so a server start reads them in a few milliseconds.
  */
 class expMcpServiceCatalog
 {
     const PREFIX          = 'exp_svc_';
     const MAX_NAME_LENGTH = 64;
-    const CACHE_VERSION   = 3;
+    const CACHE_VERSION   = 5;
+
+    /**
+     * Verbs that make a service a write: as the first word of the method
+     * name always, as any other word of the name of an undeclared service.
+     */
+    const WRITE_VERBS = 'set|add|remove|delete|del|update|create|insert|move|copy|swap|hide|unhide|reveal|publish|unpublish|purge|empty|clear|kill|revoke|cancel|assign|unassign|grant|lock|unlock|restore|trash|install|uninstall|import|send|reset|rename|sort|approve|reject|store|save|write|upload|edit|change|enable|disable|activate|deactivate|register|unregister|subscribe|unsubscribe|run|execute|regenerate|rebuild|reindex|flush|expire|drop|truncate|merge|split|attach|detach|link|unlink|vote|rate|mark|toggle|increment|decrement|sync|apply|modify|replace|append|push|clone|duplicate|invalidate|touch|notify|login|logout|generate|put|patch';
+
+    /** Verbs that, as the whole first word of its name, make an undeclared service a read. */
+    const READ_VERBS = 'get|list|fetch|find|search|count|describe|read|show|has|is|exists|resolve|check|info';
+
+    /**
+     * Particles that turn a reading verb into a writing one when they follow
+     * it as the second word: checkIn, checkOut, logOut, signOff.
+     */
+    const PHRASAL_PARTICLES = array( 'in', 'out', 'up', 'off', 'on', 'over', 'back', 'down', 'away' );
 
     /** @var array|null */
     private static $definitions = null;
@@ -94,18 +107,21 @@ class expMcpServiceCatalog
         $stamp   = array( self::CACHE_VERSION );
         foreach ( $domains as $domain => $class )
         {
+            // The declarations themselves, not the file times: a parent class
+            // or trait can change them, and a deploy can keep mtimes.
             $file    = ( new ReflectionClass( $class ) )->getFileName();
-            $stamp[] = $domain . ':' . $class . ':' . ( $file ? @filemtime( $file ) : 0 );
+            $stamp[] = $domain . ':' . $class . ':' . ( $file ? @filemtime( $file ) : 0 ) . ':' . md5( serialize( $class::$services ) );
         }
         $key   = md5( implode( '|', $stamp ) );
-        $cache = self::cacheDir() . '/catalogue-' . $key . '.json';
+        $dir   = self::cacheDir();
+        $cache = $dir === null ? null : $dir . '/catalogue-' . $key . '.json';
 
-        if ( is_file( $cache ) )
+        if ( $cache !== null && self::trustedFile( $cache ) )
         {
             $cached = json_decode( (string)@file_get_contents( $cache ), true );
             if ( is_array( $cached ) )
             {
-                return self::$definitions = self::normalise( $cached );
+                return self::$definitions = self::normalise( self::recheck( $cached, $domains ) );
             }
         }
 
@@ -131,12 +147,108 @@ class expMcpServiceCatalog
         ksort( self::$definitions );
 
         $json = json_encode( self::$definitions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-        if ( $json !== false )
+        if ( $json !== false && $cache !== null )
         {
             self::writeAtomically( $cache, $json );
         }
 
         return self::$definitions = self::normalise( self::$definitions );
+    }
+
+    /**
+     * What decides between read and write is taken from the live
+     * declarations on every load, never from the cache: a cached entry whose
+     * service no longer exists is dropped, and class and write flag come from
+     * the domain class itself. A catalogue file somebody changed can
+     * therefore not move a write service onto the read path.
+     */
+    private static function recheck( array $cached, array $domains )
+    {
+        $out = array();
+        foreach ( $cached as $name => $definition )
+        {
+            $class = $domains[$definition['domain'] ?? ''] ?? null;
+            $decl  = $class === null ? null : ( $class::$services[$definition['method'] ?? ''] ?? null );
+            if ( !is_array( $decl ) )
+            {
+                continue;
+            }
+            $definition['class'] = $class;
+            $definition['write'] = self::isWrite( (string)$definition['method'], $decl );
+            $out[$name] = $definition;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Whether a service counts as writing. Reading has to be shown, writing
+     * is the default: a service is a read only when its declaration says so
+     * (write => false, or read => true), or, undeclared, when its name reads
+     * unambiguously as a read. A declaration saying write, or a name whose
+     * first word is a writing verb (set, add, remove, ...), always makes it
+     * a write, whatever else is declared. A missing or wrong declaration
+     * then costs a read, never an unguarded write.
+     *
+     * The name is read word by word (camelCase and snake_case), never by
+     * prefix: "getOrCreate", "fetchAndStore" and "readMarkAll" begin with a
+     * reading verb and still write, and "getaway" does not begin with "get".
+     * An undeclared service is a read only when the whole first word is a
+     * reading verb (READ_VERBS), no other word is a writing verb
+     * (WRITE_VERBS), and the second word is no particle that makes a
+     * phrasal verb of the first (checkIn, checkOut).
+     */
+    public static function isWrite( $method, array $decl )
+    {
+        $words = self::methodWords( (string)$method );
+        $first = $words[0] ?? '';
+        if ( !empty( $decl['write'] ) || self::isVerb( $first, self::WRITE_VERBS ) )
+        {
+            return true;
+        }
+        if ( ( array_key_exists( 'write', $decl ) && $decl['write'] === false )
+             || ( array_key_exists( 'read', $decl ) && $decl['read'] === true ) )
+        {
+            return false;
+        }
+
+        if ( !self::isVerb( $first, self::READ_VERBS ) )
+        {
+            return true;
+        }
+        if ( isset( $words[1] ) && in_array( $words[1], self::PHRASAL_PARTICLES, true ) )
+        {
+            return true;
+        }
+        foreach ( array_slice( $words, 1 ) as $word )
+        {
+            if ( self::isVerb( $word, self::WRITE_VERBS ) )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The words of a method name, lower case: camelCase, PascalCase,
+     * snake_case and digits split apart ("getHTMLByID2" -> get, html, by,
+     * id, 2).
+     *
+     * @return string[]
+     */
+    public static function methodWords( $method )
+    {
+        $words = preg_split( '/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])/', (string)$method, -1, PREG_SPLIT_NO_EMPTY );
+
+        return array_map( 'strtolower', $words ?: array() );
+    }
+
+    /** Whether $word is exactly one of the verbs in the "|"-separated $verbs. */
+    private static function isVerb( $word, $verbs )
+    {
+        return $word !== '' && in_array( $word, explode( '|', $verbs ), true );
     }
 
     /**
@@ -242,7 +354,7 @@ class expMcpServiceCatalog
      */
     private static function define( $domain, $class, $method, array $decl, $source )
     {
-        $write      = !empty( $decl['write'] );
+        $write      = self::isWrite( $method, $decl );
         $access     = $decl['access'] ?? 'user';
         $accessText = is_array( $access ) ? implode( '/', array_slice( $access, 0, 2 ) ) : (string)$access;
         $required   = self::requiredFromSource( $source );
@@ -383,7 +495,7 @@ class expMcpServiceCatalog
     }
 
     /**
-     * A parameter name for the generated handler: [a-z_][a-z0-9_]*, unique,
+     * A parameter name of a generated tool: [a-z_][a-z0-9_]*, unique,
      * never "this".
      */
     private static function paramName( $argName, array $taken )
@@ -479,67 +591,18 @@ class expMcpServiceCatalog
         return $out;
     }
 
-    // ── handlers ─────────────────────────────────────────────────────────────
+    /** @var string Why cacheDir() returned null. */
+    private static $cacheProblem = '';
 
     /**
-     * Handler factories for the given definitions: signature => callable
-     * that takes a Closure( array $values ) and returns the tool handler.
+     * var/cache/expmcp-<uid>: one private directory per system user, since
+     * the web server, the command line and Velocity run as different users.
+     * Created 0700 and used only while it belongs to this user and nobody
+     * else can write to it -- the catalogue read from it decides which tools
+     * exist (recheck() still takes read or write from the live declaration).
      *
-     * @return array signature => Closure
-     * @throws RuntimeException when the handler file can be neither found
-     *                          nor written.
-     */
-    public static function handlerFactories( array $definitions )
-    {
-        $signatures = array();
-        foreach ( $definitions as $definition )
-        {
-            $signatures[self::signature( $definition )] = array_column( $definition['params'], 'param' );
-        }
-        ksort( $signatures );
-
-        $file = self::cacheDir() . '/handlers-' . md5( json_encode( $signatures ) ) . '.php';
-        if ( !is_file( $file ) )
-        {
-            $code = "<?php\n// Generated by expmcp (expMcpServiceCatalog): one handler per parameter list of the\n"
-                  . "// generated service tools. The SDK binds arguments by parameter name. Do not edit; it is\n"
-                  . "// rewritten under a new name when the lists change.\nreturn array(\n";
-            foreach ( $signatures as $signature => $params )
-            {
-                foreach ( $params as $param )
-                {
-                    if ( !preg_match( '/^[a-z_][a-z0-9_]*$/', $param ) || $param === 'this' )
-                    {
-                        throw new RuntimeException( "Refusing to generate a handler for parameter '{$param}'." );
-                    }
-                }
-                $list  = implode( ', ', array_map( static function ( $p ) { return '$' . $p . ' = null'; }, $params ) );
-                $code .= "    '" . $signature . "' => static function ( Closure \$call ) { return static function ( {$list} ) use ( \$call ) { return \$call( func_get_args() ); }; },\n";
-            }
-            $code .= ");\n";
-            if ( !self::writeAtomically( $file, $code ) )
-            {
-                throw new RuntimeException( 'The handler file of the generated tools could not be written to ' . self::cacheDir() . '.' );
-            }
-        }
-
-        $factories = include $file;
-        if ( !is_array( $factories ) )
-        {
-            throw new RuntimeException( "The handler file {$file} is not valid." );
-        }
-
-        return $factories;
-    }
-
-    public static function signature( array $definition )
-    {
-        return implode( ',', array_column( $definition['params'], 'param' ) );
-    }
-
-    /**
-     * var/cache/expmcp/<uid>: one directory per system user, since the web
-     * server, the command line and Velocity run as different users.
+     * @return string|null null when no such directory can be had; the
+     *                     catalogue is then built on every start.
      */
     public static function cacheDir()
     {
@@ -548,23 +611,69 @@ class expMcpServiceCatalog
         {
             $base = expMcpBootstrap::rootDir() . '/' . $base;
         }
-        $dir = $base . '/expmcp/' . ( function_exists( 'posix_geteuid' ) ? posix_geteuid() : 'u' );
+        $uid = function_exists( 'posix_geteuid' ) ? posix_geteuid() : null;
+        $dir = $base . '/expmcp-' . ( $uid === null ? 'u' : $uid );
         if ( !is_dir( $dir ) )
         {
-            @mkdir( $dir, 0755, true );
+            $old = umask( 077 );
+            @mkdir( $dir, 0700, true );
+            umask( $old );
+        }
+
+        clearstatcache( true, $dir );
+        $stat = @lstat( $dir );
+        if ( $stat === false || is_link( $dir ) || !is_dir( $dir ) )
+        {
+            self::$cacheProblem = "{$dir} could not be created.";
+            return null;
+        }
+        if ( ( $uid !== null && $stat['uid'] !== $uid ) || ( $stat['mode'] & 0077 ) !== 0 )
+        {
+            self::$cacheProblem = "{$dir} must belong to this user and have mode 0700.";
+            return null;
         }
 
         return $dir;
     }
 
-    private static function writeAtomically( $file, $content )
+    /**
+     * A regular file, no link, owned by this user, not writable by group or
+     * others.
+     */
+    private static function trustedFile( $file )
     {
-        $tmp = $file . '.' . getmypid() . '.tmp';
-        if ( @file_put_contents( $tmp, $content ) === false )
+        clearstatcache( true, $file );
+        $stat = @lstat( $file );
+        if ( $stat === false || is_link( $file ) || !is_file( $file ) )
+        {
+            return false;
+        }
+        if ( function_exists( 'posix_geteuid' ) && $stat['uid'] !== posix_geteuid() )
         {
             return false;
         }
 
-        return @rename( $tmp, $file );
+        return ( $stat['mode'] & 0022 ) === 0;
+    }
+
+    private static function writeAtomically( $file, $content )
+    {
+        $tmp = @tempnam( dirname( $file ), 'tmp-' );
+        if ( $tmp === false || @file_put_contents( $tmp, $content ) === false )
+        {
+            if ( $tmp !== false )
+            {
+                @unlink( $tmp );
+            }
+            return false;
+        }
+        @chmod( $tmp, 0600 );
+        if ( !@rename( $tmp, $file ) )
+        {
+            @unlink( $tmp );
+            return false;
+        }
+
+        return true;
     }
 }

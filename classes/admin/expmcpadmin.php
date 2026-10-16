@@ -11,7 +11,10 @@
 class expMcpAdmin
 {
     /** Directory below the var directory that keeps the module's state. */
-    const STATE_DIR = 'mcp';
+    const STATE_DIR = 'var/mcp';
+
+    /** The MCP library expmcp is built on. */
+    const SDK_PACKAGE = 'mcp/sdk';
 
     /**
      * @return string Absolute installation root, without a trailing slash.
@@ -165,23 +168,23 @@ class expMcpAdmin
     }
 
     /**
-     * The SDK: present in the extension's own vendor directory or the root one,
-     * and its installed version.
+     * The SDK (mcp/sdk): present in the extension's own vendor directory or
+     * the root one, and its installed version.
      */
     public static function sdkInfo()
     {
         $root = self::rootDir();
         $info = array(
             'installed'       => false,
+            'package'         => self::SDK_PACKAGE,
             'autoload'        => '',
             'server_version'  => '',
-            'schema_version'  => '',
             'packages'        => 0,
         );
 
         foreach ( array( 'extension/expmcp/vendor', 'vendor' ) as $vendor )
         {
-            if ( !is_file( $root . '/' . $vendor . '/php-mcp/server/composer.json' ) )
+            if ( !is_file( $root . '/' . $vendor . '/' . self::SDK_PACKAGE . '/composer.json' ) )
             {
                 continue;
             }
@@ -197,14 +200,9 @@ class expMcpAdmin
                 $info['packages'] = count( $packages );
                 foreach ( $packages as $package )
                 {
-                    $name = isset( $package['name'] ) ? $package['name'] : '';
-                    if ( $name === 'php-mcp/server' )
+                    if ( ( $package['name'] ?? '' ) === self::SDK_PACKAGE )
                     {
                         $info['server_version'] = ltrim( (string)$package['version'], 'v' );
-                    }
-                    elseif ( $name === 'php-mcp/schema' )
-                    {
-                        $info['schema_version'] = ltrim( (string)$package['version'], 'v' );
                     }
                 }
             }
@@ -311,10 +309,10 @@ class expMcpAdmin
             'host'      => (string)self::setting( 'TransportSettings', 'Host', '127.0.0.1' ),
             'port'      => (int)self::setting( 'TransportSettings', 'Port', 8080 ),
             'path'      => (string)self::setting( 'TransportSettings', 'Path', '/mcp' ),
-            'json'      => self::setting( 'TransportSettings', 'EnableJsonResponse', 'true' ) !== 'false',
-            'stateless' => self::setting( 'TransportSettings', 'Stateless', 'false' ) === 'true',
+            'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
+            'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '0.3.1' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '5.0.1' ),
         );
     }
 
@@ -393,22 +391,32 @@ class expMcpAdmin
     }
 
     /**
-     * The commands that register the server with Claude Code, one per allowed
-     * siteaccess. They start the same stdio server the console uses.
+     * How an MCP client starts the server, one entry per allowed siteaccess:
+     * the stdio command line ('command') and the JSON client configuration
+     * ('config') with the same command. They start the same stdio server the
+     * console uses.
      */
     public static function connectCommands()
     {
         $commands = array();
+        $script   = self::serverScript();
         foreach ( self::allowedSiteAccesses() as $siteAccess )
         {
+            $name = 'expmcp-' . preg_replace( '/[^a-z0-9_-]+/i', '-', $siteAccess );
             $commands[] = array(
                 'siteaccess' => $siteAccess,
-                'name'       => 'exponential-' . preg_replace( '/[^a-z0-9_-]+/i', '-', $siteAccess ),
-                'command'    => sprintf(
-                    'claude mcp add --scope local %s -- php %s --siteaccess=%s',
-                    'exponential-' . preg_replace( '/[^a-z0-9_-]+/i', '-', $siteAccess ),
-                    self::serverScript(),
-                    $siteAccess
+                'name'       => $name,
+                'command'    => sprintf( 'php %s --siteaccess=%s', $script, $siteAccess ),
+                'config'     => json_encode(
+                    array(
+                        'mcpServers' => array(
+                            $name => array(
+                                'command' => 'php',
+                                'args'    => array( $script, '--siteaccess=' . $siteAccess ),
+                            ),
+                        ),
+                    ),
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
                 ),
             );
         }
@@ -418,13 +426,28 @@ class expMcpAdmin
 
     // ── stored state ─────────────────────────────────────────────────────────
 
+    /**
+     * One directory for the whole installation, not one per VarDir: the
+     * admin of one siteaccess, the cron run of another and the console of a
+     * third must all see the same self-test and the same cached tool lists.
+     * eZSys::varDirectory() differs per siteaccess where siteaccesses set
+     * their own [FileSettings] VarDir.
+     */
     public static function stateDir()
     {
-        $dir = self::rootDir() . '/' . trim( eZSys::varDirectory(), '/' ) . '/' . self::STATE_DIR;
+        $dir = self::rootDir() . '/' . self::STATE_DIR;
         if ( !is_dir( $dir ) )
         {
-            @mkdir( $dir, 0777, true );
-            @chmod( $dir, 0777 );
+            // Shared with the group the web server and the CLI have in
+            // common, never with others -- also where StorageDirPermissions
+            // is still the stock 0777.
+            $perm = 0770;
+            $ini  = eZINI::instance();
+            if ( $ini->hasVariable( 'FileSettings', 'StorageDirPermissions' ) )
+            {
+                $perm = octdec( $ini->variable( 'FileSettings', 'StorageDirPermissions' ) ) & 0770;
+            }
+            eZDir::mkdir( $dir, $perm, true );
         }
 
         return $dir;
@@ -447,21 +470,47 @@ class expMcpAdmin
     }
 
     /**
-     * Written world-readable and -writable: the web server and Velocity run as
-     * different users here, and either may write next.
+     * Written with [FileSettings] StorageFilePermissions, so the web server
+     * and a CLI user of the same group can both write next, others cannot.
+     * The temporary file gets an unpredictable name and is created by
+     * tempnam(), which refuses to follow a planted symlink.
      */
     public static function writeState( $name, array $data )
     {
-        $file = self::stateDir() . '/' . self::stateName( $name ) . '.json';
-        $tmp  = $file . '.' . getmypid() . '.tmp';
+        $dir  = self::stateDir();
+        $file = $dir . '/' . self::stateName( $name ) . '.json';
         $json = json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
-        if ( $json === false || @file_put_contents( $tmp, $json ) === false )
+        $tmp  = @tempnam( $dir, 'state-' );
+        if ( $json === false || $tmp === false || @file_put_contents( $tmp, $json ) === false )
         {
+            if ( $tmp !== false )
+            {
+                @unlink( $tmp );
+            }
             return false;
         }
-        @chmod( $tmp, 0666 );
+        @chmod( $tmp, self::filePermissions() );
+        if ( !@rename( $tmp, $file ) )
+        {
+            @unlink( $tmp );
+            return false;
+        }
 
-        return @rename( $tmp, $file );
+        return true;
+    }
+
+    /**
+     * [FileSettings] StorageFilePermissions, 0660 when unset.
+     */
+    public static function filePermissions()
+    {
+        $ini = eZINI::instance();
+        if ( $ini->hasVariable( 'FileSettings', 'StorageFilePermissions' ) )
+        {
+            return octdec( $ini->variable( 'FileSettings', 'StorageFilePermissions' ) ) & 0770;
+        }
+
+        return 0660;
     }
 
     private static function stateName( $name )

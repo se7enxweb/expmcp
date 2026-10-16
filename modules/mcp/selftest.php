@@ -23,7 +23,7 @@ $error      = '';
 if ( $_SERVER['REQUEST_METHOD'] === 'POST' && $http->hasPostVariable( 'RunButton' ) )
 {
     $siteAccess = (string)$http->postVariable( 'SiteAccess', '' );
-    if ( !class_exists( 'ezxFormToken' ) )
+    if ( !expMcpWriteGuard::formTokenProtects() )
     {
         $error = ezpI18n::tr( 'extension/mcp', 'The form token extension (ezformtoken) is not active, so nothing is run.' );
     }
