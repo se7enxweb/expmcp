@@ -1,6 +1,6 @@
 # Tool reference
 
-expmcp 5.0.0 has **56 native tools**: 40 read tools (two of them, `exp_render` and
+expmcp 5.0.1 has **56 native tools**: 40 read tools (two of them, `exp_render` and
 `exp_dataset_export`, with side effects and off by default) and 16 write tools that exist only
 when the write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
@@ -268,27 +268,43 @@ A setting is described as:
 
 - scalar: `value`, `is_array: false`, `defined_in` (the file the winning value is in).
 - array: `value`, `is_array: true`, `defined_in_files` (every file that
-  contributed, in load order), `origins` (per placement record: `element`,
-  `file`, and `value` when that index exists in the merged array; clamped to
-  `DefaultLimit`, with `origins_truncated` when cut), and a `note` when the
-  merged array and the placement records do not line up.
+  touches the setting, in load order, including files whose elements a later
+  reset dropped), `origins` (one per element of the merged value: `element`,
+  `file`, `value`; clamped to `DefaultLimit`, with `origins_truncated` when
+  cut), `reset_in` when a file empties the array with `Setting[]` (the last
+  such file: nothing from before it is in the value), and a `note` when the
+  files on disk and the merged value do not give the same elements.
 
-That `note` is deliberate. Placement records count every append in every
-file, including the empty `Setting[]` line that resets an array, while the
-merged value is the result after resets and overrides, so the two do not
-correspond index by index. Use `defined_in_files` to see the contributing
-layers. Example (an allowlist reset in a settings extension):
+The origins come from replaying the files eZINI reads, in its load order and
+with its line rules (`Setting[]` empties the array, `Setting[]=v` appends,
+`Setting[key]=v` sets a key, `[Include <pattern>]` reads other files where the
+kernel supports it). eZINI's placement records are not used for them: they
+count the `Setting[]` line as one more record and keep the records from before
+a reset, so pairing them with the elements by index named the wrong files.
+The files are read only for array settings, once per call. The value comes
+from the INI cache, the origins from the files as they are on disk now; when
+the two give different keys (a settings file changed since the cache was
+written, a setting injected at runtime, a file the process cannot read) the
+`note` says so, and an element without a file carries no `file` rather than a
+guessed one. Clearing the INI cache settles the first case. Lines are compared
+as bytes: in a file that declares a charset other than UTF-8, a hash key with
+non-ASCII characters does not match the converted key of the merged value, so
+that element is counted in the `note` too. Example (an allowlist reset
+in a settings extension):
 
 ```json
 "AllowedSiteAccesses": {
-    "value": [ "admin", "editor" ],
+    "value": [ "exponential", "exponential_admin" ],
     "is_array": true,
     "defined_in_files": [
         "extension/expmcp/settings/expmcp.ini.append.php",
         "extension/<settings extension>/settings/expmcp.ini.append.php"
     ],
-    "origins": [ ... ],
-    "note": "The merged value has 2 entries but 7 placement records exist; element indices do not correspond one to one. Use defined_in_files for the contributing layers."
+    "origins": [
+        { "element": 0, "file": "extension/<settings extension>/settings/expmcp.ini.append.php", "value": "exponential" },
+        { "element": 1, "file": "extension/<settings extension>/settings/expmcp.ini.append.php", "value": "exponential_admin" }
+    ],
+    "reset_in": "extension/<settings extension>/settings/expmcp.ini.append.php"
 }
 ```
 

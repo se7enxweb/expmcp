@@ -14,7 +14,7 @@ transport serve the same read tools; writes are confined to stdio.
 
 ## Status
 
-Version 5.0.0. **56 native tools** (40 read tools, two of them with side
+Version 5.0.1. **56 native tools** (40 read tools, two of them with side
 effects and off by default; 16 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
@@ -525,10 +525,12 @@ Notes on behaviour that is easy to get wrong:
   the live site. Use a second server entry (see above) for another siteaccess's
   templates.
 - **`exp_ini_resolve` reports provenance under `defined_in`** (scalars) and
-  `defined_in_files` (arrays). For arrays it also returns per-element origins,
-  but placement records and merged values do not correspond one to one —
-  `ResetArrays[]` and overrides make the counts diverge, which the tool states
-  explicitly rather than papering over.
+  `defined_in_files` (arrays). For arrays it also returns one origin per
+  element of the merged value, worked out by replaying the files in load order
+  (eZINI's own placement records keep entries from before a `Setting[]` reset
+  and cannot be paired with the elements), plus `reset_in`, the file of the
+  last reset. The value comes from the INI cache, the origins from the files
+  on disk; a `note` says when the two disagree (for example a stale cache).
 - **`exp_solr_query` defaults to a narrow field list and 10 rows.** Without
   `fl` it asks for id, document type, object and node ids, name, class,
   language and URL alias; `["*"]` gives every stored field. Long and

@@ -1,10 +1,21 @@
 # Upgrading expmcp
 
+- [Upgrading from 5.0.0 to 5.0.1](#upgrading-from-500-to-501)
 - [Upgrading from 4.0.0 to 5.0.0](#upgrading-from-400-to-500)
 - [Upgrading from 3.0.0 to 4.0.0](#upgrading-from-300-to-400)
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 5.0.0 to 5.0.1
+
+A bug fix release ([changelog](changelog/5.0.1.md)); no settings, policies or dependencies change.
+Clients that read `origins` of `exp_ini_resolve`: there is now one entry per element of the merged
+array, each with the file that element comes from, and `reset_in` names the file of the last
+`Setting[]` reset. The `note` about placement records no longer appears; a `note` now means the
+files on disk and the INI cache disagree (clear the INI cache). Copy the files, clear the
+caches (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`) and reconnect the
+server in every MCP client.
 
 ## Upgrading from 4.0.0 to 5.0.0
 

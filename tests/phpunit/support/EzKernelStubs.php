@@ -8,7 +8,10 @@
  *   'site.ini' => array(
  *       'values'     => array( 'Block' => array( 'Name' => 'Value' ) ),
  *       'placements' => array( 'Block' => array( 'Name' => 'settings/site.ini' ) ),
+ *       'files'      => array( '/abs/settings/site.ini', ... ),   // optional
  *   )
+ *
+ * 'files' is what findInputFiles() hands back: the files read, in load order.
  */
 
 declare(strict_types=1);
@@ -18,6 +21,9 @@ if (!class_exists('eZINI', false)) {
     {
         /** @var array<string, array{values?: array, placements?: array}> */
         public static array $fixtures = [];
+
+        /** How often findInputFiles() was asked, i.e. how often files were read from disk. */
+        public static int $inputFileCalls = 0;
 
         /** @var array<string, eZINI> */
         private static array $instances = [];
@@ -35,8 +41,9 @@ if (!class_exists('eZINI', false)) {
 
         public static function reset(): void
         {
-            self::$fixtures  = [];
-            self::$instances = [];
+            self::$fixtures       = [];
+            self::$instances      = [];
+            self::$inputFileCalls = 0;
         }
 
         public static function instance($file = 'site.ini')
@@ -66,6 +73,13 @@ if (!class_exists('eZINI', false)) {
         public function groupPlacements()
         {
             return self::$fixtures[$this->file]['placements'] ?? [];
+        }
+
+        public function findInputFiles(&$inputFiles, &$iniFile)
+        {
+            self::$inputFileCalls++;
+            $inputFiles = self::$fixtures[$this->file]['files'] ?? [];
+            $iniFile    = $this->file;
         }
     }
 }
