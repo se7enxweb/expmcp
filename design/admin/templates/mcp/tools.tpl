@@ -27,11 +27,11 @@
 <div class="a4-notice is-info"><p>{'Which tools a running server really registers is shown here after the console, the settings page or the self-test has started it once.'|i18n( 'extension/mcp/tools' )}</p></div>
 {/if}
 
-<h2 class="a4-h2">{'Profiles'|i18n( 'extension/mcp/tools' )}</h2>
+<h2 class="a4-h2" id="mcp-tools-profiles">{'Profiles'|i18n( 'extension/mcp/tools' )}</h2>
 <p class="a4-meta">{'A server registers one profile: [Tools] Profile in expmcp.ini, or the --profile option of the server. [Tools] Enabled[] adds tools to it, Disabled[] removes them. Write tools also need the write gate, the generated tools [Services] Enabled.'|i18n( 'extension/mcp/tools' )}
 {if $selection.enabled} {'Enabled[]'|i18n( 'extension/mcp/tools' )}: {foreach $selection.enabled as $entry}<code>{$entry|wash}</code>{delimiter}, {/delimiter}{/foreach}.{/if}
 {if $selection.disabled} {'Disabled[]'|i18n( 'extension/mcp/tools' )}: {foreach $selection.disabled as $entry}<code>{$entry|wash}</code>{delimiter}, {/delimiter}{/foreach}.{/if}</p>
-<div class="a4-table-wrap">
+<div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-tools-profiles">
 <table class="a4-table">
     <thead><tr>
         <th scope="col">{'Profile'|i18n( 'extension/mcp/tools' )}</th>
@@ -59,7 +59,7 @@
 {foreach $tools as $tool}
 <li class="a4-card a4-mcp-tool{if $tool.write} is-attention{/if}" id="tool-{$tool.name|wash}">
     <div class="a4-card-head">
-        <h3 class="a4-h3"><code>{$tool.name|wash}</code></h3>
+        <h3 class="a4-h3" id="tool-{$tool.name|wash}-title"><code>{$tool.name|wash}</code></h3>
         <ul class="a4-badges">
             {if $tool.write}<li class="a4-badge is-warn">{'Write, gated'|i18n( 'extension/mcp/tools' )}</li>{else}<li class="a4-badge is-ok">{'Read-only'|i18n( 'extension/mcp/tools' )}</li>{/if}
             {if $tool.active}<li class="a4-badge is-info" title="{$tool.reason|wash}">{'in profile %profile'|i18n( 'extension/mcp/tools',, hash( '%profile', $profile ) )|wash}</li>
@@ -78,7 +78,7 @@
     <p class="a4-meta a4-mcp-mt-1">{'Class'|i18n( 'extension/mcp/tools' )}: <code>{$tool.class|wash}</code></p>
 
     {if $tool.properties}
-    <div class="a4-table-wrap">
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="tool-{$tool.name|wash}-title">
     <table class="a4-table">
         <thead><tr>
             <th scope="col">{'Argument'|i18n( 'extension/mcp/tools' )}</th>
@@ -121,9 +121,9 @@
 {if $services_enabled|not} <strong>{'[Services] Enabled is not true: no generated tool is registered.'|i18n( 'extension/mcp/tools' )}</strong>{/if}</p>
 {foreach $domains as $domain}
 <details class="a4-fold">
-    <summary><code>{$domain.domain|wash}</code> &ndash; {'%count tools, %active registered by %profile'|i18n( 'extension/mcp/tools',, hash( '%count', $domain.count, '%active', $domain.active, '%profile', $profile ) )|wash}</summary>
+    <summary id="mcp-domain-{$domain.domain|wash}"><code>{$domain.domain|wash}</code> &ndash; {'%count tools, %active registered by %profile'|i18n( 'extension/mcp/tools',, hash( '%count', $domain.count, '%active', $domain.active, '%profile', $profile ) )|wash}</summary>
     <div class="a4-fold-body">
-    <div class="a4-table-wrap">
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-domain-{$domain.domain|wash}">
     <table class="a4-table">
         <tbody>
         {foreach $domain.tools as $row}

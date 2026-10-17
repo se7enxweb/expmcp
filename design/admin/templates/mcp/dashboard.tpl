@@ -90,7 +90,7 @@
     <div class="a4-card-head"><h2 class="a4-h2" id="mcp-access-title">{'Siteaccesses'|i18n( 'extension/mcp/dashboard' )}</h2></div>
     <div class="a4-card-body">
     <p class="a4-meta">{'The extension is active on %active of %total siteaccesses. The server only runs for a siteaccess on the allowlist ([Security] AllowedSiteAccesses), even for read-only tools.'|i18n( 'extension/mcp/dashboard',, hash( '%active', $active_count, '%total', $activity|count ) )|wash}</p>
-    <div class="a4-table-wrap a4-mcp-mt-2">
+    <div class="a4-table-wrap a4-mcp-mt-2" role="region" tabindex="0" aria-labelledby="mcp-access-title">
     <table class="a4-table">
         <thead><tr><th scope="col">{'Siteaccess'|i18n( 'extension/mcp/dashboard' )}</th><th scope="col">{'Extension'|i18n( 'extension/mcp/dashboard' )}</th><th scope="col">{'Allowlist'|i18n( 'extension/mcp/dashboard' )}</th></tr></thead>
         <tbody>

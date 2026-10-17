@@ -89,8 +89,8 @@
 
     {if $report}
     {if $report.counts}
-    <h3 class="a4-h3 a4-mcp-block-title">{'Counts'|i18n( 'extension/mcp/dataset' )}</h3>
-    <div class="a4-table-wrap">
+    <h3 class="a4-h3 a4-mcp-block-title" id="mcp-dataset-counts">{'Counts'|i18n( 'extension/mcp/dataset' )}</h3>
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-dataset-counts">
     <table class="a4-table">
         <thead><tr><th scope="col">{'Count'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Value'|i18n( 'extension/mcp/dataset' )}</th></tr></thead>
         <tbody>{foreach $report.counts as $row}<tr><td><code>{$row.name|wash}</code></td><td class="a4-nowrap">{$row.value|wash}</td></tr>{/foreach}</tbody>
@@ -98,9 +98,9 @@
     </div>
     {/if}
 
-    <h3 class="a4-h3 a4-mcp-block-title">{'Attributes exported in clear text'|i18n( 'extension/mcp/dataset' )}</h3>
+    <h3 class="a4-h3 a4-mcp-block-title" id="mcp-dataset-clear">{'Attributes exported in clear text'|i18n( 'extension/mcp/dataset' )}</h3>
     {if $report.clear_text_attributes.items}
-    <div class="a4-table-wrap">
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-dataset-clear">
     <table class="a4-table">
         <thead><tr><th scope="col">{'Class'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Attribute'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Objects'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Reason'|i18n( 'extension/mcp/dataset' )}</th></tr></thead>
         <tbody>{foreach $report.clear_text_attributes.items as $row}<tr><td><code>{$row.class|wash}</code></td><td><code>{$row.attribute|wash}</code></td><td class="a4-nowrap">{$row.objects|wash}</td><td>{$row.reason|wash}</td></tr>{/foreach}</tbody>
@@ -111,9 +111,9 @@
     <p class="a4-empty">{'None: every attribute value was replaced.'|i18n( 'extension/mcp/dataset' )}</p>
     {/if}
 
-    <h3 class="a4-h3 a4-mcp-block-title">{'Leak findings'|i18n( 'extension/mcp/dataset' )}</h3>
+    <h3 class="a4-h3 a4-mcp-block-title" id="mcp-dataset-leaks">{'Leak findings'|i18n( 'extension/mcp/dataset' )}</h3>
     {if $report.leak_findings.items}
-    <div class="a4-table-wrap">
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-dataset-leaks">
     <table class="a4-table">
         <thead><tr><th scope="col">{'Location'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Kind'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Masked'|i18n( 'extension/mcp/dataset' )}</th></tr></thead>
         <tbody>{foreach $report.leak_findings.items as $row}<tr><td><code>{$row.location|wash}</code></td><td>{$row.kind|wash}</td><td><code>{$row.masked|wash}</code></td></tr>{/foreach}</tbody>
@@ -125,8 +125,8 @@
     {/if}
 
     {if $report.cut_relations.items}
-    <h3 class="a4-h3 a4-mcp-block-title">{'Cut relations'|i18n( 'extension/mcp/dataset' )}</h3>
-    <div class="a4-table-wrap">
+    <h3 class="a4-h3 a4-mcp-block-title" id="mcp-dataset-cut">{'Cut relations'|i18n( 'extension/mcp/dataset' )}</h3>
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-dataset-cut">
     <table class="a4-table">
         <thead><tr><th scope="col">{'From object'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'To object'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Reason'|i18n( 'extension/mcp/dataset' )}</th></tr></thead>
         <tbody>{foreach $report.cut_relations.items as $row}<tr><td class="a4-nowrap">{$row.from|wash}</td><td class="a4-nowrap">{$row.to|wash}</td><td>{$row.reason|wash}</td></tr>{/foreach}</tbody>
@@ -136,8 +136,8 @@
     {/if}
 
     {if $report.rejected_values.items}
-    <h3 class="a4-h3 a4-mcp-block-title">{'Rejected values'|i18n( 'extension/mcp/dataset' )}</h3>
-    <div class="a4-table-wrap">
+    <h3 class="a4-h3 a4-mcp-block-title" id="mcp-dataset-rejected">{'Rejected values'|i18n( 'extension/mcp/dataset' )}</h3>
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-dataset-rejected">
     <table class="a4-table">
         <thead><tr><th scope="col">{'Object'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Attribute'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Reason'|i18n( 'extension/mcp/dataset' )}</th></tr></thead>
         <tbody>{foreach $report.rejected_values.items as $row}<tr><td class="a4-nowrap">{$row.object|wash}</td><td><code>{$row.attribute|wash}</code></td><td>{$row.reason|wash}</td></tr>{/foreach}</tbody>
@@ -160,7 +160,7 @@
 <section class="a4-section" aria-labelledby="mcp-dataset-runs">
     <h2 class="a4-h2" id="mcp-dataset-runs">{'Recent runs'|i18n( 'extension/mcp/dataset' )}</h2>
     {if $runs}
-    <div class="a4-table-wrap">
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-dataset-runs">
     <table class="a4-table">
         <thead><tr><th scope="col">{'Run'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Rule file'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Status'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Objects'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Last change'|i18n( 'extension/mcp/dataset' )}</th><th scope="col">{'Package'|i18n( 'extension/mcp/dataset' )}</th></tr></thead>
         <tbody>

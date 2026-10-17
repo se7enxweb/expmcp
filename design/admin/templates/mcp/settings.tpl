@@ -38,11 +38,11 @@
     {if $result.error}<div class="a4-notice is-bad"><p>{$result.error|wash}</p></div>{/if}
 
     {foreach $result.blocks as $block => $data}
-    <h3 class="a4-h3 a4-mcp-block-title"><code>[{$block|wash}]</code></h3>
+    <h3 class="a4-h3 a4-mcp-block-title" id="mcp-settings-{$result.siteaccess|wash}-{$block|wash}"><code>[{$block|wash}]</code></h3>
     {if $data.error}
     <div class="a4-notice is-warn"><p>{$data.error|wash}</p></div>
     {else}
-    <div class="a4-table-wrap">
+    <div class="a4-table-wrap" role="region" tabindex="0" aria-labelledby="mcp-settings-{$result.siteaccess|wash}-{$block|wash}">
     <table class="a4-table">
         <thead><tr>
             <th scope="col" class="a4-mcp-col-setting">{'Setting'|i18n( 'extension/mcp/settings' )}</th>
