@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=5.0.1
+Version=5.0.2
 
 # How long an idle session of the stdio transport lives, in seconds.
 # Default 30 days.

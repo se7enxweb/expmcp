@@ -69,6 +69,43 @@ class expMcpAdmin
         return self::security()->allowedSiteAccesses();
     }
 
+    /**
+     * The allowlisted siteaccesses the administration may run the server
+     * for: those that read the database of the current siteaccess. The
+     * allowlist is the server's gate for an AI client started by hand; the
+     * console of one installation must not reach another installation that
+     * happens to share the tree and the allowlist.
+     *
+     * @return string[]
+     */
+    public static function consoleSiteAccesses()
+    {
+        $current = self::databaseSettings( eZINI::instance( 'site.ini' ) );
+
+        return expMcpSecurity::sameDatabaseSiteAccesses(
+            self::allowedSiteAccesses(),
+            $current,
+            static function ( $siteAccess ) {
+                $ini = eZSiteAccess::getIni( $siteAccess, 'site.ini' );
+                return $ini instanceof eZINI ? self::databaseSettings( $ini ) : null;
+            }
+        );
+    }
+
+    /**
+     * @return array site.ini [DatabaseSettings] values that name the database
+     */
+    private static function databaseSettings( eZINI $ini )
+    {
+        $settings = array();
+        foreach ( expMcpSecurity::DATABASE_KEYS as $key )
+        {
+            $settings[$key] = $ini->hasVariable( 'DatabaseSettings', $key ) ? (string)$ini->variable( 'DatabaseSettings', $key ) : '';
+        }
+
+        return $settings;
+    }
+
     public static function currentSiteAccess()
     {
         $current = eZSiteAccess::current();
@@ -312,7 +349,7 @@ class expMcpAdmin
             'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
             'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '5.0.1' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '5.0.2' ),
         );
     }
 

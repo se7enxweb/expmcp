@@ -1,11 +1,22 @@
 # Upgrading expmcp
 
+- [Upgrading from 5.0.1 to 5.0.2](#upgrading-from-501-to-502)
 - [Upgrading from 5.0.0 to 5.0.1](#upgrading-from-500-to-501)
 - [Upgrading from 4.0.0 to 5.0.0](#upgrading-from-400-to-500)
 - [Upgrading from 3.0.0 to 4.0.0](#upgrading-from-300-to-400)
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 5.0.1 to 5.0.2
+
+A bug fix release ([changelog](changelog/5.0.2.md)); no settings, policies or dependencies change.
+The console, the self-test and the settings and tools views of an administration list only the
+allowlisted siteaccesses that read the same database as that administration. A tree that serves
+several installations can keep all of them on the allowlist; each installation's siteaccesses are
+then run from its own administration. The command line and the cronjob part keep the full
+allowlist. Copy the files, clear the caches (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php
+--clear-all`) and reconnect the server in every MCP client.
 
 ## Upgrading from 5.0.0 to 5.0.1
 

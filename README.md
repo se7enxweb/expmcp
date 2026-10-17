@@ -14,7 +14,7 @@ transport serve the same read tools; writes are confined to stdio.
 
 ## Status
 
-Version 5.0.1. **56 native tools** (40 read tools, two of them with side
+Version 5.0.2. **56 native tools** (40 read tools, two of them with side
 effects and off by default; 16 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
@@ -347,6 +347,15 @@ registers as a write tool or `tests/acceptance-cases.json` names as one.
 Running anything needs the `mcp/console` policy and a valid form token, and
 it is fail-closed: unless ezformtoken is active with its event listener, every
 form action of the module is refused.
+
+The console, the self-test and the settings and tools views of an
+administration offer only the allowlisted siteaccesses that read **the same
+database** as that administration (site.ini `[DatabaseSettings]`
+implementation, server, port, socket and database name). A host that serves
+several installations from one tree may list all of them on the allowlist for
+AI clients started by hand; the administration of one installation still
+cannot read another. The command line (`ext:expmcp:call`, the cronjob part)
+keeps the plain allowlist.
 
 ### Siteaccess allowlist
 

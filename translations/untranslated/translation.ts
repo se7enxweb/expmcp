@@ -55,6 +55,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>The server process could not be started.</source>
         <translation type="unfinished"></translation>
     </message>

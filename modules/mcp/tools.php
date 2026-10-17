@@ -8,7 +8,8 @@ expMcpAdmin::redirectQuery( 'tools', array( 'profile' => 'profile' ) );
 $tpl = eZTemplate::factory();
 
 $live = array();
-foreach ( expMcpAdmin::allowedSiteAccesses() as $siteAccess )
+// this administration's database only (see mcp/console)
+foreach ( expMcpAdmin::consoleSiteAccesses() as $siteAccess )
 {
     $state = expMcpAdmin::readState( 'tools-' . $siteAccess );
     if ( is_array( $state ) && isset( $state['tools'] ) )

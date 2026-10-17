@@ -12,7 +12,10 @@
 $Module  = $Params['Module'];
 $tpl     = eZTemplate::factory();
 $http    = eZHTTPTool::instance();
-$allowed = expMcpAdmin::allowedSiteAccesses();
+// Only the allowlisted siteaccesses on this administration's database: on a
+// host that serves several installations from one tree, the console must not
+// read another installation.
+$allowed = expMcpAdmin::consoleSiteAccesses();
 $current = expMcpAdmin::currentSiteAccess();
 $names   = expMcpToolCatalog::readOnlyNames();
 
@@ -72,8 +75,10 @@ if ( $isPost )
     }
     elseif ( !$siteAccessValid )
     {
-        $error = ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of expmcp.ini.', null,
-                              array( '%siteaccess' => $siteAccess ) );
+        $error = in_array( $siteAccess, expMcpAdmin::allowedSiteAccesses(), true )
+            ? ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.', null, array( '%siteaccess' => $siteAccess ) )
+            : ezpI18n::tr( 'extension/mcp', 'The siteaccess %siteaccess is not on the allowlist of expmcp.ini.', null,
+                           array( '%siteaccess' => $siteAccess ) );
     }
 }
 

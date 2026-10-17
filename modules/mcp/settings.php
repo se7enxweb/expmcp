@@ -21,7 +21,8 @@ $force  = $canRun
        && expMcpWriteGuard::formTokenProtects();
 
 $results = array();
-foreach ( expMcpAdmin::allowedSiteAccesses() as $siteAccess )
+// this administration's database only (see mcp/console)
+foreach ( expMcpAdmin::consoleSiteAccesses() as $siteAccess )
 {
     $results[] = expMcpSettingsResolver::resolve( $siteAccess, $force, $force );
 }
