@@ -89,6 +89,10 @@
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
         <translation>De&apos; lanmeH ghItlh mu&apos;Hom chelwI&apos; (ezformtoken) chu&apos;be&apos;, vaj pagh QapmoHlu&apos;.</translation>
     </message>
+    <message>
+        <source>Dataset export</source>
+        <translation>De&apos; boSghach lelghach</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -228,8 +232,24 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
-        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
-        <translation>Model Context Protocol lo&apos;DI&apos; jomghachvam nuDmeH Claude Code rur yab ngeb tlhobwI&apos; chaw&apos; expmcp: SovmoHlu&apos;bogh DuHmey, De&apos;, buvmey, mIw &apos;echletmey, patlhmey, wanI&apos; tetlhmey je. jabwI&apos; tagh tlhobwI&apos; mob, De&apos;wI&apos;vamDaq, wa&apos; yoS lojmItvaD.</translation>
+        <source>HTTP transport</source>
+        <translation>HTTP lupwI&apos;</translation>
+    </message>
+    <message>
+        <source>On, with bearer token and Host/Origin check</source>
+        <translation>chu&apos;lu&apos;ta&apos;, bearer mu&apos;Hom Host/Origin &apos;olghach je lo&apos;taHvIS</translation>
+    </message>
+    <message>
+        <source>On without a bearer token</source>
+        <translation>chu&apos;lu&apos;ta&apos;, bearer mu&apos;Hom Hutlh</translation>
+    </message>
+    <message>
+        <source>Off ([TransportSettings] AllowHttp=false)</source>
+        <translation>chu&apos;Ha&apos;lu&apos;ta&apos; ([TransportSettings] AllowHttp=false)</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp lo&apos;taHvIS, jomghachvam &apos;ollaH AI lo&apos;wI&apos; (MCP lo&apos;wI&apos; Hoch) Model Context Protocol lo&apos;taHvIS: DuHmey, De&apos;, buvmey, mIw &apos;echletmey, patlhmey, qonmey je. jabwI&apos; tagh lo&apos;wI&apos; &apos;e&apos;; De&apos;wI&apos;vamDaq, wa&apos; yoS lojmItvaD.</translation>
     </message>
     <message>
         <source>Overview</source>
@@ -304,8 +324,8 @@
         <translation>&apos;aplo&apos;mey: %count</translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/expmcp.</source>
-        <translation>pagh tu&apos;lu&apos;. extension/expmcp DaqDaq composer install yIQapmoH.</translation>
+        <source>None found. Run composer install in the installation root.</source>
+        <translation>pagh tu&apos;lu&apos;. jomghach wa&apos;DIch ghItlh pa&apos;Daq composer install yIQapmoH.</translation>
     </message>
     <message>
         <source>Server</source>
@@ -358,14 +378,6 @@
     <message>
         <source>Plain JSON</source>
         <translation>JSON nap</translation>
-    </message>
-    <message>
-        <source>Server-Sent Events</source>
-        <translation>jabwI&apos; ngeHbogh wanI&apos;mey (Server-Sent Events)</translation>
-    </message>
-    <message>
-        <source>stateless</source>
-        <translation>Dotlh Hutlh</translation>
     </message>
     <message>
         <source>with sessions</source>
@@ -544,16 +556,16 @@
         <translation>nIteb waHghach yIQapmoH</translation>
     </message>
     <message>
-        <source>Connect from Claude Code</source>
-        <translation>Claude Codevo&apos; yIrar</translation>
+        <source>Connect an MCP client</source>
+        <translation>MCP lo&apos;wI&apos; yIrar</translation>
     </message>
     <message>
-        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
-        <translation>jabwI&apos;vamDaq Claude Code poHDaq ra&apos;ghachmeyvam wa&apos; yIQapmoH, jomghach laDlaHbogh lo&apos;wI&apos; rur. DaH Qu&apos;vaD neH jabwI&apos; qonlu&apos; (--scope local), stdio lo&apos;DI&apos; laD neH tagh &apos;ej wIvlu&apos;ta&apos;bogh yoS lojmIt QaptaHvIS Dotlh ja&apos;.</translation>
+        <source>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>ra&apos;meyvam wa&apos; lo&apos;taHvIS jabwI&apos; taghmeH MCP lo&apos;wI&apos;lIj yIchaw&apos;; jabwI&apos;vamDaq, jomghach laDlaHbogh lo&apos;wI&apos; rur. stdio lo&apos;taHvIS laDmeH neH tagh jabwI&apos;, &apos;ej wIvlu&apos;ta&apos;bogh yoS lojmIt Qapghach Dotlh ja&apos;.</translation>
     </message>
     <message>
-        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
-        <translation>claude mcp list lo&apos;DI&apos; yInuD; teqmeH claude mcp remove lo&apos; &apos;ej pong ghItlh.</translation>
+        <source>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</source>
+        <translation>ra&apos; tlhegh, JSON lo&apos;wI&apos; SeHlaw rurbogh rap jabwI&apos; je &apos;ang Doch Hoch. SeHlawvam Daq wIv MCP lo&apos;wI&apos;.</translation>
     </message>
     <message>
         <source>For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.</source>
@@ -638,6 +650,265 @@
     <message>
         <source>yes</source>
         <translation>HISlaH</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>Model Context Protocol lo&apos;DI&apos; jomghachvam nuDmeH Claude Code rur yab ngeb tlhobwI&apos; chaw&apos; expmcp: SovmoHlu&apos;bogh DuHmey, De&apos;, buvmey, mIw &apos;echletmey, patlhmey, wanI&apos; tetlhmey je. jabwI&apos; tagh tlhobwI&apos; mob, De&apos;wI&apos;vamDaq, wa&apos; yoS lojmItvaD.</translation>
+    </message>
+    <message>
+        <source>None found. Run composer install in extension/expmcp.</source>
+        <translation>pagh tu&apos;lu&apos;. extension/expmcp DaqDaq composer install yIQapmoH.</translation>
+    </message>
+    <message>
+        <source>Server-Sent Events</source>
+        <translation>jabwI&apos; ngeHbogh wanI&apos;mey (Server-Sent Events)</translation>
+    </message>
+    <message>
+        <source>stateless</source>
+        <translation>Dotlh Hutlh</translation>
+    </message>
+    <message>
+        <source>Connect from Claude Code</source>
+        <translation>Claude Codevo&apos; yIrar</translation>
+    </message>
+    <message>
+        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>jabwI&apos;vamDaq Claude Code poHDaq ra&apos;ghachmeyvam wa&apos; yIQapmoH, jomghach laDlaHbogh lo&apos;wI&apos; rur. DaH Qu&apos;vaD neH jabwI&apos; qonlu&apos; (--scope local), stdio lo&apos;DI&apos; laD neH tagh &apos;ej wIvlu&apos;ta&apos;bogh yoS lojmIt QaptaHvIS Dotlh ja&apos;.</translation>
+    </message>
+    <message>
+        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
+        <translation>claude mcp list lo&apos;DI&apos; yInuD; teqmeH claude mcp remove lo&apos; &apos;ej pong ghItlh.</translation>
+    </message>
+</context>
+<context>
+    <name>extension/mcp/dataset</name>
+    <message>
+        <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
+        <translation>jomghachvam De&apos; boSghach pong Hutlhbogh lel, ZIP &apos;aplo&apos; rur: chut ghItlh wIvbogh De&apos;, buv tlhegh lo&apos;laH Hoch tamlu&apos; chut ghItlh polbe&apos;chugh, buvmey, &apos;ay&apos;mey, Dotlhmey, Holmey patlhmey je. laD neH lelghach; var ghItlh pa&apos; bIng &apos;aplo&apos; ghItlh. tobmeH Qapghach yItagh: wIv &apos;ej togh, pagh ghItlh.</translation>
+    </message>
+    <message>
+        <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
+        <translation>De&apos; boSghach lelghach chu&apos;Ha&apos;lu&apos;ta&apos;: expmcp.iniDaq [Dataset] AllowExport true &apos;oHbe&apos;.</translation>
+    </message>
+    <message>
+        <source>New export</source>
+        <translation>lelghach chu&apos;</translation>
+    </message>
+    <message>
+        <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
+        <translation>naDevvo&apos; not chenmoHlu&apos; ngeDbogh De&apos; tu&apos;ghachmey ghajbogh &apos;aplo&apos;. chut ghItlhDaq teHbe&apos;bogh tu&apos;ghach yIwoD ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); ra&apos; tlheghDaq vu&apos;wI&apos; neH nej&apos;a&apos;ghach buSHa&apos;laH.</translation>
+    </message>
+    <message>
+        <source>Rule file</source>
+        <translation>chut ghItlh</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>Hutlh</translation>
+    </message>
+    <message>
+        <source>Dry run</source>
+        <translation>chovmeH QapmoHghach</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>yIlel</translation>
+    </message>
+    <message>
+        <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
+        <translation>tlhobghach Hoch %seconds lup law&apos; law&apos;be&apos; vum; Qapghach nI&apos;qu&apos; taHmoHlu&apos; taH leQ lo&apos;taHvIS. %dir Daq &apos;aplo&apos;mey ghItlhlu&apos; &apos;ej %hours rep pIq Qaw&apos;lu&apos;.</translation>
+    </message>
+    <message>
+        <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
+        <translation>chut ghItlh SeHlu&apos;be&apos;. expmcp.ini ghItlh [Dataset] RuleFiles[] Daq lelghach lo&apos;laHbogh chut ghItlhmey tIlan.</translation>
+    </message>
+    <message>
+        <source>Run %run</source>
+        <translation>Qapghach %run</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>ruch</translation>
+    </message>
+    <message>
+        <source>Package built</source>
+        <translation>&apos;aplo&apos; chenmoHlu&apos;ta&apos;</translation>
+    </message>
+    <message>
+        <source>Aborted</source>
+        <translation>mevlu&apos;ta&apos;</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Qapbe&apos;</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>mIw</translation>
+    </message>
+    <message>
+        <source>leak findings allowed</source>
+        <translation>ngeDbogh De&apos; tu&apos;ghachmey chaw&apos;lu&apos;ta&apos;</translation>
+    </message>
+    <message>
+        <source>Started from</source>
+        <translation>taghlu&apos;ta&apos;bogh Daq</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>mIw &apos;ay&apos;</translation>
+    </message>
+    <message>
+        <source>Last change</source>
+        <translation>Qav choHghach</translation>
+    </message>
+    <message>
+        <source>%done of %total objects written, %percent% in all.</source>
+        <translation>%done Doch ghItlhlu&apos;ta&apos; (Hoch: %total), %percent% naQ.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>yItaH</translation>
+    </message>
+    <message>
+        <source>Estimated size</source>
+        <translation>tInghach pIHlu&apos;bogh</translation>
+    </message>
+    <message>
+        <source>Attributes in clear text</source>
+        <translation>So&apos;lu&apos;be&apos;bogh buv tlheghmey</translation>
+    </message>
+    <message>
+        <source>Leak findings</source>
+        <translation>ngeDbogh De&apos; tu&apos;ghachmey</translation>
+    </message>
+    <message>
+        <source>Cut relations</source>
+        <translation>pe&apos;lu&apos;ta&apos;bogh rarghachmey</translation>
+    </message>
+    <message>
+        <source>Rejected values</source>
+        <translation>lajQo&apos;lu&apos;ta&apos;bogh lo&apos;laHmey</translation>
+    </message>
+    <message>
+        <source>Download %file</source>
+        <translation>%file yIlI&apos;</translation>
+    </message>
+    <message>
+        <source>The package %file is no longer in the package directory.</source>
+        <translation>&apos;aplo&apos; ghItlh pa&apos;Daq &apos;aplo&apos; %file tu&apos;lu&apos;be&apos;qa&apos;.</translation>
+    </message>
+    <message>
+        <source>Counts</source>
+        <translation>mI&apos;mey</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>mI&apos;</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>ngoD</translation>
+    </message>
+    <message>
+        <source>Attributes exported in clear text</source>
+        <translation>So&apos;lu&apos;be&apos;bogh lellu&apos;ta&apos;bogh buv tlheghmey</translation>
+    </message>
+    <message>
+        <source>Class</source>
+        <translation>buv</translation>
+    </message>
+    <message>
+        <source>Attribute</source>
+        <translation>buv tlhegh</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Dochmey</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>meq</translation>
+    </message>
+    <message>
+        <source>Showing %shown of %total.</source>
+        <translation>%total vo&apos; %shown &apos;anglu&apos;.</translation>
+    </message>
+    <message>
+        <source>None: every attribute value was replaced.</source>
+        <translation>pagh: buv tlhegh lo&apos;laH Hoch tamlu&apos;ta&apos;.</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Daq</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Segh</translation>
+    </message>
+    <message>
+        <source>Masked</source>
+        <translation>So&apos;lu&apos;ta&apos;</translation>
+    </message>
+    <message>
+        <source>No leak findings.</source>
+        <translation>ngeDbogh De&apos; tu&apos;ghach tu&apos;lu&apos;be&apos;.</translation>
+    </message>
+    <message>
+        <source>From object</source>
+        <translation>Dochvo&apos;</translation>
+    </message>
+    <message>
+        <source>To object</source>
+        <translation>DochDaq</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>Doch</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>ghuHmoHghachmey</translation>
+    </message>
+    <message>
+        <source>Recent runs</source>
+        <translation>QapmoHghachmey chu&apos;</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>yIQapmoH</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Dotlh</translation>
+    </message>
+    <message>
+        <source>Package</source>
+        <translation>&apos;aplo&apos;</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>yIHev</translation>
+    </message>
+    <message>
+        <source>No export has been run yet.</source>
+        <translation>wej lelghach Qaplu&apos;.</translation>
+    </message>
+    <message>
+        <source>A run id is 16 hexadecimal digits.</source>
+        <translation>Qapghach ngu&apos;meH mI&apos; &apos;oH 16 mI&apos; (wa&apos;maH jav Degh).</translation>
+    </message>
+    <message>
+        <source>Choose a rule file from [Dataset] RuleFiles[].</source>
+        <translation>[Dataset] RuleFiles[] vo&apos; chut ghItlh yIwIv.</translation>
+    </message>
+    <message>
+        <source>The export did not start.</source>
+        <translation>lelghach taghbe&apos;pu&apos;.</translation>
+    </message>
+    <message>
+        <source>There is no export run %run.</source>
+        <translation>lelghach Qapghach %run tu&apos;lu&apos;be&apos;.</translation>
     </message>
 </context>
 <context>
@@ -785,6 +1056,22 @@
         <translation>yISovmoHqa&apos;</translation>
     </message>
     <message>
+        <source>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</source>
+        <translation>bIngDaq lo&apos;laHmey expmcp.inivo&apos; neH ghoS. yoS lojmItvamDaq, ngo&apos;bogh ezmcp.inivo&apos; DuHmeyvam tlhaplu&apos;taH, &apos;ej Qap je:</translation>
+    </message>
+    <message>
+        <source>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</source>
+        <translation>yoS lojmIt HochvaD jabwI&apos; tagh SovmoHghach, &apos;ej mcp/console chaw&apos; chut poQ. Qav SovmoHlu&apos;pu&apos;bogh &apos;anglu&apos;.</translation>
+    </message>
+    <message>
+        <source>Not resolved yet</source>
+        <translation>wej SovmoHlu&apos;</translation>
+    </message>
+    <message>
+        <source>outdated</source>
+        <translation>ngo&apos;qu&apos;</translation>
+    </message>
+    <message>
         <source>A result is kept for %seconds seconds, or until an INI file changes.</source>
         <translation>%seconds lup ghot pollu&apos;, pagh INI ghItlh choHpa&apos;.</translation>
     </message>
@@ -846,14 +1133,6 @@
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
         <translation>jabwI&apos; qonbogh Hoch jan, yab ngeb tlhobwI&apos; Suqbogh Delghach &apos;elmeH qach nab je tlhej. jabwI&apos;vo&apos; janmeyDaj buvmey je tetlh laDlu&apos;, vaj jomlu&apos;ta&apos;bogh chovnatlh reH rap.</translation>
-    </message>
-    <message>
-        <source>Read-only, always registered</source>
-        <translation>laD neH, reH qonlu&apos;</translation>
-    </message>
-    <message>
-        <source>Write, behind the write gate</source>
-        <translation>ghItlhghach, ghItlhmeH lojmIt &apos;emDaq</translation>
     </message>
     <message>
         <source>Registered on %siteaccess, %time</source>
@@ -1006,6 +1285,14 @@
     <message>
         <source>shown</source>
         <translation>&apos;aghlu&apos;</translation>
+    </message>
+    <message>
+        <source>Read-only, always registered</source>
+        <translation>laD neH, reH qonlu&apos;</translation>
+    </message>
+    <message>
+        <source>Write, behind the write gate</source>
+        <translation>ghItlhghach, ghItlhmeH lojmIt &apos;emDaq</translation>
     </message>
 </context>
 <context>

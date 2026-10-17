@@ -88,6 +88,10 @@
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
         <translation>הרחבת אסימוני הטפסים (ezformtoken) אינה פעילה, ולכן שום דבר אינו מורץ.</translation>
     </message>
+    <message>
+        <source>Dataset export</source>
+        <translation>ייצוא מערך נתונים</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -227,8 +231,24 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
-        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
-        <translation>expmcp מאפשרת ללקוח בינה מלאכותית כמו Claude Code לבחון התקנה זו באמצעות Model Context Protocol: הגדרות שנקבעו, תוכן, מחלקות, תבניות, תפקידים ויומנים. הלקוח מפעיל את השרת בעצמו, במחשב זה, עבור גישת אתר אחת.</translation>
+        <source>HTTP transport</source>
+        <translation>העברת HTTP</translation>
+    </message>
+    <message>
+        <source>On, with bearer token and Host/Origin check</source>
+        <translation>מופעלת, עם טוקן bearer ובדיקת Host/Origin</translation>
+    </message>
+    <message>
+        <source>On without a bearer token</source>
+        <translation>מופעלת ללא טוקן bearer</translation>
+    </message>
+    <message>
+        <source>Off ([TransportSettings] AllowHttp=false)</source>
+        <translation>כבויה ([TransportSettings] AllowHttp=false)</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp מאפשר ללקוח AI (כל לקוח MCP) לבחון התקנה זו באמצעות Model Context Protocol: הגדרות מפוענחות, תוכן, מחלקות, תבניות, תפקידים ויומנים. הלקוח מפעיל את השרת בעצמו, במחשב זה, עבור גישת אתר אחת.</translation>
     </message>
     <message>
         <source>Overview</source>
@@ -303,8 +323,8 @@
         <translation>%count חבילות</translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/expmcp.</source>
-        <translation>לא נמצא. יש להריץ composer install ב־extension/expmcp.</translation>
+        <source>None found. Run composer install in the installation root.</source>
+        <translation>לא נמצא. יש להריץ composer install בתיקיית השורש של ההתקנה.</translation>
     </message>
     <message>
         <source>Server</source>
@@ -357,14 +377,6 @@
     <message>
         <source>Plain JSON</source>
         <translation>JSON פשוט</translation>
-    </message>
-    <message>
-        <source>Server-Sent Events</source>
-        <translation>אירועי שרת (Server-Sent Events)</translation>
-    </message>
-    <message>
-        <source>stateless</source>
-        <translation>ללא מצב</translation>
     </message>
     <message>
         <source>with sessions</source>
@@ -543,16 +555,16 @@
         <translation>הרצת הבדיקה העצמית</translation>
     </message>
     <message>
-        <source>Connect from Claude Code</source>
-        <translation>התחברות מ־Claude Code</translation>
+        <source>Connect an MCP client</source>
+        <translation>חיבור לקוח MCP</translation>
     </message>
     <message>
-        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
-        <translation>יש להריץ אחת מהפקודות האלה בהפעלה של Claude Code בשרת זה, כמשתמש שיכול לקרוא את ההתקנה. השרת נרשם עבור הפרויקט הנוכחי בלבד (--scope local), מופעל לקריאה בלבד דרך stdio ומדווח על מצב זמן הריצה של גישת האתר שנבחרה.</translation>
+        <source>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>יש לאפשר ללקוח ה־MCP שלך להפעיל את השרת באחת מהפקודות האלה, בשרת זה וכמשתמש שיכול לקרוא את ההתקנה. השרת מופעל לקריאה בלבד דרך stdio ומדווח על מצב הריצה של גישת האתר שנבחרה.</translation>
     </message>
     <message>
-        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
-        <translation>ניתן לבדוק באמצעות claude mcp list; להסרה יש להשתמש ב־claude mcp remove ואחריו השם.</translation>
+        <source>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</source>
+        <translation>כל רשומה מציגה את שורת הפקודה ואת אותו שרת כתצורת לקוח ב־JSON. מיקום התצורה הזו תלוי בלקוח ה־MCP.</translation>
     </message>
     <message>
         <source>For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.</source>
@@ -637,6 +649,265 @@
     <message>
         <source>yes</source>
         <translation>כן</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp מאפשרת ללקוח בינה מלאכותית כמו Claude Code לבחון התקנה זו באמצעות Model Context Protocol: הגדרות שנקבעו, תוכן, מחלקות, תבניות, תפקידים ויומנים. הלקוח מפעיל את השרת בעצמו, במחשב זה, עבור גישת אתר אחת.</translation>
+    </message>
+    <message>
+        <source>None found. Run composer install in extension/expmcp.</source>
+        <translation>לא נמצא. יש להריץ composer install ב־extension/expmcp.</translation>
+    </message>
+    <message>
+        <source>Server-Sent Events</source>
+        <translation>אירועי שרת (Server-Sent Events)</translation>
+    </message>
+    <message>
+        <source>stateless</source>
+        <translation>ללא מצב</translation>
+    </message>
+    <message>
+        <source>Connect from Claude Code</source>
+        <translation>התחברות מ־Claude Code</translation>
+    </message>
+    <message>
+        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>יש להריץ אחת מהפקודות האלה בהפעלה של Claude Code בשרת זה, כמשתמש שיכול לקרוא את ההתקנה. השרת נרשם עבור הפרויקט הנוכחי בלבד (--scope local), מופעל לקריאה בלבד דרך stdio ומדווח על מצב זמן הריצה של גישת האתר שנבחרה.</translation>
+    </message>
+    <message>
+        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
+        <translation>ניתן לבדוק באמצעות claude mcp list; להסרה יש להשתמש ב־claude mcp remove ואחריו השם.</translation>
+    </message>
+</context>
+<context>
+    <name>extension/mcp/dataset</name>
+    <message>
+        <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
+        <translation>ייצוא מערך נתונים אנונימי של התקנה זו כחבילת ZIP: התוכן שקובץ כללים בוחר, כשכל ערך מאפיין מוחלף אלא אם קובץ הכללים שומר אותו, וכן מחלקות, מדורים, מצבים, שפות ותפקידים. הייצוא רק קורא; הוא כותב את החבילה מתחת לתיקיית var. יש להתחיל בהרצת ניסיון: היא בוחרת וסופרת, ואינה כותבת דבר.</translation>
+    </message>
+    <message>
+        <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
+        <translation>ייצוא מערך הנתונים כבוי: [Dataset] AllowExport אינו true ב־expmcp.ini.</translation>
+    </message>
+    <message>
+        <source>New export</source>
+        <translation>ייצוא חדש</translation>
+    </message>
+    <message>
+        <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
+        <translation>חבילה עם ממצאי דליפה לעולם אינה נבנית מכאן. ניתן לבטל ממצא שגוי בקובץ הכללים ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); רק מפעיל בשורת הפקודה יכול לעקוף את הסריקה.</translation>
+    </message>
+    <message>
+        <source>Rule file</source>
+        <translation>קובץ כללים</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>חסר</translation>
+    </message>
+    <message>
+        <source>Dry run</source>
+        <translation>הרצת ניסיון</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>ייצוא</translation>
+    </message>
+    <message>
+        <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
+        <translation>כל בקשה פועלת עד %seconds שניות; הרצה ארוכה יותר ממשיכה בלחצן המשך. חבילות נכתבות אל %dir ונמחקות לאחר %hours שעות.</translation>
+    </message>
+    <message>
+        <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
+        <translation>לא הוגדר קובץ כללים. יש לפרט את קובצי הכללים שהייצוא רשאי להשתמש בהם ב־[Dataset] RuleFiles[] של expmcp.ini.</translation>
+    </message>
+    <message>
+        <source>Run %run</source>
+        <translation>הרצה %run</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>בתהליך</translation>
+    </message>
+    <message>
+        <source>Package built</source>
+        <translation>החבילה נבנתה</translation>
+    </message>
+    <message>
+        <source>Aborted</source>
+        <translation>בוטל</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>נכשל</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>מצב פעולה</translation>
+    </message>
+    <message>
+        <source>leak findings allowed</source>
+        <translation>ממצאי דליפה הותרו</translation>
+    </message>
+    <message>
+        <source>Started from</source>
+        <translation>הופעל מתוך</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>שלב</translation>
+    </message>
+    <message>
+        <source>Last change</source>
+        <translation>שינוי אחרון</translation>
+    </message>
+    <message>
+        <source>%done of %total objects written, %percent% in all.</source>
+        <translation>נכתבו %done מתוך %total אובייקטים, %percent% בסך הכול.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>המשך</translation>
+    </message>
+    <message>
+        <source>Estimated size</source>
+        <translation>גודל משוער</translation>
+    </message>
+    <message>
+        <source>Attributes in clear text</source>
+        <translation>מאפיינים בטקסט גלוי</translation>
+    </message>
+    <message>
+        <source>Leak findings</source>
+        <translation>ממצאי דליפה</translation>
+    </message>
+    <message>
+        <source>Cut relations</source>
+        <translation>קשרים שנחתכו</translation>
+    </message>
+    <message>
+        <source>Rejected values</source>
+        <translation>ערכים שנדחו</translation>
+    </message>
+    <message>
+        <source>Download %file</source>
+        <translation>הורדת %file</translation>
+    </message>
+    <message>
+        <source>The package %file is no longer in the package directory.</source>
+        <translation>החבילה %file כבר אינה בתיקיית החבילות.</translation>
+    </message>
+    <message>
+        <source>Counts</source>
+        <translation>ספירות</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>ספירה</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>ערך</translation>
+    </message>
+    <message>
+        <source>Attributes exported in clear text</source>
+        <translation>מאפיינים שיוצאו בטקסט גלוי</translation>
+    </message>
+    <message>
+        <source>Class</source>
+        <translation>מחלקה</translation>
+    </message>
+    <message>
+        <source>Attribute</source>
+        <translation>מאפיין</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>אובייקטים</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>סיבה</translation>
+    </message>
+    <message>
+        <source>Showing %shown of %total.</source>
+        <translation>מוצגים %shown מתוך %total.</translation>
+    </message>
+    <message>
+        <source>None: every attribute value was replaced.</source>
+        <translation>אין: כל ערך מאפיין הוחלף.</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>מיקום</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>סוג</translation>
+    </message>
+    <message>
+        <source>Masked</source>
+        <translation>הוסתר</translation>
+    </message>
+    <message>
+        <source>No leak findings.</source>
+        <translation>אין ממצאי דליפה.</translation>
+    </message>
+    <message>
+        <source>From object</source>
+        <translation>מאובייקט</translation>
+    </message>
+    <message>
+        <source>To object</source>
+        <translation>לאובייקט</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>אובייקט</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>אזהרות</translation>
+    </message>
+    <message>
+        <source>Recent runs</source>
+        <translation>הרצות אחרונות</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>הרצה</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>מצב</translation>
+    </message>
+    <message>
+        <source>Package</source>
+        <translation>חבילה</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>הורדה</translation>
+    </message>
+    <message>
+        <source>No export has been run yet.</source>
+        <translation>עדיין לא הורץ ייצוא.</translation>
+    </message>
+    <message>
+        <source>A run id is 16 hexadecimal digits.</source>
+        <translation>מזהה הרצה הוא 16 ספרות הקסדצימליות.</translation>
+    </message>
+    <message>
+        <source>Choose a rule file from [Dataset] RuleFiles[].</source>
+        <translation>יש לבחור קובץ כללים מתוך [Dataset] RuleFiles[].</translation>
+    </message>
+    <message>
+        <source>The export did not start.</source>
+        <translation>הייצוא לא התחיל.</translation>
+    </message>
+    <message>
+        <source>There is no export run %run.</source>
+        <translation>אין הרצת ייצוא %run.</translation>
     </message>
 </context>
 <context>
@@ -784,6 +1055,22 @@
         <translation>פענוח מחדש</translation>
     </message>
     <message>
+        <source>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</source>
+        <translation>הערכים שלהלן מגיעים מ־expmcp.ini בלבד. בגישת אתר זו ההגדרות האלה עדיין נלקחות מקובץ ezmcp.ini ישן וחלות גם הן:</translation>
+    </message>
+    <message>
+        <source>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</source>
+        <translation>הפענוח מפעיל את השרת עבור כל גישת אתר ודורש את המדיניות mcp/console. מוצג מה שפוענח לאחרונה.</translation>
+    </message>
+    <message>
+        <source>Not resolved yet</source>
+        <translation>טרם פוענח</translation>
+    </message>
+    <message>
+        <source>outdated</source>
+        <translation>לא עדכני</translation>
+    </message>
+    <message>
         <source>A result is kept for %seconds seconds, or until an INI file changes.</source>
         <translation>תוצאה נשמרת למשך %seconds שניות, או עד שקובץ INI משתנה.</translation>
     </message>
@@ -845,14 +1132,6 @@
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
         <translation>כל כלי שהשרת רושם, עם התיאור וסכמת הקלט שלקוח הבינה המלאכותית מקבל. הרשימה נקראת מהשרת וממחלקות הכלים שלו, ולכן היא תמיד תואמת את הגרסה המותקנת.</translation>
-    </message>
-    <message>
-        <source>Read-only, always registered</source>
-        <translation>קריאה בלבד, תמיד רשום</translation>
-    </message>
-    <message>
-        <source>Write, behind the write gate</source>
-        <translation>כתיבה, מאחורי שער הכתיבה</translation>
     </message>
     <message>
         <source>Registered on %siteaccess, %time</source>
@@ -1005,6 +1284,14 @@
     <message>
         <source>shown</source>
         <translation>מוצג</translation>
+    </message>
+    <message>
+        <source>Read-only, always registered</source>
+        <translation>קריאה בלבד, תמיד רשום</translation>
+    </message>
+    <message>
+        <source>Write, behind the write gate</source>
+        <translation>כתיבה, מאחורי שער הכתיבה</translation>
     </message>
 </context>
 <context>

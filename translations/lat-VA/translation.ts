@@ -89,6 +89,10 @@
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
         <translation>Extensio signi formularii (ezformtoken) activa non est, itaque nihil exsequitur.</translation>
     </message>
+    <message>
+        <source>Dataset export</source>
+        <translation>Exportatio collectionis datorum</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -228,8 +232,24 @@
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
-        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
-        <translation>expmcp sinit clientem IA, ut Claude Code, hanc institutionem per Model Context Protocol inspicere: optiones resolutas, contenta, classes, formulas, munera et acta. Cliens ipse servitrum incipit, in hac machina, pro uno aditu situs.</translation>
+        <source>HTTP transport</source>
+        <translation>Translatio HTTP</translation>
+    </message>
+    <message>
+        <source>On, with bearer token and Host/Origin check</source>
+        <translation>Activa, cum signo bearer et inspectione Host/Origin</translation>
+    </message>
+    <message>
+        <source>On without a bearer token</source>
+        <translation>Activa sine signo bearer</translation>
+    </message>
+    <message>
+        <source>Off ([TransportSettings] AllowHttp=false)</source>
+        <translation>Inactiva ([TransportSettings] AllowHttp=false)</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp clienti AI (cuilibet clienti MCP) permittit ut hanc institutionem per Model Context Protocol inspiciat: optiones resolutas, contenta, classes, formulas, munera et acta. Cliens ipse servitrum incipit, in hac machina, pro uno aditu situs.</translation>
     </message>
     <message>
         <source>Overview</source>
@@ -304,8 +324,8 @@
         <translation>Sarcinae: %count</translation>
     </message>
     <message>
-        <source>None found. Run composer install in extension/expmcp.</source>
-        <translation>Nullae inventae. composer install in extension/expmcp exsequere.</translation>
+        <source>None found. Run composer install in the installation root.</source>
+        <translation>Nihil inventum. Exsequere composer install in radice institutionis.</translation>
     </message>
     <message>
         <source>Server</source>
@@ -358,14 +378,6 @@
     <message>
         <source>Plain JSON</source>
         <translation>JSON simplex</translation>
-    </message>
-    <message>
-        <source>Server-Sent Events</source>
-        <translation>Eventus a servitro missi</translation>
-    </message>
-    <message>
-        <source>stateless</source>
-        <translation>sine statu</translation>
     </message>
     <message>
         <source>with sessions</source>
@@ -544,16 +556,16 @@
         <translation>Autoprobationem exsequi</translation>
     </message>
     <message>
-        <source>Connect from Claude Code</source>
-        <translation>Ex Claude Code coniungere</translation>
+        <source>Connect an MCP client</source>
+        <translation>Clientem MCP conectere</translation>
     </message>
     <message>
-        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
-        <translation>Unum ex his iussis in sessione Claude Code in hoc servitro exsequere, ut usor qui institutionem legere potest. Servitrum pro proiecto praesenti tantum inscribitur (--scope local), solum ad legendum per stdio incipit et statum aditus situs electi, dum currit, renuntiat.</translation>
+        <source>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>Sine clientem MCP tuum servitrum una ex his iussionibus incipere, in hoc servitro et ut usor qui institutionem legere potest. Servitrum per stdio solum ad legendum incipit et statum electi aditus situs refert.</translation>
     </message>
     <message>
-        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
-        <translation>Comproba iusso claude mcp list; remove iusso claude mcp remove, nomine subiuncto.</translation>
+        <source>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</source>
+        <translation>Quodque lemma lineam iussionis et idem servitrum ut configurationem clientis JSON ostendit. Quo haec configuratio eat a cliente MCP pendet.</translation>
     </message>
     <message>
         <source>For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.</source>
@@ -638,6 +650,265 @@
     <message>
         <source>yes</source>
         <translation>ita</translation>
+    </message>
+    <message>
+        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp sinit clientem IA, ut Claude Code, hanc institutionem per Model Context Protocol inspicere: optiones resolutas, contenta, classes, formulas, munera et acta. Cliens ipse servitrum incipit, in hac machina, pro uno aditu situs.</translation>
+    </message>
+    <message>
+        <source>None found. Run composer install in extension/expmcp.</source>
+        <translation>Nullae inventae. composer install in extension/expmcp exsequere.</translation>
+    </message>
+    <message>
+        <source>Server-Sent Events</source>
+        <translation>Eventus a servitro missi</translation>
+    </message>
+    <message>
+        <source>stateless</source>
+        <translation>sine statu</translation>
+    </message>
+    <message>
+        <source>Connect from Claude Code</source>
+        <translation>Ex Claude Code coniungere</translation>
+    </message>
+    <message>
+        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>Unum ex his iussis in sessione Claude Code in hoc servitro exsequere, ut usor qui institutionem legere potest. Servitrum pro proiecto praesenti tantum inscribitur (--scope local), solum ad legendum per stdio incipit et statum aditus situs electi, dum currit, renuntiat.</translation>
+    </message>
+    <message>
+        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
+        <translation>Comproba iusso claude mcp list; remove iusso claude mcp remove, nomine subiuncto.</translation>
+    </message>
+</context>
+<context>
+    <name>extension/mcp/dataset</name>
+    <message>
+        <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
+        <translation>Collectionem datorum anonymam huius institutionis ut sarcinam ZIP exportat: contenta quae fasciculus normarum seligit, omni valore attributi substituto nisi fasciculus normarum eum servat, cum classibus, sectionibus, statibus, linguis et muneribus. Exportatio solum legit; sarcinam sub directorio var scribit. Ab experimento sicco incipe: seligit et numerat, nihil scribit.</translation>
+    </message>
+    <message>
+        <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
+        <translation>Exportatio collectionis datorum inactiva est: [Dataset] AllowExport in expmcp.ini true non est.</translation>
+    </message>
+    <message>
+        <source>New export</source>
+        <translation>Nova exportatio</translation>
+    </message>
+    <message>
+        <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
+        <translation>Sarcina cum inventis effluxionis hinc numquam construitur. Inventum falsum in fasciculo normarum dimitte ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); solus operator in linea iussionum perlustrationem praeterire potest.</translation>
+    </message>
+    <message>
+        <source>Rule file</source>
+        <translation>Fasciculus normarum</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>deest</translation>
+    </message>
+    <message>
+        <source>Dry run</source>
+        <translation>Cursus siccus</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Exportare</translation>
+    </message>
+    <message>
+        <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
+        <translation>Quaeque petitio usque ad %seconds secunda laborat; cursus longior bulla Continuare continuatur. Sarcinae in %dir scribuntur et post %hours horas delentur.</translation>
+    </message>
+    <message>
+        <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
+        <translation>Nullus fasciculus normarum configuratus est. Fasciculos normarum quibus exportatio uti potest in [Dataset] RuleFiles[] fasciculi expmcp.ini enumera.</translation>
+    </message>
+    <message>
+        <source>Run %run</source>
+        <translation>Cursus %run</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>In progressu</translation>
+    </message>
+    <message>
+        <source>Package built</source>
+        <translation>Sarcina constructa</translation>
+    </message>
+    <message>
+        <source>Aborted</source>
+        <translation>Abruptum</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Defecit</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Modus</translation>
+    </message>
+    <message>
+        <source>leak findings allowed</source>
+        <translation>inventa effluxionis permissa</translation>
+    </message>
+    <message>
+        <source>Started from</source>
+        <translation>Inceptum ex</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>Phasis</translation>
+    </message>
+    <message>
+        <source>Last change</source>
+        <translation>Ultima mutatio</translation>
+    </message>
+    <message>
+        <source>%done of %total objects written, %percent% in all.</source>
+        <translation>Res scriptae: %done ex %total, omnino %percent%.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Pergere</translation>
+    </message>
+    <message>
+        <source>Estimated size</source>
+        <translation>Magnitudo aestimata</translation>
+    </message>
+    <message>
+        <source>Attributes in clear text</source>
+        <translation>Attributa in textu aperto</translation>
+    </message>
+    <message>
+        <source>Leak findings</source>
+        <translation>Inventa effluxionis</translation>
+    </message>
+    <message>
+        <source>Cut relations</source>
+        <translation>Relationes abscisae</translation>
+    </message>
+    <message>
+        <source>Rejected values</source>
+        <translation>Valores reiecti</translation>
+    </message>
+    <message>
+        <source>Download %file</source>
+        <translation>%file depromere</translation>
+    </message>
+    <message>
+        <source>The package %file is no longer in the package directory.</source>
+        <translation>Sarcina %file in directorio sarcinarum iam non est.</translation>
+    </message>
+    <message>
+        <source>Counts</source>
+        <translation>Numeri</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Numerus</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Attributes exported in clear text</source>
+        <translation>Attributa in textu aperto exportata</translation>
+    </message>
+    <message>
+        <source>Class</source>
+        <translation>Classis</translation>
+    </message>
+    <message>
+        <source>Attribute</source>
+        <translation>Attributum</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Res</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Causa</translation>
+    </message>
+    <message>
+        <source>Showing %shown of %total.</source>
+        <translation>Ostenduntur %shown ex %total.</translation>
+    </message>
+    <message>
+        <source>None: every attribute value was replaced.</source>
+        <translation>Nulla: omnis valor attributi substitutus est.</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Locus</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Genus</translation>
+    </message>
+    <message>
+        <source>Masked</source>
+        <translation>Velatum</translation>
+    </message>
+    <message>
+        <source>No leak findings.</source>
+        <translation>Nulla inventa effluxionis.</translation>
+    </message>
+    <message>
+        <source>From object</source>
+        <translation>Ex re</translation>
+    </message>
+    <message>
+        <source>To object</source>
+        <translation>Ad rem</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>Res</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Monita</translation>
+    </message>
+    <message>
+        <source>Recent runs</source>
+        <translation>Cursus recentes</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Exsequi</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Package</source>
+        <translation>Sarcina</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Depromere</translation>
+    </message>
+    <message>
+        <source>No export has been run yet.</source>
+        <translation>Nulla exportatio adhuc exsecuta est.</translation>
+    </message>
+    <message>
+        <source>A run id is 16 hexadecimal digits.</source>
+        <translation>ID cursus est 16 digiti hexadecimales.</translation>
+    </message>
+    <message>
+        <source>Choose a rule file from [Dataset] RuleFiles[].</source>
+        <translation>Fasciculum normarum ex [Dataset] RuleFiles[] elige.</translation>
+    </message>
+    <message>
+        <source>The export did not start.</source>
+        <translation>Exportatio non incepit.</translation>
+    </message>
+    <message>
+        <source>There is no export run %run.</source>
+        <translation>Nullus cursus exportationis %run est.</translation>
     </message>
 </context>
 <context>
@@ -785,6 +1056,22 @@
         <translation>Iterum resolvere</translation>
     </message>
     <message>
+        <source>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</source>
+        <translation>Valores infra ex expmcp.ini solo veniunt. In hoc aditu situs hae optiones adhuc ex vetere ezmcp.ini sumuntur et etiam valent:</translation>
+    </message>
+    <message>
+        <source>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</source>
+        <translation>Resolutio servitrum pro quoque aditu situs incipit et regulam mcp/console requirit. Ostenditur quod ultimo resolutum est.</translation>
+    </message>
+    <message>
+        <source>Not resolved yet</source>
+        <translation>Nondum resolutum</translation>
+    </message>
+    <message>
+        <source>outdated</source>
+        <translation>obsoletum</translation>
+    </message>
+    <message>
         <source>A result is kept for %seconds seconds, or until an INI file changes.</source>
         <translation>Exitus servatur per secundas %seconds, aut donec fasciculus INI mutatur.</translation>
     </message>
@@ -846,14 +1133,6 @@
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
         <translation>Omnia instrumenta quae servitrum inscribit, cum descriptione et schemate ingressus quae cliens IA accipit. Index ex servitro eiusque classibus instrumentorum legitur, itaque semper cum versione instituta congruit.</translation>
-    </message>
-    <message>
-        <source>Read-only, always registered</source>
-        <translation>Solum ad legendum, semper inscriptum</translation>
-    </message>
-    <message>
-        <source>Write, behind the write gate</source>
-        <translation>Scriptio, post portam scribendi</translation>
     </message>
     <message>
         <source>Registered on %siteaccess, %time</source>
@@ -1006,6 +1285,14 @@
     <message>
         <source>shown</source>
         <translation>ostensum</translation>
+    </message>
+    <message>
+        <source>Read-only, always registered</source>
+        <translation>Solum ad legendum, semper inscriptum</translation>
+    </message>
+    <message>
+        <source>Write, behind the write gate</source>
+        <translation>Scriptio, post portam scribendi</translation>
     </message>
 </context>
 <context>
