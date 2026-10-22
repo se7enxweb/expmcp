@@ -165,6 +165,40 @@ final class ExpMcpContentMetaWriteActionsTest extends TestCase
         }
     }
 
+    // ── set_section: section_scope ─────────────────────────────────────────
+
+    public function testAnUnknownSectionScopeIsRefusedBeforeAnyKernelCall(): void
+    {
+        try {
+            $this->call($this->tool(), 'setSection', null, 1, null, null, 'everything');
+            self::fail('no refusal');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString("Unknown section_scope 'everything'", $e->getMessage());
+        }
+        self::assertSame([], ExpMcpFakeKernel::$log);
+    }
+
+    public function testInheritedAndObjectNeedAKernelWithSectionScopes(): void
+    {
+        // the unit suite has no kernel, so eZSection::SCOPE_* is not defined: what an older kernel looks like
+        self::assertFalse(defined('eZSection::SCOPE_OBJECT'));
+        foreach (['inherited', 'object'] as $scope) {
+            try {
+                $this->call($this->tool(), 'setSection', null, 1, null, null, $scope);
+                self::fail("no refusal for {$scope}");
+            } catch (RuntimeException $e) {
+                self::assertStringContainsString("section_scope '{$scope}' needs a kernel", $e->getMessage());
+            }
+        }
+        // subtree, the default, goes on to the node check as before
+        try {
+            $this->call($this->tool(), 'setSection', null, 1, null, null, null);
+            self::fail('no refusal without a node');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('set_section needs "node_id"', $e->getMessage());
+        }
+    }
+
     // ── remove_archived_versions ───────────────────────────────────────────
 
     /** @return iterable<string, array{int, list<int>, list<int>}> */

@@ -37,7 +37,7 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Name` | `exponential-expmcp` | Server name reported in the MCP `initialize` handshake |
-| `Version` | `5.0.2` | Server version reported in the handshake |
+| `Version` | `5.1.0` | Server version reported in the handshake |
 | `SessionTtlSeconds` | `2592000` (30 days) | stdio: how long an idle MCP session lives. The SDK's default is an hour, after which every call of the session is refused ("Session not found or has expired."); with stdio there is one client per process that never initializes again, so the default never expires in practice. The HTTP transport uses `[TransportSettings] HttpSessionTtlSeconds` instead |
 | `ListPageSize` | `1000` | Tools per `tools/list` answer. Clients that follow `nextCursor` get every tool either way; some stop after the first page, and the library default (50) is below what the profile `all` registers |
 

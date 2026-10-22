@@ -118,7 +118,7 @@ class expMcpServerFactory
 
         $builder = Server::builder()
             ->setServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                             $this->setting( 'ServerSettings', 'Version', '5.0.2' ) )
+                             $this->setting( 'ServerSettings', 'Version', '5.1.0' ) )
             ->setCapabilities( new ServerCapabilities(
                 tools: true,
                 toolsListChanged: false,
@@ -1268,12 +1268,13 @@ class expMcpServerFactory
                 ?int $confirm_versions = null,
                 ?string $new_remote_id = null,
                 ?string $source_language = null,
-                ?array $attributes = null
+                ?array $attributes = null,
+                ?string $section_scope = null
             ) use ( $metaWrite, $answer ) {
                 return $answer( $metaWrite->run(
                     $action, $node_id, $object_id, $remote_id, $section_id, $state_id, $subtree,
                     $language, $value, $to_object_id, $version, $confirm, $confirm_nodes, $mode,
-                    $keep, $confirm_versions, $new_remote_id, $source_language, $attributes
+                    $keep, $confirm_versions, $new_remote_id, $source_language, $attributes, $section_scope
                 ) );
             },
             name: 'exp_content_meta_write'

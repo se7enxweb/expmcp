@@ -1,5 +1,6 @@
 # Upgrading expmcp
 
+- [Upgrading from 5.0.2 to 5.1.0](#upgrading-from-502-to-510)
 - [Upgrading from 5.0.1 to 5.0.2](#upgrading-from-501-to-502)
 - [Upgrading from 5.0.0 to 5.0.1](#upgrading-from-500-to-501)
 - [Upgrading from 4.0.0 to 5.0.0](#upgrading-from-400-to-500)
@@ -7,6 +8,16 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 5.0.2 to 5.1.0
+
+A feature release ([changelog](changelog/5.1.0.md)); no settings, policies or dependencies change.
+`exp_content_meta_write` `set_section` takes the optional argument `section_scope` (`subtree`,
+`inherited`, `object`). Without it nothing changes. `inherited` and `object` need an Exponential
+kernel that assigns sections by scope (`eZSection::SCOPE_*`); on an older kernel the tool refuses
+them and `subtree` still works. Copy the files, clear the caches (`rm -f var/cache/ini/*.php && php
+bin/php/ezcache.php --clear-all`) and reconnect the server in every MCP client, so it reads the new
+input schema.
 
 ## Upgrading from 5.0.1 to 5.0.2
 
