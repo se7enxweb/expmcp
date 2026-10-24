@@ -188,11 +188,11 @@
     <div class="a4-mcp-command">
         <span class="a4-badge is-info">{$item.siteaccess|wash}</span>
         <code id="mcp-connect-{$index}">{$item.command|wash}</code>
-        <button type="button" class="a4-btn a4-btn-small" hidden data-exp-mcp-copy="mcp-connect-{$index}" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}">{'Copy'|i18n( 'extension/mcp' )}</button>
+        <button type="button" class="a4-btn a4-btn-small" hidden data-exp-mcp-copy="mcp-connect-{$index}" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}" data-exp-mcp-copy-failed="{'Copy failed, press Ctrl+C'|i18n( 'extension/mcp' )|wash}">{'Copy'|i18n( 'extension/mcp' )}</button>
     </div>
     <div class="a4-mcp-command">
         <code id="mcp-connect-config-{$index}">{$item.config|wash}</code>
-        <button type="button" class="a4-btn a4-btn-small" hidden data-exp-mcp-copy="mcp-connect-config-{$index}" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}">{'Copy'|i18n( 'extension/mcp' )}</button>
+        <button type="button" class="a4-btn a4-btn-small" hidden data-exp-mcp-copy="mcp-connect-config-{$index}" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}" data-exp-mcp-copy-failed="{'Copy failed, press Ctrl+C'|i18n( 'extension/mcp' )|wash}">{'Copy'|i18n( 'extension/mcp' )}</button>
     </div>
     {/foreach}
     <p class="a4-meta a4-mcp-mt-3">{'Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.'|i18n( 'extension/mcp/dashboard' )}</p>

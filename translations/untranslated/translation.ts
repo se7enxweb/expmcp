@@ -23,6 +23,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Copy failed, press Ctrl+C</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>MCP server</source>
         <translation type="unfinished"></translation>
     </message>

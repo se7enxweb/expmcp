@@ -114,7 +114,7 @@
     {if $call.error}<div class="a4-notice is-bad"><p>{$call.error|wash}</p></div>{/if}
     {if $call.result}
     <div class="a4-actions">
-        <button type="button" class="a4-btn a4-btn-small" hidden data-exp-mcp-copy="mcp-console-output" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}">{'Copy the result'|i18n( 'extension/mcp/console' )}</button>
+        <button type="button" class="a4-btn a4-btn-small" hidden data-exp-mcp-copy="mcp-console-output" data-exp-mcp-copied="{'Copied'|i18n( 'extension/mcp' )|wash}" data-exp-mcp-copy-failed="{'Copy failed, press Ctrl+C'|i18n( 'extension/mcp' )|wash}">{'Copy the result'|i18n( 'extension/mcp/console' )}</button>
         {if is_set( $call.truncated )}<span class="a4-meta">{'The answer is long; only its beginning is shown.'|i18n( 'extension/mcp/console' )}</span>{/if}
     </div>
     <pre class="a4-pre" id="mcp-console-output">{$call.result|wash}</pre>
