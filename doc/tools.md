@@ -1,6 +1,6 @@
 # Tool reference
 
-expmcp 5.0.1 has **56 native tools**: 40 read tools (two of them, `exp_render` and
+expmcp 5.1.0 has **56 native tools**: 40 read tools (two of them, `exp_render` and
 `exp_dataset_export`, with side effects and off by default) and 16 write tools that exist only
 when the write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
@@ -2358,7 +2358,7 @@ Name the object with `node_id`, `object_id` or `remote_id`.
 
 | Action | Arguments | Kernel | Rights checked |
 |---|---|---|---|
-| `set_section` | `node_id`, `section_id`, `confirm_nodes`, `mode` | operation `content/updatesection` (always the node's subtree, as in the admin); job type `section` | `canAssignSection` and `canAssignSectionToObject` (section/assign) |
+| `set_section` | `node_id`, `section_id`, `section_scope`, `confirm_nodes`, `mode` | operation `content/updatesection`; job type `section`. `section_scope`: `subtree` (default, the node's subtree as in the admin), `inherited` (the node and the objects below it in the section its object has; a branch in another section keeps its section), `object` (the object only, no confirmation). `inherited` and `object` need a kernel with `eZSection::SCOPE_*` and are refused on an older one | `canAssignSection` and `canAssignSectionToObject` (section/assign) |
 | `set_state` | `state_id`, `subtree` (+ `node_id`, `confirm_nodes`, `mode`) | operation `content/updateobjectstate`; job type `state` | the state must be in the object's `allowed_assign_state_id_list` (state/assign) |
 | `remove_translation` | `language`, `confirm: true` | operation `content/removetranslation` | edit; never the last or the initial language |
 | `set_always_available` | `value` | operation `content/updatealwaysavailable` | edit |

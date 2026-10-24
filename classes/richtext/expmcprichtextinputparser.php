@@ -98,7 +98,9 @@ class expMcpRichTextInputParser extends eZOEInputParser
             // so a dry run compares equal to what a real run would store;
             // an unregistered URL keeps no url_id and compares as changed.
             $url = str_replace( array( '&amp;', '%28', '%29' ), array( '&', '(', ')' ), $url );
-            $registered = eZURL::fetchByUrl( $url );
+            // byte-exact where the kernel has it (registerURL() then looks up the same way): fetchByUrl() compares
+            // with the collation of the column and may return a row with another spelling
+            $registered = method_exists( 'eZURL', 'fetchExactByUrl' ) ? eZURL::fetchExactByUrl( $url ) : eZURL::fetchByUrl( $url );
             if ( $registered instanceof eZURL )
             {
                 $element->setAttribute( 'url_id', $registered->attribute( 'id' ) );

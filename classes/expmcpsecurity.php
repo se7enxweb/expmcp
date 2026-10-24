@@ -124,6 +124,74 @@ class expMcpSecurity
         } ) );
     }
 
+    /**
+     * The keys of site.ini [DatabaseSettings] that say which database a
+     * siteaccess reads. User and password are left out: two logins to the
+     * same database are the same data.
+     */
+    const DATABASE_KEYS = array( 'DatabaseImplementation', 'Server', 'Port', 'Socket', 'Database' );
+
+    /**
+     * Whether two siteaccesses read the same database, given the values of
+     * their site.ini [DatabaseSettings] (missing keys count as empty). A
+     * siteaccess without a database name is never the same as another one:
+     * the answer must not be "yes" because two settings are equally unknown.
+     *
+     * @param array $a [DatabaseSettings] of one siteaccess
+     * @param array $b [DatabaseSettings] of the other
+     */
+    public static function sameDatabase( array $a, array $b )
+    {
+        if ( trim( (string)( $a['Database'] ?? '' ) ) === '' || trim( (string)( $b['Database'] ?? '' ) ) === '' )
+        {
+            return false;
+        }
+        foreach ( self::DATABASE_KEYS as $key )
+        {
+            $left  = trim( (string)( $a[$key] ?? '' ) );
+            $right = trim( (string)( $b[$key] ?? '' ) );
+            if ( $key === 'Socket' )
+            {
+                // "disabled" is the kernel's way of saying "no socket"
+                $left  = $left === 'disabled' ? '' : $left;
+                $right = $right === 'disabled' ? '' : $right;
+            }
+            if ( $left !== $right )
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The siteaccesses of $siteAccesses that read the same database as the
+     * current one. The administration's console, self-test and settings view
+     * run tools as the signed-in administrator of ONE installation; a
+     * development host that serves several installations from one tree would
+     * otherwise let it read the others.
+     *
+     * @param string[] $siteAccesses
+     * @param array    $current      [DatabaseSettings] of the current siteaccess
+     * @param callable $settingsOf   siteaccess name => its [DatabaseSettings] (array)
+     * @return string[]
+     */
+    public static function sameDatabaseSiteAccesses( array $siteAccesses, array $current, callable $settingsOf )
+    {
+        $same = array();
+        foreach ( $siteAccesses as $siteAccess )
+        {
+            $settings = $settingsOf( $siteAccess );
+            if ( is_array( $settings ) && self::sameDatabase( $current, $settings ) )
+            {
+                $same[] = $siteAccess;
+            }
+        }
+
+        return $same;
+    }
+
     public function siteAccessAllowed( $siteAccess )
     {
         return in_array( $siteAccess, $this->allowedSiteAccesses(), true );

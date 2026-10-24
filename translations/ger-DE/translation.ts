@@ -55,6 +55,10 @@
         <translation>Der Siteaccess %siteaccess steht nicht auf der Freigabeliste der expmcp.ini.</translation>
     </message>
     <message>
+        <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
+        <translation>Der Siteaccess %siteaccess benutzt eine andere Datenbank als diese Administration; Konsole und Selbsttest laufen in seiner eigenen Administration.</translation>
+    </message>
+    <message>
         <source>The server process could not be started.</source>
         <translation>Der Serverprozess konnte nicht gestartet werden.</translation>
     </message>

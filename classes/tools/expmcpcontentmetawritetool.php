@@ -7,9 +7,11 @@
  *
  * Every action names one object (node_id, object_id or remote_id) and checks
  * the write account's rights the way the kernel view for it does. The
- * section always applies to a node's whole subtree (as content/action
- * does), and states can be set on a subtree; both need "confirm_nodes" above
- * one node and become a content job from SynchronousLimit nodes on.
+ * section applies to a node's whole subtree (as content/action does) unless
+ * "section_scope" says otherwise (inherited, object; needs a kernel with
+ * eZSection::SCOPE_*), and states can be set on a subtree; both need
+ * "confirm_nodes" above one node and become a content job from
+ * SynchronousLimit nodes on.
  */
 class expMcpContentMetaWriteTool extends expMcpToolBase
 {
@@ -23,8 +25,9 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
     public static function description()
     {
         return 'Changes the metadata of a content object. WRITES TO THE CMS. Name the object with node_id, '
-             . 'object_id or remote_id. Actions: "set_section" (section_id, applied to the node and its subtree '
-             . 'as in the admin; node_id required), "set_state" (state_id; "subtree": true with node_id for every '
+             . 'object_id or remote_id. Actions: "set_section" (section_id; node_id required; section_scope: '
+             . '"subtree" (default) the node and its subtree as in the admin, "inherited" the node and the objects '
+             . 'below it that have its section, not branches in another section, "object" the object only), "set_state" (state_id; "subtree": true with node_id for every '
              . 'object below), "remove_translation" (language, confirm: true), "add_translation" (language, '
              . 'optional source_language and attributes: publishes a new version with the copied translation), '
              . '"set_always_available" (value), "set_initial_language" (language), "set_remote_id" '
@@ -48,6 +51,8 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
                 'object_id'     => array( 'type' => 'integer', 'description' => 'The object by id.' ),
                 'remote_id'     => array( 'type' => 'string', 'description' => 'The object by remote id.' ),
                 'section_id'    => array( 'type' => 'integer', 'description' => 'set_section: the section.' ),
+                'section_scope' => array( 'type' => 'string', 'enum' => array( 'subtree', 'inherited', 'object' ), 'default' => 'subtree',
+                                          'description' => 'set_section: which objects below the node get the section too: subtree (all), inherited (those in the section the node\'s object has; a branch in another section keeps its section) or object (none).' ),
                 'state_id'      => array( 'type' => 'integer', 'description' => 'set_state: the object state.' ),
                 'subtree'       => array( 'type' => 'boolean', 'description' => 'set_state: every object below node_id too.' ),
                 'language'      => array( 'type' => 'string', 'description' => 'remove_translation / set_initial_language / add_translation: language code, e.g. ger-DE.' ),
@@ -74,11 +79,12 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
     public function run( $action, $node_id = null, $object_id = null, $remote_id = null, $section_id = null, $state_id = null,
                          $subtree = null, $language = null, $value = null, $to_object_id = null, $version = null,
                          $confirm = null, $confirm_nodes = null, $mode = null, $keep = null, $confirm_versions = null,
-                         $new_remote_id = null, $source_language = null, $attributes = null )
+                         $new_remote_id = null, $source_language = null, $attributes = null, $section_scope = null )
     {
         return $this->guard( function () use ( $action, $node_id, $object_id, $remote_id, $section_id, $state_id, $subtree,
                                                $language, $value, $to_object_id, $version, $confirm, $confirm_nodes, $mode,
-                                               $keep, $confirm_versions, $new_remote_id, $source_language, $attributes ) {
+                                               $keep, $confirm_versions, $new_remote_id, $source_language, $attributes,
+                                               $section_scope ) {
             try
             {
                 $this->assertWritable( (string)$action );
@@ -94,7 +100,7 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
                 switch ( $action )
                 {
                     case 'set_section':
-                        return $this->setSection( $node, $section_id, $confirm_nodes, $mode );
+                        return $this->setSection( $node, $section_id, $confirm_nodes, $mode, $section_scope );
                     case 'set_state':
                         return $this->setState( $object, $node, $state_id, (bool)$subtree, $confirm_nodes, $mode );
                     case 'remove_translation':
@@ -133,8 +139,17 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
 
     // ── actions ──────────────────────────────────────────────────────────────
 
-    private function setSection( $node, $sectionId, $confirm, $mode )
+    private function setSection( $node, $sectionId, $confirm, $mode, $scope = null )
     {
+        $scope = $scope === null || $scope === '' ? 'subtree' : (string)$scope;
+        if ( !in_array( $scope, array( 'subtree', 'inherited', 'object' ), true ) )
+        {
+            throw new RuntimeException( "Unknown section_scope '{$scope}': use subtree, inherited or object." );
+        }
+        if ( $scope !== 'subtree' && !defined( 'eZSection::SCOPE_OBJECT' ) )
+        {
+            throw new RuntimeException( "section_scope '{$scope}' needs a kernel that assigns sections by scope (eZSection::SCOPE_*); this one assigns the whole subtree only." );
+        }
         if ( !$node instanceof eZContentObjectTreeNode )
         {
             throw new RuntimeException( 'set_section needs "node_id": the section is set on a node and its subtree.' );
@@ -153,23 +168,45 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
                 $this->writeGuard->login(), (string)$section->attribute( 'name' ), (int)$node->attribute( 'node_id' ) ) );
         }
 
-        $size = expMcpContentJobTool::subtreeSize( $node );
+        // object: one node; inherited: at most the subtree (branches in another section are left out)
+        $size = $scope === 'object' ? 1 : expMcpContentJobTool::subtreeSize( $node );
         $refused = $this->confirmNodes( 'set_section', $node, $size, $confirm );
         if ( $refused !== null )
         {
             return $refused;
         }
         $nodeId = (int)$node->attribute( 'node_id' );
-        $result = expMcpContentJobTool::runOrJob( 'section', array( 'node_id' => $nodeId, 'section_id' => $sectionId ), $mode, $user,
-            static function () use ( $nodeId, $sectionId ) {
-                expMcpLocationWriteTool::operation( 'updatesection', array( 'node_id' => $nodeId, 'selected_section_id' => $sectionId ),
-                    static function () use ( $nodeId, $sectionId ) { return eZContentOperationCollection::updateSection( $nodeId, $sectionId ); } );
+        $jobParams = array( 'node_id' => $nodeId, 'section_id' => $sectionId );
+        $opParams  = array( 'node_id' => $nodeId, 'selected_section_id' => $sectionId );
+        $oldSectionId = false;
+        if ( $scope !== 'subtree' )
+        {
+            $jobParams['scope'] = $opParams['scope'] = $scope;
+            if ( $scope === 'inherited' )
+            {
+                $oldSectionId = $opParams['old_section_id'] = (int)$object->attribute( 'section_id' );
+            }
+        }
+        $result = expMcpContentJobTool::runOrJob( 'section', $jobParams, $mode, $user,
+            static function () use ( $nodeId, $sectionId, $opParams, $scope, $oldSectionId ) {
+                expMcpLocationWriteTool::operation( 'updatesection', $opParams,
+                    static function () use ( $nodeId, $sectionId, $scope, $oldSectionId ) {
+                        return $scope === 'subtree'
+                            ? eZContentOperationCollection::updateSection( $nodeId, $sectionId )
+                            : eZContentOperationCollection::updateSection( $nodeId, $sectionId, true, $scope, $oldSectionId );
+                    } );
 
                 return array( 'performed' => true );
             } );
 
-        return $this->finish( 'set_section', $result + array( 'section_id' => $sectionId, 'nodes' => $size ),
-            array( (int)$object->attribute( 'id' ) ), array( 'node_id' => $nodeId, 'section_id' => $sectionId, 'nodes' => $size ) );
+        $details = array( 'node_id' => $nodeId, 'section_id' => $sectionId, 'nodes' => $size );
+        if ( $scope !== 'subtree' )
+        {
+            $details['section_scope'] = $scope;
+        }
+
+        return $this->finish( 'set_section', $result + array( 'section_id' => $sectionId, 'nodes' => $size, 'section_scope' => $scope ),
+            array( (int)$object->attribute( 'id' ) ), $details );
     }
 
     private function setState( eZContentObject $object, $node, $stateId, $subtree, $confirm, $mode )

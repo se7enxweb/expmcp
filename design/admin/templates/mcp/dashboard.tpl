@@ -16,7 +16,7 @@
     <li class="a4-figure{if $tools.error} is-bad{/if}"><strong>{$tools.profile|wash}</strong><span>{'Tool profile, %count tools'|i18n( 'extension/mcp/dashboard',, hash( '%count', sum( $tool_counts.active_read, $tool_counts.active_write ) ) )|wash}</span></li>
     <li class="a4-figure{if $allowed|count|eq( 0 )} is-bad{/if}"><strong>{$allowed|count}</strong><span>{'Allowed siteaccesses'|i18n( 'extension/mcp/dashboard' )}</span></li>
     <li class="a4-figure{if $gate.ini} is-warn{else} is-ok{/if}"><strong>{if $gate.ini}{'%met of 3'|i18n( 'extension/mcp/dashboard',, hash( '%met', cond( $gate.transport, 2, 1 ) ) )}{else}{'Closed'|i18n( 'extension/mcp/dashboard' )}{/if}</strong><span>{if $gate.ini}{'Write gate conditions met'|i18n( 'extension/mcp/dashboard' )}{else}{'Write gate'|i18n( 'extension/mcp/dashboard' )}{/if}</span></li>
-    <li class="a4-figure{if $selftest|not} is-warn{elseif $selftest.passed} is-ok{else} is-bad{/if}"><strong>{if $selftest|not}&ndash;{elseif $selftest.passed}{'Passed'|i18n( 'extension/mcp/dashboard' )}{else}{'Failed'|i18n( 'extension/mcp/dashboard' )}{/if}</strong><span>{'Last self-test'|i18n( 'extension/mcp/dashboard' )}</span></li>
+    <li class="a4-figure{if $selftest}{if $selftest.passed} is-ok{else} is-bad{/if}{else} is-warn{/if}"><strong>{if $selftest}{if $selftest.passed}{'Passed'|i18n( 'extension/mcp/dashboard' )}{else}{'Failed'|i18n( 'extension/mcp/dashboard' )}{/if}{else}&ndash;{/if}</strong><span>{'Last self-test'|i18n( 'extension/mcp/dashboard' )}</span></li>
 </ul>
 </section>
 

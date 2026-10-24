@@ -55,6 +55,10 @@
         <translation>The siteaccess %siteaccess is not on the allowlist of expmcp.ini.</translation>
     </message>
     <message>
+        <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
+        <translation>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</translation>
+    </message>
+    <message>
         <source>The server process could not be started.</source>
         <translation>The server process could not be started.</translation>
     </message>
