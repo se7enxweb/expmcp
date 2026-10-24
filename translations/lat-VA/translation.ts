@@ -58,6 +58,10 @@
         <translation>Aditus situs %siteaccess in indice permissorum fasciculi expmcp.ini non est.</translation>
     </message>
     <message>
+        <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
+        <translation>Aditus situs %siteaccess alia basi datorum utitur quam haec administratio; consolatorium eius et probatio sui in sua ipsius administratione exsequuntur.</translation>
+    </message>
+    <message>
         <source>The server process could not be started.</source>
         <translation>Processus servitri incipi non potuit.</translation>
     </message>

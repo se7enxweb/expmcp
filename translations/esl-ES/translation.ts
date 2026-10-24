@@ -55,6 +55,10 @@
         <translation>El acceso al sitio %siteaccess no está en la lista de permitidos de expmcp.ini.</translation>
     </message>
     <message>
+        <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
+        <translation>El acceso al sitio %siteaccess usa una base de datos distinta de la de esta administración; su consola y su autocomprobación se ejecutan en su propia administración.</translation>
+    </message>
+    <message>
         <source>The server process could not be started.</source>
         <translation>No se ha podido iniciar el proceso del servidor.</translation>
     </message>

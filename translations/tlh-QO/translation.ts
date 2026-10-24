@@ -58,6 +58,10 @@
         <translation>expmcp.ini ghItlh chaw&apos;meH tetlhDaq %siteaccess yoS lojmIt tu&apos;lu&apos;be&apos;.</translation>
     </message>
     <message>
+        <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
+        <translation>loHmeH jIHvam De&apos; qawHaq lo&apos;be&apos; %siteaccess yoS lojmIt; latlh De&apos; qawHaq lo&apos;. loHmeH jIHDajDaq SeHlawDaj nIteb waHghachDaj je Qap.</translation>
+    </message>
+    <message>
         <source>The server process could not be started.</source>
         <translation>jabwI&apos; Qu&apos; taghlu&apos;be&apos;.</translation>
     </message>

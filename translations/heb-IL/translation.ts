@@ -57,6 +57,10 @@
         <translation>גישת האתר %siteaccess אינה ברשימת ההיתרים של expmcp.ini.</translation>
     </message>
     <message>
+        <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
+        <translation>גישת האתר %siteaccess משתמשת במסד נתונים אחר מזה של ממשק ניהול זה; המסוף והבדיקה העצמית שלה פועלים בממשק הניהול שלה.</translation>
+    </message>
+    <message>
         <source>The server process could not be started.</source>
         <translation>לא ניתן היה להפעיל את תהליך השרת.</translation>
     </message>
