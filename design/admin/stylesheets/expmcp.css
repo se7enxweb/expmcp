@@ -46,6 +46,9 @@
     border: 1px solid var(--a4-line); border-radius: var(--a4-radius-s); background-color: var(--a4-code-bg); color: var(--a4-code-ink);
     font-family: var(--a4-mono); font-size: var(--a4-text-s); white-space: pre-wrap; word-break: break-all;
 }
+/* The hidden textarea of the execCommand('copy') fallback (expmcp.js): .a4-sr-only's nowrap would collapse the
+   indentation and line breaks of the copied text */
+.a4-sr-only.a4-mcp-copy-area { white-space: pre; }
 
 /* Checks (write gate): a dot per condition */
 .a4-mcp-page .a4-mcp-checks { margin: 0; padding: 0; list-style: none; }

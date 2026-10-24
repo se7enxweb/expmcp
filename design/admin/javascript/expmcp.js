@@ -32,7 +32,7 @@
         var copied = false;
         area.value = text;
         area.setAttribute('readonly', '');
-        area.className = 'a4-sr-only';
+        area.className = 'a4-sr-only a4-mcp-copy-area';
         try {
             document.body.appendChild(area);
             area.select();
