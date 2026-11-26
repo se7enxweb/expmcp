@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<software>
+    <metadata>
+        <name>expmcp: MCP server for Exponential</name>
+        <version>5.1.0</version>
+        <copyright>Copyright (C) 2026 the expmcp contributors. All rights reserved.</copyright>
+        <license>GNU General Public License v2.0 (or any later version)</license>
+        <info_url>https://github.com/ekked/expmcp</info_url>
+        <summary>MCP server exposing the Exponential kernel as agent tools (stdio + streamable HTTP), with the admin module Setup &gt; MCP</summary>
+
+        <software>
+            <uses>
+                <name>mcp/sdk (the official PHP SDK of the Model Context Protocol)</name>
+                <license>Apache License 2.0 (parts MIT License)</license>
+                <copyright>Copyright (c) the Model Context Protocol PHP SDK contributors (Christopher Hertel, Kyrian Obikwelu, Tobias Nyholm and others)</copyright>
+                <info_url>https://github.com/modelcontextprotocol/php-sdk</info_url>
+                <version>0.8.1</version>
+            </uses>
+            <uses>
+                <name>Opis JSON Schema (with opis/string, opis/uri)</name>
+                <license>Apache License 2.0</license>
+                <copyright>Copyright (c) Zindex Software</copyright>
+                <info_url>https://opis.io/json-schema</info_url>
+                <version>json-schema 2.6.0, string 2.1.0, uri 1.1.0</version>
+            </uses>
+            <uses>
+                <name>phpDocumentor ReflectionDocBlock, TypeResolver, ReflectionCommon</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2010 Mike van Riel</copyright>
+                <info_url>https://www.phpdoc.org/</info_url>
+                <version>ReflectionDocBlock 5.6.7, TypeResolver 1.12.0, ReflectionCommon 2.2.0</version>
+            </uses>
+            <uses>
+                <name>Symfony Uid (with symfony/polyfill-uuid)</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2020-present Fabien Potencier</copyright>
+                <info_url>https://symfony.com/components/Uid</info_url>
+                <version>uid 8.1.8, polyfill-uuid 1.43.0</version>
+            </uses>
+            <uses>
+                <name>PHP-HTTP Discovery</name>
+                <license>MIT License</license>
+                <copyright>Copyright (c) 2015-2016 PHP HTTP Team</copyright>
+                <info_url>https://php-http.org/</info_url>
+                <version>1.20.0</version>
+            </uses>
+        </software>
+    </metadata>
+</software>
