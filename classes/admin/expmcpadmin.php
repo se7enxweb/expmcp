@@ -375,7 +375,7 @@ class expMcpAdmin
             'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
             'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '6.4.0' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '7.0.0' ),
             'endpoint'  => self::endpointInfo(),
         );
     }

@@ -57,7 +57,7 @@ final class ExpMcpProtocolTest extends TestCase
 
         self::assertSame($expected, $answers[1]['result']['protocolVersion'] ?? null);
         self::assertSame('exponential-expmcp', $answers[1]['result']['serverInfo']['name']);
-        self::assertSame('6.4.0', $answers[1]['result']['serverInfo']['version']);
+        self::assertSame('7.0.0', $answers[1]['result']['serverInfo']['version']);
         self::assertArrayHasKey('tools', $answers[1]['result']['capabilities']);
         self::assertArrayNotHasKey('resources', $answers[1]['result']['capabilities']);
         self::assertArrayNotHasKey('prompts', $answers[1]['result']['capabilities']);

@@ -1,6 +1,6 @@
 # Upgrading expmcp
 
-- [Upgrading from 6.3.0 to 6.4.0](#upgrading-from-630-to-640)
+- [Upgrading from 6.3.0 to 7.0.0](#upgrading-from-630-to-700)
 - [Upgrading from 6.2.0 to 6.3.0](#upgrading-from-620-to-630)
 - [Upgrading from 6.1.0 to 6.2.0](#upgrading-from-610-to-620)
 - [Upgrading from 6.0.0 to 6.1.0](#upgrading-from-600-to-610)
@@ -14,7 +14,7 @@
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
 
-## Upgrading from 6.3.0 to 6.4.0
+## Upgrading from 6.3.0 to 7.0.0
 
 **`mcp/sdk` 0.9.** expmcp requires `mcp/sdk` `~0.9.0`; this closes advisory GHSA-f4rf-6ghj-mhr6 of 0.8.x. Nothing
 changes in tools, policies, tokens, tables or INI settings.
