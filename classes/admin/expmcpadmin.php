@@ -321,7 +321,9 @@ class expMcpAdmin
     }
 
     /**
-     * The write gate's three conditions, as the server checks them.
+     * The write gates, as the servers check them: stdio needs the ini switch
+     * and the flag, http needs AllowWrite and AllowHttpWrite and serves token
+     * callers only.
      */
     public static function writeGate()
     {
@@ -334,9 +336,33 @@ class expMcpAdmin
             'flag'              => false,
             'transport'         => $transport === 'stdio',
             'transport_name'    => $transport,
+            'http_ini'          => self::setting( 'Security', 'AllowHttpWrite', 'false' ) === 'true',
+            'http_open'         => $iniAllows && self::setting( 'Security', 'AllowHttpWrite', 'false' ) === 'true',
             'write_user'        => trim( (string)self::setting( 'Security', 'WriteUserLogin', '' ) ),
             'open'              => false,
+            'audit_store'       => self::auditStoreState(),
         );
+    }
+
+    /**
+     * The audit table as the write gate panel shows it: "present", or what
+     * a missing table means for writes under [Audit] RequireAuditStore, or
+     * "unknown (database not reachable)".
+     */
+    public static function auditStoreState()
+    {
+        $missing = expMcpServerFactory::missingTablesOrNull();
+        if ( $missing === null )
+        {
+            return 'unknown (database not reachable)';
+        }
+        if ( !in_array( 'expmcp_audit', $missing, true ) )
+        {
+            return 'present';
+        }
+        return strtolower( trim( (string)self::setting( 'Audit', 'RequireAuditStore', 'true' ) ) ) === 'false'
+            ? 'audit store missing: writes may run unrecorded'
+            : 'audit store missing: writes are refused';
     }
 
     public static function transportInfo()
@@ -349,7 +375,23 @@ class expMcpAdmin
             'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
             'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '5.1.0' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '6.4.0' ),
+            'endpoint'  => self::endpointInfo(),
+        );
+    }
+
+    /**
+     * The web endpoint (module view mcp/endpoint) of the current siteaccess:
+     * on or off, the accepted hosts and its address.
+     */
+    public static function endpointInfo()
+    {
+        $ini = self::ini();
+
+        return array(
+            'enabled'       => expMcpSettings::flag( $ini, 'HttpEndpoint', 'Enabled', false ),
+            'allowed_hosts' => expMcpSettings::listSetting( $ini, 'HttpEndpoint', 'AllowedHosts' ),
+            'address'       => '/' . self::currentSiteAccess() . '/mcp/endpoint',
         );
     }
 

@@ -10,7 +10,7 @@ class expmcpInfo
     {
         return array(
             'Name'      => 'expmcp: MCP server for Exponential',
-            'Version'   => "5.1.0",
+            'Version'   => "6.4.0",
             'Copyright' => "Copyright (C) 2026 the expmcp contributors. All rights reserved.",
             'License'   => "GNU General Public License v2.0 (or any later version)",
             'Info_url'  => 'https://github.com/ekked/expmcp',

@@ -377,6 +377,26 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Web endpoint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Endpoint hosts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>None: every host is refused ([HttpEndpoint] AllowedHosts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Responses</source>
         <translation type="unfinished"></translation>
     </message>

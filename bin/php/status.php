@@ -83,6 +83,8 @@ $row( 'HTTP', !$t['allow_http']
     ? 'off ([TransportSettings] AllowHttp=false)'
     : $t['host'] . ':' . $t['port'] . $t['path'] . ', plain JSON, with sessions'
       . ( $t['http_token'] ? ', bearer token required' : ', NO token' ) );
+$row( 'Web endpoint', ( $t['endpoint']['enabled'] ? 'on' : 'off ([HttpEndpoint] Enabled=false)' ) . ', ' . $t['endpoint']['address'] );
+$row( 'Endpoint hosts', $t['endpoint']['allowed_hosts'] ? implode( ', ', $t['endpoint']['allowed_hosts'] ) : 'none, every host is refused' );
 $cli->output();
 $c = $report['compatibility'];
 $cli->output( 'Compatibility with ezmcp 0.2.0' );
@@ -108,6 +110,7 @@ $cli->output( 'Write gate (all three must hold)' );
 $row( '1 AllowWrite=true', $g['ini'] ? 'met' : 'not met (AllowWrite=' . $g['ini_value'] . ')' );
 $row( '2 --allow-write', 'given per process' );
 $row( '3 stdio transport', $g['transport'] ? 'met' : 'not met (default ' . $g['transport_name'] . ')' );
+$row( 'Audit store', $g['audit_store'] );
 $row( 'Write account', $g['write_user'] !== '' ? $g['write_user'] : 'none' );
 $cli->output();
 $cli->output( 'Log' );

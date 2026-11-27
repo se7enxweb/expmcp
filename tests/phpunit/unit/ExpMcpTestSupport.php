@@ -17,7 +17,7 @@ final class ExpMcpTestSupport
         }
         if (class_exists(\Mcp\Server::class)) {
             foreach (['expmcppresenter', 'expmcpreferencehandler', 'expmcpservicetoolhandler', 'expmcpsdklogger',
-                      'expmcphttpgate', 'expmcphttptransport', 'expmcpserverfactory'] as $class) {
+                      'expmcphttpgate', 'expmcphttptransport', 'expmcpprincipal', 'expmcpprincipalregistry', 'expmcpserverfactory'] as $class) {
                 require_once $dir . '/classes/' . $class . '.php';
             }
         }

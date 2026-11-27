@@ -57,7 +57,7 @@ final class ExpMcpProtocolTest extends TestCase
 
         self::assertSame($expected, $answers[1]['result']['protocolVersion'] ?? null);
         self::assertSame('exponential-expmcp', $answers[1]['result']['serverInfo']['name']);
-        self::assertSame('5.1.0', $answers[1]['result']['serverInfo']['version']);
+        self::assertSame('6.4.0', $answers[1]['result']['serverInfo']['version']);
         self::assertArrayHasKey('tools', $answers[1]['result']['capabilities']);
         self::assertArrayNotHasKey('resources', $answers[1]['result']['capabilities']);
         self::assertArrayNotHasKey('prompts', $answers[1]['result']['capabilities']);
@@ -137,11 +137,12 @@ final class ExpMcpProtocolTest extends TestCase
             ExpMcpTestSupport::call(1, 'exp_content_get'),
         ]);
 
-        // The SDK cannot tie the refusal to a request it did not accept, so
-        // the error carries no id; nothing else is sent, the tool never runs.
-        self::assertSame(['_other' => [[
+        // Since mcp/sdk 0.9 the refusal carries the id of the request; nothing
+        // else is sent, the tool never runs.
+        self::assertSame(['_other' => [], 1 => [
             'jsonrpc' => '2.0',
+            'id'      => 1,
             'error'   => ['code' => -32600, 'message' => 'A valid session id is REQUIRED for non-initialize requests.'],
-        ]]], $answers);
+        ]], $answers);
     }
 }

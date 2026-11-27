@@ -22,6 +22,25 @@ class expMcpIdentity
     }
 
     /**
+     * The account a user-dependent read runs as: the user of the current
+     * token principal, otherwise the service account (serviceLogin()). A
+     * legacy or shared principal, or no principal at all, keeps the service
+     * account.
+     *
+     * @return string a login, '' for the anonymous user.
+     */
+    public static function readLogin( eZINI $ini )
+    {
+        $principal = class_exists( 'expMcpPrincipal' ) ? expMcpPrincipal::current() : null;
+        if ( $principal !== null && $principal->isToken() )
+        {
+            return $principal->login();
+        }
+
+        return self::serviceLogin( $ini );
+    }
+
+    /**
      * The account for $login; the anonymous user for ''.
      *
      * @throws RuntimeException when the login does not exist or cannot sign in.
@@ -61,10 +80,30 @@ class expMcpIdentity
      */
     public static function runAs( $login, callable $fn )
     {
-        $user     = self::user( (string)$login );
-        $previous = $GLOBALS['eZUserGlobalInstance_'] ?? null;
-        $id       = (int)$user->attribute( 'contentobject_id' );
-        $saved    = array_key_exists( "eZUserGlobalInstance_{$id}", $GLOBALS ) ? array( $GLOBALS["eZUserGlobalInstance_{$id}"] ) : null;
+        $saved = self::installUser( self::user( (string)$login ) );
+        try
+        {
+            return $fn( $GLOBALS['eZUserGlobalInstance_'] );
+        }
+        finally
+        {
+            self::restoreUser( $saved );
+        }
+    }
+
+    /**
+     * Makes $user the current user of this process through the kernel's
+     * user globals only, never through the session. Returns what
+     * restoreUser() needs to put the previous state back exactly.
+     */
+    public static function installUser( eZUser $user ): array
+    {
+        $id    = (int)$user->attribute( 'contentobject_id' );
+        $saved = array(
+            'id'       => $id,
+            'previous' => array_key_exists( 'eZUserGlobalInstance_', $GLOBALS ) ? array( $GLOBALS['eZUserGlobalInstance_'] ) : null,
+            'own'      => array_key_exists( "eZUserGlobalInstance_{$id}", $GLOBALS ) ? array( $GLOBALS["eZUserGlobalInstance_{$id}"] ) : null,
+        );
 
         // eZContentObject remembers canRead()/canEdit() on the object, and the
         // kernel keeps the objects in an in-memory cache for the life of the
@@ -73,29 +112,32 @@ class expMcpIdentity
         self::clearObjectCache();
         $GLOBALS['eZUserGlobalInstance_']      = $user;
         $GLOBALS["eZUserGlobalInstance_{$id}"] = $user;
-        try
+
+        return $saved;
+    }
+
+    /**
+     * Undoes one installUser().
+     */
+    public static function restoreUser( array $saved ): void
+    {
+        self::clearObjectCache();
+        $id = (int)$saved['id'];
+        if ( $saved['previous'] === null )
         {
-            return $fn( $user );
+            unset( $GLOBALS['eZUserGlobalInstance_'] );
         }
-        finally
+        else
         {
-            self::clearObjectCache();
-            if ( $previous === null )
-            {
-                unset( $GLOBALS['eZUserGlobalInstance_'] );
-            }
-            else
-            {
-                $GLOBALS['eZUserGlobalInstance_'] = $previous;
-            }
-            if ( $saved === null )
-            {
-                unset( $GLOBALS["eZUserGlobalInstance_{$id}"] );
-            }
-            else
-            {
-                $GLOBALS["eZUserGlobalInstance_{$id}"] = $saved[0];
-            }
+            $GLOBALS['eZUserGlobalInstance_'] = $saved['previous'][0];
+        }
+        if ( $saved['own'] === null )
+        {
+            unset( $GLOBALS["eZUserGlobalInstance_{$id}"] );
+        }
+        else
+        {
+            $GLOBALS["eZUserGlobalInstance_{$id}"] = $saved['own'][0];
         }
     }
 

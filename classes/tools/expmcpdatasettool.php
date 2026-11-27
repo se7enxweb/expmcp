@@ -154,11 +154,12 @@ class expMcpDatasetTool extends expMcpToolBase
      */
     protected function exportActor()
     {
-        if ( $this->writeGuard instanceof expMcpWriteGuard )
+        $guard = $this->callerGuard();
+        if ( $guard !== null )
         {
-            return (string)$this->writeGuard->login();
+            return (string)$guard->login();
         }
-        $login = (string)expMcpIdentity::serviceLogin( $this->ini );
+        $login = (string)expMcpIdentity::readLogin( $this->ini );
 
         return $login === '' ? 'anonymous' : $login;
     }
@@ -1141,11 +1142,12 @@ class expMcpDatasetTool extends expMcpToolBase
      */
     protected function exportPolicyRefusal()
     {
-        if ( $this->writeGuard instanceof expMcpWriteGuard )
+        $guard = $this->callerGuard();
+        if ( $guard !== null )
         {
             try
             {
-                $this->writeGuard->assertPolicy( 'mcp', 'dataset_export' );
+                $guard->assertPolicy( 'mcp', 'dataset_export' );
             }
             catch ( RuntimeException $e )
             {
@@ -1155,7 +1157,7 @@ class expMcpDatasetTool extends expMcpToolBase
             return null;
         }
 
-        $login  = expMcpIdentity::serviceLogin( $this->ini );
+        $login  = expMcpIdentity::readLogin( $this->ini );
         $access = expMcpIdentity::runAs( $login, static function ( eZUser $user ) {
             return $user->hasAccessTo( 'mcp', 'dataset_export' );
         } );

@@ -11,7 +11,7 @@
  */
 class expMcpAuditBranch implements expAuditTaxonomyBranch
 {
-    /** Every action a write tool audits (expMcpWriteGuard::audit()). */
+    /** Every action a write tool audits (expMcpWriteGuard::audit()) and the token management actions (expMcpTokenAudit). */
     const ACTIONS = array(
         'content.create', 'content.update', 'content.delete',
         'cache.clear', 'autoload.regen',
@@ -28,6 +28,7 @@ class expMcpAuditBranch implements expAuditTaxonomyBranch
         'role.assign', 'role.unassign', 'role.add_policy', 'role.remove_policy', 'role.create_role',
         'job.create', 'job.cancel',
         'service.call',
+        'token.create', 'token.rotate', 'token.revoke', 'token.reauth_refused',
     );
 
     public function events()

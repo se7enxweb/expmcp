@@ -50,7 +50,7 @@ other PHP dependency. Require it in the root `composer.json` and install
 there:
 
 ```bash
-composer require mcp/sdk:~0.8.1
+composer require mcp/sdk:~0.9.0
 composer install
 ```
 
@@ -145,7 +145,7 @@ missing at every start:
 ```
 INFO      Read-only: the --allow-write command line flag was not given
 INFO      Read-only: [Security] AllowWrite is not "true" in expmcp.ini
-INFO      Read-only: the http transport cannot authenticate callers, so writes are confined to stdio
+INFO      Read-only: [Security] AllowHttpWrite is not "true" in expmcp.ini (over http writes are open to per-agent token callers only)
 ```
 
 A read-only server registers no write tool. `exp_system_info` lists each
@@ -238,7 +238,7 @@ php extension/expmcp/tests/probe_stdio.php --siteaccess=<siteaccess>
 ## HTTP: the server does not start
 
 ```
-expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and preferably [TransportSettings] HttpToken; it is reachable by every local process and, without the Host/Origin check, by web pages in a browser. The stdio transport needs neither.
+expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and use per-agent tokens; it is reachable by every local process and, without the Host/Origin check, by web pages in a browser. The stdio transport needs neither.
 ```
 
 The HTTP transport is off by default. Set, in your override:
@@ -246,12 +246,13 @@ The HTTP transport is off by default. Set, in your override:
 ```ini
 [TransportSettings]
 AllowHttp=true
-HttpToken=<a long random string>
 ```
 
-Without `HttpToken` the server starts, but warns on stderr and in the log:
-`HTTP transport without [TransportSettings] HttpToken; every local process
-can call the tools.`
+and send an agent token with every request ([security.md](security.md#agent-tokens)).
+The shared `HttpToken` is deprecated and read-only. Without it the server starts,
+but warns on stderr and in the log: `HTTP transport without [TransportSettings]
+HttpToken: requests without any token are still admitted as legacy callers, so
+every local process can call the tools.`
 
 ## HTTP: 401 or 403
 
@@ -261,7 +262,7 @@ The gate in front of the HTTP endpoint answers with a JSON-RPC error body:
 |---|---|---|
 | 403 | `Host not allowed.` | The host of the `Host` header is not on `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`, `[::1]`). Behind a proxy: pass a `Host` header that is on the list, or add the name |
 | 403 | `Origin not allowed.` | The request carries an `Origin` header that is not on `[TransportSettings] AllowedOrigins[]` (empty by default), typically a web page in a browser |
-| 401 | `A valid bearer token is required.` | `HttpToken` is set and the request has no `Authorization: Bearer <token>`, or a different one |
+| 401 | `A valid bearer token is required.` | The bearer token is missing, malformed, unknown, revoked or expired, its user is missing or disabled, or (with `HttpToken` set) a request carries none or a different one. The log names the reason and the token's prefix; a valid token whose user lacks the policy `mcp/use` gets 403 |
 | 404 | `Not found. The MCP endpoint is /mcp.` | The token and host were fine, the path is not `[TransportSettings] Path` |
 | 400 | `More than one Host header.`, `More than one Content-Length header.`, `Malformed ...` | The listener could not read the request; nothing reached a tool |
 | 408 | `Request incomplete.`, `Request body incomplete.` | The request did not arrive completely within 10 seconds |
@@ -305,6 +306,39 @@ days; the SDK's own default would be an hour), `[TransportSettings]
 HttpSessionTtlSeconds` over HTTP (default 3600). A well-behaved client initializes again. With
 stdio there is no new session without a new process: reconnect the server
 in the client.
+
+## Web endpoint: 503 while a session is open
+
+The web endpoint keeps its sessions in the table `expmcp_session`. When that
+table cannot be read (database down, table missing, permissions), the endpoint
+answers `503` instead of `404`, so the client retries with the same session
+instead of starting a new one. Check the database connection and that the
+table exists (`ext:expmcp:schema -s <siteaccess> --dry-run`).
+
+## Web endpoint: login redirect, 401 without a token, 404
+
+- **A redirect to the login page** (302) means the siteaccess has
+  `RequireUserLogin=true` and `mcp/endpoint` is not on its
+  `[SiteAccessSettings] AnonymousAccessList[]`. The extension adds it; a
+  siteaccess that resets the list in its own settings must list it again, and
+  `[RoleSettings] PolicyOmitList[]` must contain it too. Clear the INI cache
+  after the change.
+- **401 although the token is right**: the web server dropped the
+  `Authorization` header before PHP saw it. With Apache and PHP-FPM add
+  `SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1` (or `CGIPassAuth On`
+  on Apache 2.4.13 and later). The endpoint reads `HTTP_AUTHORIZATION` and
+  `REDIRECT_HTTP_AUTHORIZATION`, never the query string.
+- **404 `Not found.`**: `[HttpEndpoint] Enabled` is not `true` for that
+  siteaccess, or the siteaccess is not on `[Security] AllowedSiteAccesses[]`.
+  Both look the same on purpose.
+- **403**: the `Host` is not on `[HttpEndpoint] AllowedHosts[]` (an empty list
+  refuses every host) or the `Origin` is not on `AllowedOrigins[]` (the message names
+  `[TransportSettings]`; for the endpoint the list is `[HttpEndpoint]`), or the
+  token is valid but its user lacks the policy `mcp/use`.
+- **A POST is refused before PHP** (403/405 from a request filter, a WAF, a
+  rule on `/mcp`): MCP clients POST JSON; allow the path for POST.
+- **`/mcp` does not exist**: the short path needs a global URL alias `mcp` to
+  `mcp/endpoint`; otherwise use `/<siteaccess>/mcp/endpoint`.
 
 ## The handshake answers another protocol version
 

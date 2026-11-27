@@ -8,15 +8,21 @@ Summary:
 
 - **Fail-closed siteaccess allowlist.** No tool, not even a read-only one,
   runs on a siteaccess that is not listed.
-- **Read-only by default.** Write tools exist only when three independent
-  conditions hold, one of them a command line flag.
-- **No permission model of its own.** Writes run as a named account and are
-  checked with that account's roles and policies.
+- **Read-only by default.** Write tools exist only when independent
+  conditions hold: over stdio two settings of two places (the INI and a
+  command line flag), over HTTP two INI settings and a caller with an agent
+  token.
+- **No permission model of its own.** Writes run as a named account, or as
+  the user of the caller's agent token, and are checked with that account's
+  roles and policies.
+- **Per-agent tokens identify callers.** A token belongs to a user, expires,
+  can be revoked, and works only while the user holds the policy `mcp/use`.
 - **The HTTP transport is off by default.** When switched on it checks the
   `Host` header, refuses every `Origin` not listed in full (none is by
-  default) and, with a token set, asks for a bearer token; it
-  never offers write tools. Use stdio on a workstation; put a reverse proxy
-  in front of HTTP on a server.
+  default) and asks for a bearer token; it offers write tools only to
+  callers with an agent token and only with `[Security] AllowHttpWrite=true`.
+  Use stdio on a workstation; put a reverse proxy in front of HTTP on a
+  server.
 - **Every completed write is an AUDIT log line.**
 - **Dataset export and import are off by default** and gated separately
   (`[Dataset] AllowExport`, `AllowImport`, the policy `mcp/dataset_export`,
@@ -66,14 +72,17 @@ The write tools (`exp_content_write`, `exp_cache_clear`, `exp_autoload_regen`,
 `exp_class_write`, `exp_user_write`, `exp_trash_write`, `exp_content_job_write`,
 `exp_location_write`, `exp_content_meta_write`, `exp_url_write`,
 `exp_role_write`, `exp_service_write` and the generated write services) need
-**all three** of:
+one of two separate gates:
 
-1. `[Security] AllowWrite=true` in `expmcp.ini`,
-2. `--allow-write` on the server's command line,
-3. the **stdio** transport.
+- **stdio:** `[Security] AllowWrite=true` and `--allow-write` on the server's
+  command line.
+- **http:** `[Security] AllowWrite=true` and `[Security] AllowHttpWrite=true`,
+  and then only for callers with a per-agent token. The flag is not used.
 
-If any one is missing, the write tools are **not registered**: they do not
-appear in `tools/list` and a call to one fails as an unknown tool. The
+If the gate of the transport is not met, the write tools are **not registered**: they do not
+appear in `tools/list` and a call to one fails as an unknown tool. Over HTTP the open gate is
+not enough for a caller: a write tool is listed and callable only for a caller with an agent
+token ([Writes over HTTP](#writes-over-http)). The
 server log says which condition closed the gate, at every start:
 
 ```
@@ -99,7 +108,7 @@ silently downgraded, because someone who asked for write access and did not
 get it should find out at once:
 
 ```
-expmcp: --allow-write cannot be combined with the 'http' transport. Over HTTP the server knows no caller identity -- at most a shared token ([TransportSettings] HttpToken) -- and every local process can reach the port; granting that write access to the CMS is not defensible. Use the stdio transport for write access.
+expmcp: --allow-write cannot be combined with the 'http' transport. Over HTTP writes are opened by [Security] AllowHttpWrite=true (with AllowWrite=true) for per-agent token callers only; the flag is not used there. Drop --allow-write, or use the stdio transport.
 ```
 
 The admin module never starts the server with `--allow-write`, and its
@@ -138,6 +147,14 @@ Use `exp_role_describe` with `login` (and `module`/`function`) to see why.
 Choose a dedicated account with exactly the rights the agent should have.
 Using an administrator account gives the agent administrator rights on the
 allowed siteaccesses.
+
+**With an agent token the account is the token's user**, not
+`WriteUserLogin`: the policies in the table above are checked for that user,
+and the AUDIT line names the user and the token's prefix. The user is fetched
+afresh on every write, so a changed role or a disabled account applies at
+once; a missing or disabled user fails the write with a message that says so.
+`WriteUserLogin` is the account of every caller without an agent token (stdio
+without `--token-file`/`EXPMCP_TOKEN`).
 
 If `WriteUserLogin` is empty, names no account or names a **disabled**
 account, the first write fails with an error that says so; read-only use is
@@ -181,6 +198,116 @@ These are checks against mistakes, not against a hostile caller: an agent
 that reads the count can repeat the call with it. The protection against a
 hostile caller is the gate and the write account's policies.
 
+## Agent tokens
+
+An agent token ties one caller to one user. It reads
+
+```
+expmcp_<8 characters [a-z0-9]>_<43 characters base64url>
+```
+
+The prefix is public and finds the row; the rest is 256 random bits. Only the
+SHA-256 of the whole token is stored (table `expmcp_token`), so a token cannot be
+read back: the full value exists once, in the answer that creates or rotates it.
+Lists and logs show the prefix at most.
+
+A token is checked, in this order: form, known prefix, hash, not revoked, not
+expired, the user exists, the user is enabled, the user holds a policy
+`mcp/use`. The first failure refuses it with one of the reasons `malformed`,
+`unknown`, `revoked`, `expired`, `user_missing`, `user_disabled`, `no_policy`;
+a client sees only a generic 401 (or 403 for `no_policy`), the log names the
+reason and the prefix.
+
+The check is repeated before **every** tool call, not once per session. A
+revoked or expired token, a disabled user or a removed role stops a running
+stdio or HTTP process at its next call. One exception: a user's group
+membership comes from the kernel's per-user cache, so moving a user out of a
+group that carries the role takes effect when that cache is rewritten or the
+process restarts.
+
+Lifetime comes from `[TokenSettings]`: `DefaultLifetimeDays` (90) when none is
+given, at most `MaxLifetimeDays` (365). Tokens are managed through `expMcpTokenService` (`create()`, `verify()`,
+`revoke()`, `rotate()`, `listTokens()`). A revoked token stays as a record and
+keeps its first revocation time; rotating issues a new token for the same user,
+name and scopes and revokes the old one in the same transaction. `LastUsedInterval` (60) limits how often a token's last use is written.
+
+How a client presents a token:
+
+- **stdio:** `--token-file=<path>` (a regular file, not a link, readable by its
+  owner only, i.e. mode 600) or the environment variable `EXPMCP_TOKEN`; the
+  file wins. The token is verified once at start and a bad one stops the server
+  with the reason. Without either the server runs in legacy mode.
+- **http:** `Authorization: Bearer <token>` on every request. `--token-file` is
+  refused over HTTP.
+
+A token is a password for its user: keep it out of INI files in the repository,
+out of tool arguments and out of logs. The redactor masks values that look like
+tokens in answers and log lines.
+
+## mcp/use and scopes
+
+A token works only while its user holds the policy **`mcp/use`**, read from the
+user's roles on every check. It has the limitation `Profile`, which narrows the
+tool profiles ([`[ToolProfile_<name>]`](profiles.md)) the user's tokens may
+use. A policy without the limitation, or a role assignment limited to a subtree
+or section, counts as "every profile"; several policies add up. A malformed
+policy entry refuses the token (`no_policy`), it is never read as unlimited.
+
+A token can additionally carry **scopes**: names of profile blocks it was
+created for. The tools a call may use are those that every narrowing allows:
+
+- the tool is registered on this server (profile, `Enabled[]`, `Disabled[]`,
+  write gate);
+- a write tool also needs the write rule of the transport (below);
+- if the token has scopes, a profile among them selects the tool;
+- if the policies carry profiles, a profile among them selects the tool. A
+  profile that no longer exists selects nothing, and an empty list allows no
+  tool.
+
+A tool outside the set is not listed and a call to it fails as an unknown tool,
+the answer for a name that was never registered.
+
+## Managing tokens
+
+Tokens are issued, rotated and revoked in Setup > MCP > Tokens (view `mcp/tokens`) or with the commands
+`ext:expmcp:token_create`, `token_list`, `token_revoke` and `token_rotate`.
+
+- **Who may issue for whom.** The policy **`mcp/tokens`** opens the view. Its limitation **Owner** has the values
+  `Self` (only tokens of the user's own account; the user login of the create form is fixed to it) and `Any`
+  (tokens of every account). A policy without the limitation counts as `Any`, so `Any` is for administrators only:
+  with it a user can obtain a token that acts as someone else. A token can never exceed its user, because the
+  user's `mcp/use` policies are checked on every call; the user must exist, be enabled and hold `mcp/use` when the
+  token is issued.
+- **Re-authentication.** Every change asks the acting user to confirm who they are. Where the kernel has
+  "Verify it's you" (`[ReauthSettings]`) and the group `[ReauthGroup_mcp]` is enabled and applies to the user, the
+  kernel's confirmation must be fresh. Otherwise the form asks for the user's own password on every change. expmcp
+  ships `[ReauthGroup_mcp]` with rules for the create, rotate and revoke buttons. A failed confirmation changes
+  nothing and is recorded.
+- **The secret is shown once.** The new token appears a single time on the page that issues or rotates it
+  (`Cache-Control: no-store`); it is never put into the session, a log or the audit. Reloading does not issue a
+  second one. On the command line it is printed once or written with `--output=<file>` (mode 0600, never
+  overwriting).
+- **Audit.** Every management action is recorded in the audit trail, done or refused, with the acting user, the
+  transport (`admin` or `cli`) and the token's prefix, never the token: `token.create`, `token.rotate`,
+  `token.revoke` and `token.reauth_refused`. The command line has no re-authentication: shell access is the
+  authority, and the operating system user is recorded.
+
+## Writes over HTTP
+
+Over HTTP the server never knows who calls unless the caller presents an agent
+token. Writes are therefore open to token callers only, behind two settings:
+
+1. `[Security] AllowWrite=true`, and
+2. `[Security] AllowHttpWrite=true` (shipped as `false`).
+
+The `--allow-write` flag does not apply over HTTP and is refused there. With the
+gate open the write tools are registered, but the principal registry shows them
+only to token principals: a caller with the shared token or with no token
+neither sees nor can call one. A write runs as the **token's user**, checked
+against that user's roles ([The write account](#the-write-account)); every
+AUDIT line carries the token's prefix. The bridge transport (the in-process
+bridge) never writes, whatever the settings say.
+
 ## The HTTP transport
 
 The streamable HTTP transport of `mcp/sdk` authenticates nobody by itself,
@@ -195,7 +322,7 @@ closes this in three steps:
    `[TransportSettings] AllowHttp=true` is set:
 
    ```
-   expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and preferably [TransportSettings] HttpToken; it is reachable by every local process and, without the Host/Origin check, by web pages in a browser. The stdio transport needs neither.
+   expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and use per-agent tokens; it is reachable by every local process and, without the Host/Origin check, by web pages in a browser. The stdio transport needs neither.
    ```
 
 2. **A gate in front of the SDK** (`expMcpHttpGate`, the one and only
@@ -212,15 +339,28 @@ closes this in three steps:
      whatever port, is the same host. MCP clients outside a browser send no
      `Origin` and are not affected;
 
-   and, with `[TransportSettings] HttpToken` set, every request without
-   `Authorization: Bearer <token>` (compared in constant time) with **401** and
-   `WWW-Authenticate: Bearer`. A CORS preflight (`OPTIONS`) is answered by
+   and every request whose bearer token is not valid with **401** and
+   `WWW-Authenticate: Bearer`:
+   - a token that starts with `expmcp_` is an agent token and is verified
+     ([Agent tokens](#agent-tokens)); a valid token whose user lacks the
+     policy `mcp/use` gets **403**;
+   - any other value must equal the deprecated shared
+     `[TransportSettings] HttpToken` (compared in constant time). With it set,
+     a request without a bearer header is refused too. The shared token
+     identifies no user and never writes;
+   - with no `HttpToken` set, a request without any token is admitted as a
+     read-only legacy caller. A malformed `Authorization` header is always
+     refused.
+
+   A CORS preflight (`OPTIONS`) is answered by
    the gate itself, with **204**, only for a listed origin and without the
    token (browsers send none with a preflight); it never reaches the SDK.
    Every other preflight gets **403**. Answers name the checked origin in
    `Access-Control-Allow-Origin` instead of `*`.
-   Without a token the server starts, but logs and prints a warning: every
-   local process can then call the tools.
+   Without an `HttpToken` the server starts, but logs and prints a warning:
+   every local process can then call the read tools without a token. The
+   token check is the point of the agent tokens: give every client its own
+   and leave `HttpToken` empty only on a machine where that is acceptable.
 
    The gate uses only public interfaces: the SDK's transport takes a list
    of PSR-15 middleware, and `expMcpHttpTransport::handle()` -- the only
@@ -244,15 +384,16 @@ closes this in three steps:
 Therefore:
 
 - **On a workstation, use the stdio transport.** It has no network surface.
-- **If you need HTTP**, set `AllowHttp=true` and an `HttpToken` (in
-  `settings/override` or a secrets extension, not in the extension's own
-  INI), and keep `AllowedHosts[]` to the names the client really uses.
+- **If you need HTTP**, set `AllowHttp=true`, create an agent token for each
+  client, and keep `AllowedHosts[]` to the names the client really uses. The
+  shared `HttpToken` is deprecated and read-only; do not build on it.
   List an origin in `AllowedOrigins[]` only for a browser application
   that is meant to call the tools.
 - **On a server, terminate HTTP at a reverse proxy** that does TLS and
   checks credentials; it must pass a `Host` header that is on
   `AllowedHosts[]`.
-- **Writes are never available over HTTP** (see the write gate).
+- **Writes over HTTP** need `AllowHttpWrite=true` and an agent token (see
+  [Writes over HTTP](#writes-over-http)).
 
 A proxy sketch (nginx):
 
@@ -264,6 +405,46 @@ location /mcp {
     proxy_http_version 1.1;
 }
 ```
+
+## The web endpoint
+
+Since 6.3.0 the module view `mcp/endpoint` answers MCP requests inside the
+web stack, with no listener process. It is off (`[HttpEndpoint] Enabled=false`)
+and answers 404 until switched on, and also 404 on a siteaccess that is not on
+`[Security] AllowedSiteAccesses[]`.
+
+- **A per-agent token is always required.** A request without a bearer token,
+  with a malformed one or with an unknown one is refused with 401 and
+  `WWW-Authenticate: Bearer`; refused tokens go to the audit trail. The
+  legacy caller of the listener (no token while `HttpToken` is empty) does not
+  exist here.
+- **No shared token.** `[TransportSettings] HttpToken` is never accepted; a
+  bearer that does not start with `expmcp_` is refused. The token is read from
+  the `Authorization` header only, never from the query string.
+- **No web session.** The signed-in user and the web session play no part: the
+  token decides who acts and with which rights (`mcp/use` and scopes as
+  everywhere). A session the kernel opened because a cookie came along is
+  closed at once, no `Set-Cookie` is ever sent, and write tools do not start a
+  session for their account. Every answer carries `Cache-Control: no-store`.
+- **Sessions are bound to tokens.** MCP sessions live in the table
+  `expmcp_session`, each row owned by the token that opened it; another token
+  presenting the id gets "Session not found or has expired." (404), as does an
+  id that is not a UUID. A revoked token no longer passes verification, so its sessions are unusable. Expired rows are
+  removed by the cronjob part `mcp` (`cronjobs/mcp_prune.php`).
+- **Host and Origin** are checked with `[HttpEndpoint] AllowedHosts[]` and
+  `AllowedOrigins[]`, not the listener's lists. An empty host list refuses every
+  host; there is no loopback default. A body over `MaxBodyBytes` is refused
+  with 413.
+- **`PolicyOmitList` and `AnonymousAccessList`.** The extension lists
+  `mcp/endpoint` in `[RoleSettings] PolicyOmitList[]` and
+  `[SiteAccessSettings] AnonymousAccessList[]`. Without the first the kernel
+  asks for a policy of the (anonymous) user; without the second a siteaccess
+  with `RequireUserLogin=true` redirects to the login page. Both are safe
+  because the view checks the token itself and never trusts the kernel's user.
+  A siteaccess that resets `AnonymousAccessList[]` must list the view again.
+- **Writes.** The write gate is the one of the HTTP transport
+  ([Writes over HTTP](#writes-over-http)): `AllowWrite` and `AllowHttpWrite`,
+  per-agent tokens only.
 
 ## Read-only tools that deserve a thought
 
@@ -386,12 +567,13 @@ location /mcp {
 ## Read identity
 
 Most read-only tools ask the kernel directly and see everything, as above. The reads whose answer only
-means something for a user run as **`[Services] ServiceUserLogin`** (the anonymous user when empty):
+means something for a user run as the **user of the caller's agent token**, and for every caller
+without one as **`[Services] ServiceUserLogin`** (the anonymous user when empty):
 `exp_search`, which filters by that user's policies, and every service read through `exp_service` or
 a generated `exp_svc_*` tool, where the service's own access check decides. The account is switched in
 for the one call and switched back in a `finally` block, so a write account activated earlier in the
-same process stays the current user of the write tools. Choose an account with exactly the reading
-rights the agent should have; it also needs `ezjscore/call`, because the web route of the services
+same process stays the current user of the write tools. Choose accounts (the service account and the users of the tokens) with exactly the reading
+rights the agent should have; each also needs `ezjscore/call`, because the web route of the services
 requires it and the bridge is never more permissive than that route.
 
 ## The in-process bridge
@@ -653,13 +835,16 @@ allowlist. `Disabled[]` is the kill switch for a single tool and wins over every
 
 ## The admin module
 
-- Four policy functions: `mcp/dashboard` (every view that only reads),
+- Seven policy functions: `mcp/dashboard` (every view that only reads),
   `mcp/console` (the console and the self-test, which start the server
   process), `mcp/dataset_export` (the dataset export view and the download
-  of its packages) and `mcp/index` (no view: what `exp_index_write` asks of
-  the write account before it changes the search index). Grant `mcp/console`
+  of its packages), `mcp/audit` (the audit trail), `mcp/tokens` (the Tokens
+  tab, limited by Owner Self or Any, see [Managing tokens](#managing-tokens))
+  `mcp/index` (no view: what `exp_index_write` asks of
+  the write account before it changes the search index) and `mcp/use` (no
+  view: the tool profiles a user's agent tokens may use). Grant `mcp/console`
   only to people who may run the server, `mcp/dataset_export` only to people
-  who may take data out.
+  who may take data out and `mcp/tokens` with Owner Any only to administrators.
 - Running anything needs a POST with a valid form token. The views act on a
   POST only when ezformtoken really checks it: the extension is in
   `ActiveExtensions[]`, its `request/input` listener is registered and it is
@@ -683,8 +868,68 @@ allowlist. `Disabled[]` is the kill switch for a single tool and wins over every
 
 ## Audit trail
 
-Every completed write is logged at WARNING level with the prefix `AUDIT`, the
-action and its details, plus the account:
+A write is recorded **before** it runs. Every call of a write tool goes through
+the reference handler, which writes a `started` entry to the table
+`expmcp_audit` of the siteaccess's database and only then runs the tool; if
+that entry cannot be written, the tool does not run. Read tools are not
+recorded.
+
+Phases, one row each, rows of one call share a `correlation` id:
+
+| Phase | When |
+|---|---|
+| `started` | Before the tool runs: tool, redacted arguments, user, token, transport, siteaccess |
+| `done` | The tool finished without an error; the actions it reported are stored with their details |
+| `failed` | The tool returned an error or threw; the redacted message is stored |
+| `refused` | The call was not run: the token no longer verifies, the caller may not write, or the tool is not in the caller's tool set; the redacted arguments are stored |
+| `auth_failed` | A sign-in was refused (see below) |
+
+A `started` entry without a later entry of the same correlation, older than 60
+seconds, is an **unfinished write**: the process died in the middle of it.
+
+**`[Audit] RequireAuditStore`** (default `true`) makes the entry a
+precondition. With the table missing or the database failing, the write is
+answered with an error that names the reason and `ext:expmcp:schema --install`, and the tool is
+not called. With `false` the write runs unrecorded and the server logs an
+error for each one. At start a server with write tools checks for the table: a
+missing table is logged as an error (a warning with `false`), the server still
+starts and reads work, and `ext:expmcp:status` and the dashboard show `audit
+store missing: writes are refused`. Create the table before using writes:
+`php bin/php/console ext:expmcp:schema -s <siteaccess> --install` (`--dry-run`
+first). A database that is down refuses writes; the write itself needs the same
+database.
+
+**Masking and size.** Arguments and outcomes pass the redactor (secret names,
+token shapes) and, with `[Privacy] RedactPersonalData` on, e-mail addresses are
+masked. Above `[Audit] MaxArgumentBytes` the stored value is replaced by
+`{"truncated":true,"bytes":<n>,"head":"..."}`. The table is not tamper-evident;
+where that is needed keep the kernel audit trail (below).
+
+**Refused sign-ins.** A refused token or a wrong shared HTTP token is
+recorded as `auth_failed`, never with the token itself. The reason is stored in
+the `action` column, and in `outcome` as `{"reason":...,"prefix":...}` with the
+token's prefix. Reasons: `malformed` (not a token; empty prefix), `unknown`
+(no such token or wrong secret; the prefix as presented), `revoked`,
+`expired`, `user_missing`, `user_disabled`, `no_policy` (the user lacks
+`mcp/use`) and `shared_token_mismatch` (HTTP, empty prefix). Over stdio
+a refused start is recorded before the process ends. At most
+`[Audit] MaxAuthFailedPerMinute` (default 60) are stored per minute; beyond
+that nothing is inserted and one warning per minute says so, so a flood of bad
+tokens cannot fill the table.
+
+**Reading.** `php bin/php/console ext:expmcp:audit -s <siteaccess>` with
+`--phase`, `--user`, `--tool`, `--since`, `--unfinished` and `--json`
+([cli.md](cli.md#extexpmcpaudit)), or Setup > MCP > Audit, which needs the policy
+`mcp/audit` (it shows client arguments, so give it to auditors only; see
+[admin-module.md](admin-module.md#audit)).
+
+**Pruning.** Nothing prunes automatically. `ext:expmcp:audit -s <siteaccess>
+--prune --older-than-days=<n> [--dry-run]` removes older entries;
+`[Audit] RetentionDays` (365) is the value suggested when `<n>` is left out.
+
+**The log line and the kernel mirror.** Independently of the table, every
+completed write is logged at WARNING level with the prefix `AUDIT`, the action
+and its details, plus the account:
 
 ```
 WARNING   AUDIT content.delete {"node_id":455,"object_id":585,"affected_nodes":2,"move_to_trash":true,"account":"<login>"}
@@ -701,11 +946,14 @@ value).
 
 Where the kernel has an audit trail (expAudit), every one of them is also
 recorded as the event `system.mcp.<action>` (the taxonomy branch
-`expMcpAuditBranch`, registered in `settings/audit.ini.append.php`); a failing
-audit write never fails the write that already happened. Service writes are
-additionally recorded by expservices itself as `service.<domain>.<method>`.
+`expMcpAuditBranch`, registered in `settings/audit.ini.append.php`), carrying
+the call's correlation id so the two records can be matched. That mirror is
+buffered by the kernel and can be switched off or sampled, which is why it is
+not the precondition; a failing mirror never fails the write that already
+happened. Service writes are additionally recorded by expservices itself as
+`service.<domain>.<method>`.
 
-Read them with `php bin/php/console ext:expmcp:log -s <siteaccess> --audit` or in the
+Read the log lines with `php bin/php/console ext:expmcp:log -s <siteaccess> --audit` or in the
 admin log view, which highlights them. Keep rotated copies as long as your
 audit policy requires (`[LogSettings] RotateKeep`).
 
@@ -716,3 +964,12 @@ from kernel code would corrupt the stream and disconnect the client. expmcp
 sends errors to stderr (`display_errors=stderr`), captures everything the
 kernel prints during the boot and during each tool call, and writes it to
 the log instead. It never logs to stdout.
+
+## The mcp/use policy
+
+An agent token works only while its user holds a policy `mcp/use`, checked from the roles on every
+verification. Role assignments are read fresh, so a removed role stops the token in a running stdio or HTTP
+process at its next call; the user's group membership still follows the per-user cache, so moving a user out of
+a group that carries the role takes effect when that cache is rewritten or the process restarts. The limitation `Profile` narrows the tool profiles; a policy without it, or a role
+assignment limited to a subtree or section, counts as "every profile". A malformed policy entry is refused
+(`no_policy`), never read as unlimited.

@@ -98,6 +98,10 @@
         <source>Dataset export</source>
         <translation>Dataset export</translation>
     </message>
+    <message>
+        <source>Tokens</source>
+        <translation>Tokens</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -1095,6 +1099,225 @@
     <message>
         <source>empty</source>
         <translation>empty</translation>
+    </message>
+</context>
+<context>
+    <name>extension/mcp/tokens</name>
+    <message>
+        <source>Agent tokens let an MCP client act as one user of this installation, with that user's rights and optionally fewer tools. A token is shown once, when it is issued; afterwards only its prefix is listed.</source>
+        <translation>Agent tokens let an MCP client act as one user of this installation, with that user's rights and optionally fewer tools. A token is shown once, when it is issued; afterwards only its prefix is listed.</translation>
+    </message>
+    <message>
+        <source>Tables missing: %tables. Install the schema of expmcp (ext:expmcp:schema --check).</source>
+        <translation>Tables missing: %tables. Install the schema of expmcp (ext:expmcp:schema --check).</translation>
+    </message>
+    <message>
+        <source>Copy the token now. It cannot be shown again; this page keeps only its prefix.</source>
+        <translation>Copy the token now. It cannot be shown again; this page keeps only its prefix.</translation>
+    </message>
+    <message>
+        <source>%name for %user, valid until %expires.</source>
+        <translation>%name for %user, valid until %expires.</translation>
+    </message>
+    <message>
+        <source>%name (%prefix) for %user, valid until %expires.</source>
+        <translation>%name (%prefix) for %user, valid until %expires.</translation>
+    </message>
+    <message>
+        <source>Your tokens</source>
+        <translation>Your tokens</translation>
+    </message>
+    <message>
+        <source>All tokens</source>
+        <translation>All tokens</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>User</translation>
+    </message>
+    <message>
+        <source>Prefix</source>
+        <translation>Prefix</translation>
+    </message>
+    <message>
+        <source>Tool profiles</source>
+        <translation>Tool profiles</translation>
+    </message>
+    <message>
+        <source>Created</source>
+        <translation>Created</translation>
+    </message>
+    <message>
+        <source>Expires</source>
+        <translation>Expires</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>Last used</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>all allowed</source>
+        <translation>all allowed</translation>
+    </message>
+    <message>
+        <source>never</source>
+        <translation>never</translation>
+    </message>
+    <message>
+        <source>active</source>
+        <translation>active</translation>
+    </message>
+    <message>
+        <source>expired</source>
+        <translation>expired</translation>
+    </message>
+    <message>
+        <source>revoked</source>
+        <translation>revoked</translation>
+    </message>
+    <message>
+        <source>Rotate…</source>
+        <translation>Rotate…</translation>
+    </message>
+    <message>
+        <source>Revoke…</source>
+        <translation>Revoke…</translation>
+    </message>
+    <message>
+        <source>No tokens yet.</source>
+        <translation>No tokens yet.</translation>
+    </message>
+    <message>
+        <source>Issue a token</source>
+        <translation>Issue a token</translation>
+    </message>
+    <message>
+        <source>Changes need the form token protection (ezformtoken), which is not active. Nothing was changed.</source>
+        <translation>Changes need the form token protection (ezformtoken), which is not active. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>User login</source>
+        <translation>User login</translation>
+    </message>
+    <message>
+        <source>You may issue tokens for your own account only.</source>
+        <translation>You may issue tokens for your own account only.</translation>
+    </message>
+    <message>
+        <source>Lifetime in days</source>
+        <translation>Lifetime in days</translation>
+    </message>
+    <message>
+        <source>Empty: %default days; at most %max.</source>
+        <translation>Empty: %default days; at most %max.</translation>
+    </message>
+    <message>
+        <source>None checked: every tool the user's mcp/use policies allow.</source>
+        <translation>None checked: every tool the user's mcp/use policies allow.</translation>
+    </message>
+    <message>
+        <source>Your password</source>
+        <translation>Your password</translation>
+    </message>
+    <message>
+        <source>Every change asks for it again.</source>
+        <translation>Every change asks for it again.</translation>
+    </message>
+    <message>
+        <source>Issue token</source>
+        <translation>Issue token</translation>
+    </message>
+    <message>
+        <source>Rotate token</source>
+        <translation>Rotate token</translation>
+    </message>
+    <message>
+        <source>Revoke token</source>
+        <translation>Revoke token</translation>
+    </message>
+    <message>
+        <source>The current token stops working at once; a new one is issued and shown once.</source>
+        <translation>The current token stops working at once; a new one is issued and shown once.</translation>
+    </message>
+    <message>
+        <source>The token stops working at once. This cannot be undone.</source>
+        <translation>The token stops working at once. This cannot be undone.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>This form was already sent. No token was issued.</source>
+        <translation>This form was already sent. No token was issued.</translation>
+    </message>
+    <message>
+        <source>The password was wrong. No token was issued.</source>
+        <translation>The password was wrong. No token was issued.</translation>
+    </message>
+    <message>
+        <source>Confirm who you are first. No token was issued.</source>
+        <translation>Confirm who you are first. No token was issued.</translation>
+    </message>
+    <message>
+        <source>The token was issued.</source>
+        <translation>The token was issued.</translation>
+    </message>
+    <message>
+        <source>The password was wrong. Nothing was changed.</source>
+        <translation>The password was wrong. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>Confirm who you are first. Nothing was changed.</source>
+        <translation>Confirm who you are first. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>The token was revoked.</source>
+        <translation>The token was revoked.</translation>
+    </message>
+    <message>
+        <source>The token was rotated; the old one no longer works.</source>
+        <translation>The token was rotated; the old one no longer works.</translation>
+    </message>
+    <message>
+        <source>The tokens cannot be listed.</source>
+        <translation>The tokens cannot be listed.</translation>
+    </message>
+    <message>
+        <source>This token is not one you may manage.</source>
+        <translation>This token is not one you may manage.</translation>
+    </message>
+    <message>
+        <source>There is no such token.</source>
+        <translation>There is no such token.</translation>
+    </message>
+    <message>
+        <source>The token name must not contain control characters.</source>
+        <translation>The token name must not contain control characters.</translation>
+    </message>
+    <message>
+        <source>There is no such user.</source>
+        <translation>There is no such user.</translation>
+    </message>
+    <message>
+        <source>The user is disabled.</source>
+        <translation>The user is disabled.</translation>
+    </message>
+    <message>
+        <source>The user may not use the MCP server (no mcp/use policy).</source>
+        <translation>The user may not use the MCP server (no mcp/use policy).</translation>
     </message>
 </context>
 <context>

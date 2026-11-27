@@ -28,6 +28,13 @@ require_once $ezmcp . '/classes/expmcpbootstrap.php';
 require_once $ezmcp . '/classes/expmcpsecurity.php';
 require_once $ezmcp . '/classes/expmcpredactor.php';
 require_once $ezmcp . '/classes/expmcplogger.php';
+require_once $ezmcp . '/classes/expmcpschema.php';
+require_once $ezmcp . '/classes/expmcpauthexception.php';
+require_once $ezmcp . '/classes/expmcpprincipal.php';
+require_once $ezmcp . '/classes/expmcppolicy.php';
+require_once $ezmcp . '/classes/expmcptokenservice.php';
+require_once $ezmcp . '/classes/expmcpauditunavailableexception.php';
+require_once $ezmcp . '/classes/expmcpauditstore.php';
 require_once $ezmcp . '/classes/tools/expmcptoolbase.php';
 
 foreach (glob($ezmcp . '/classes/tools/*.php') ?: [] as $tool) {

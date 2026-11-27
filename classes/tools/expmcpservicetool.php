@@ -180,7 +180,7 @@ class expMcpServiceTool extends expMcpToolBase
         // A native function reads the request itself and may write (ratings,
         // uploads, ...); nothing tells which. It runs only behind the write
         // gate, like a write service.
-        if ( $this->runAsCurrentUser || !$this->security->writeEnabled() )
+        if ( $this->runAsCurrentUser || !$this->security->callerMayWrite() )
         {
             return array( 'error' => "{$domain}::{$method} is a native server function; those run only behind the write gate.",
                           'hint'  => implode( '; ', $this->security->writeBlockedReasons() ) );
@@ -210,7 +210,7 @@ class expMcpServiceTool extends expMcpToolBase
         }
         // Checked again here, not only by the caller: this method switches to
         // the write account.
-        if ( $this->runAsCurrentUser || !$this->security->writeEnabled() )
+        if ( $this->runAsCurrentUser || !$this->security->callerMayWrite() )
         {
             return array( 'error' => 'Native server functions run only behind the write gate.' );
         }

@@ -4,17 +4,18 @@ An MCP server that exposes the running Exponential kernel as tools for an AI
 agent. It reports **runtime state** — resolved configuration, actual content,
 index contents — which is not derivable from reading the source tree.
 
-Built on [`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk) 0.8.1,
+Built on [`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk) 0.9,
 the official PHP SDK of the Model Context Protocol (Apache-2.0). It negotiates
 the MCP protocol versions `2024-11-05`, `2025-03-26`, `2025-06-18` and
 `2025-11-25` through `initialize` (a client gets the version it asks for, an
 unknown one is answered with `2025-11-25`); over HTTP it also serves
 `2026-07-28`, which has no handshake. Both the stdio and the streamable HTTP
-transport serve the same read tools; writes are confined to stdio.
+transport serve the same read tools; writes over HTTP are open only to per-agent token callers
+(`[Security] AllowHttpWrite`).
 
 ## Status
 
-Version 5.1.0. **56 native tools** (40 read tools, two of them with side
+Version 6.4.0. **56 native tools** (40 read tools, two of them with side
 effects and off by default; 16 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
@@ -83,10 +84,10 @@ Requires PHP 8.1 to 8.5 with `json` and `mbstring`. All commands run from the
 installation's PHP dependencies live:
 
 ```bash
-composer require mcp/sdk:~0.8.1     # or composer install, when the root composer.json already requires it
+composer require mcp/sdk:~0.9.0     # or composer install, when the root composer.json already requires it
 ```
 
-This pulls `mcp/sdk` 0.8 with `opis/json-schema`, `symfony/uid`,
+This pulls `mcp/sdk` 0.9 with `opis/json-schema`, `symfony/uid`,
 `php-http/discovery` and the PSR interfaces. The HTTP transport also needs a
 PSR-7/PSR-17 implementation; `guzzlehttp/psr7` (already there wherever
 `guzzlehttp/guzzle` is) is found automatically. `expmcp` has no dependency on
@@ -199,7 +200,7 @@ so every read-only tool can be tried there.
 # stdio — for a local agent that launches the server itself
 php extension/expmcp/bin/php/server.php --siteaccess=exponential
 
-# streamable HTTP — needs [TransportSettings] AllowHttp=true (and preferably HttpToken)
+# streamable HTTP — needs [TransportSettings] AllowHttp=true; callers send a per-agent token
 php extension/expmcp/bin/php/server.php --siteaccess=exponential --transport=http --port=8080
 ```
 
@@ -210,8 +211,27 @@ php extension/expmcp/bin/php/server.php --siteaccess=exponential --transport=htt
 | `--host=<ip>` | HTTP only; loopback addresses only, see below |
 | `--port=<n>` | HTTP only, default 8080 |
 | `--path=<path>` | HTTP only, default `/mcp` |
-| `--allow-write` | Arms write tools — also needs `[Security] AllowWrite=true` and stdio |
+| `--allow-write` | Arms write tools on stdio — also needs `[Security] AllowWrite=true`; not accepted with http |
+| `--token-file=<path>` | stdio only: file (mode 600) holding an agent token; else the environment variable `EXPMCP_TOKEN`. Without either the server runs in legacy mode ([doc/security.md](doc/security.md#agent-tokens)) |
 | `--profile=<name>` | Tool profile, default `[Tools] Profile` ([doc/profiles.md](doc/profiles.md)) |
+
+### The web endpoint
+
+Next to the listener, expmcp answers MCP over the web stack itself: the module
+view `mcp/endpoint`, `https://<host>/<siteaccess>/mcp/endpoint`, with no
+long-running process. It is off until `[HttpEndpoint] Enabled=true` is set for
+the siteaccess, which must also be on `[Security] AllowedSiteAccesses[]`; list
+the public host names in `[HttpEndpoint] AllowedHosts[]`. The tables are created
+with `php extension/expmcp/bin/php/schema.php --install -s <siteaccess>`
+(`expmcp_session` holds the sessions). Every request carries a per-agent token,
+never the shared `HttpToken` ([doc/security.md](doc/security.md#the-web-endpoint),
+[doc/configuration.md](doc/configuration.md#httpendpoint)). Register it with
+the token in the `Authorization` header:
+
+```json
+{ "mcpServers": { "expmcp": { "url": "https://example.com/exponential/mcp/endpoint",
+                              "headers": { "Authorization": "Bearer expmcp_<token>" } } } }
+```
 
 ### Registering with an MCP client
 
@@ -240,7 +260,8 @@ The two processes are independent: each boots its own kernel and holds its own
 caches, and neither can see the other's state.
 
 For a remote instance, point at the proxied HTTPS URL instead, with the
-bearer token the proxy (or `[TransportSettings] HttpToken`) expects; how a
+bearer token the proxy or the server expects (a per-agent token, see
+[doc/security.md](doc/security.md#agent-tokens)); how a
 client takes the header depends on the client:
 
 ```json
@@ -269,20 +290,24 @@ expmcp therefore:
   `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`,
   `[::1]`), and an `Origin` header, when sent, must be on
   `[TransportSettings] AllowedOrigins[]` (empty by default), else **403**;
-  with `[TransportSettings] HttpToken` set, every request needs
-  `Authorization: Bearer <token>`, compared in constant time, else **401**.
-  Without a token the server starts with a warning on stderr and in the log.
+  every request needs `Authorization: Bearer <token>`, else **401**: an
+  agent token (`expmcp_...`, verified against the token table and the
+  user's `mcp/use` policy on every call) or, deprecated and read-only, the
+  shared `[TransportSettings] HttpToken` (compared in constant time). With
+  no `HttpToken` set, a request without any token is still admitted as a
+  read-only legacy caller, and the server warns on stderr and in the log.
   The gate runs before the SDK reads the request, for both protocol eras;
 - answers with `Access-Control-Allow-Origin` set to the checked origin, not
   `*`;
 - binds loopback addresses only (the specification prohibits `0.0.0.0`);
-- never carries write tools over HTTP.
+- offers write tools over HTTP only to callers with an agent token, and only
+  with `[Security] AllowHttpWrite=true`.
 
 Therefore:
 
 - **On a workstation, prefer the stdio transport.** It has no network surface.
 - **On a server, terminate at a reverse proxy** that does TLS and
-  authenticates, and set `HttpToken` as a second line. The entry point refuses
+  authenticates, and give every agent its own token. The entry point refuses
   to bind anything but a loopback address to keep the proxy in the path; the
   `Host` header the proxy forwards must be on `AllowedHosts[]`.
 
@@ -302,15 +327,18 @@ location /mcp {
 ### Write gate
 
 Write-capable tools require **three independent conditions**. If any is unmet,
-they are not registered at all — they do not exist to the client:
+they are not registered at all — they do not exist to the client. There are
+two separate gates, one per transport:
 
-1. `[Security] AllowWrite=true` in `expmcp.ini`,
-2. `--allow-write` on the command line, and
-3. the **stdio** transport.
+- **stdio:** `[Security] AllowWrite=true` in `expmcp.ini` and `--allow-write`
+  on the command line.
+- **http:** `[Security] AllowWrite=true` and `[Security] AllowHttpWrite=true`.
+  Only callers with a per-agent token may write, as that token's user; a
+  shared token or a bare local process never does, because without an agent
+  token the server knows no caller identity. The command line flag is not
+  used. See [doc/security.md](doc/security.md#writes-over-http).
 
-Condition 3 follows from the HTTP section above: over HTTP the server knows no
-caller identity — at most a shared token — and every local process can reach
-the port, so that transport must not carry write access. Passing `--allow-write --transport=http`
+Passing `--allow-write --transport=http`
 does not silently downgrade to read-only — the server refuses to start and says
 why, because an operator who believes they have write access and does not is
 worse off than one who gets an error.
@@ -331,7 +359,12 @@ own. With an unprivileged account the refusal is the account's, not expmcp's:
 "error": "The write account 'anonymous' may not create 'folder' under node 2."
 ```
 
-Every completed write is logged as an audit line:
+Every write is recorded in the table `expmcp_audit` before it runs, and again
+with its outcome; if the entry cannot be written, the write is refused
+(`[Audit] RequireAuditStore`). Create the table with `ext:expmcp:schema
+--install`. Read it with `ext:expmcp:audit` or Setup > MCP > Audit
+([doc/security.md](doc/security.md#audit-trail)). Every completed write is also
+logged as an audit line:
 
 ```
 WARNING  AUDIT content.delete {"node_id":455,"object_id":585,
@@ -800,15 +833,19 @@ allowlist, so both directions are covered by the same code.
 | Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments; write tools marked as gated, whether the chosen profile registers each tool and why not, and which tools a started server really registered |
 | Console | `mcp/console` | `mcp/console` | Runs one **read-only** tool on one allowed siteaccess (on a server started with `--profile=all` when the profile lacks it) and shows the JSON result |
 | Log | `mcp/log` | `mcp/dashboard` | The end of `var/log/expmcp.log`, newest first, with level filter, search, paging and AUDIT lines highlighted |
+| Audit | `mcp/audit` | `mcp/audit` | The write-ahead audit trail, filtered and paged |
+| Tokens | `mcp/tokens` | `mcp/tokens` | Lists, issues, rotates and revokes agent tokens; the secret is shown once, every change asks for re-authentication (Owner Self: own tokens, Any: every account's) |
 | Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved on each allowed siteaccess, with the file every value comes from |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs `tests/probe_stdio.php` for one allowed siteaccess and keeps the result for the dashboard |
 | Dataset export | `mcp/dataset` | `mcp/dataset_export` | Runs an anonymized dataset export from a configured rule file, shows its report, offers the package for download |
 
 The module exists on every siteaccess that activates the extension. The
-Administrator role has all four policies; give other roles `mcp/dashboard` for
+Administrator role has all policies; give other roles `mcp/dashboard` for
 the read-only views, `mcp/console` only to those who may start the server
-process and `mcp/dataset_export` only to those who may take data out. The
-fourth, `mcp/index`, belongs to no view: `exp_index_write` checks it on the write
+process, `mcp/dataset_export` only to those who may take data out and
+`mcp/tokens` to those who manage tokens (limitation Owner: Self for their own,
+Any for every account, administrators only). The
+policy `mcp/index` belongs to no view: `exp_index_write` checks it on the write
 account before it changes the search index. Details in [doc/admin-module.md](doc/admin-module.md).
 
 ### Command line
@@ -819,6 +856,11 @@ php bin/php/console ext:expmcp:tools      -s <siteaccess>            # tools and
 php bin/php/console ext:expmcp:call       -s <siteaccess> --tool=exp_system_info [--args='{...}'] [--raw]
 php bin/php/console ext:expmcp:selftest   -s <siteaccess>            # the probe, result kept for the dashboard
 php bin/php/console ext:expmcp:log        -s <siteaccess> --level=warning --audit --grep=<text>
+php bin/php/console ext:expmcp:audit      -s <siteaccess> [--unfinished] [--phase=<p>] [--prune --older-than-days=<n>]
+php bin/php/console ext:expmcp:token_create -s <siteaccess> --user=<login> --name=<name> [--scopes=<p,..>] [--days=<n>] [--output=<file>]
+php bin/php/console ext:expmcp:token_list   -s <siteaccess> [--user=<login>] [--json]
+php bin/php/console ext:expmcp:token_revoke -s <siteaccess> --prefix=<prefix>
+php bin/php/console ext:expmcp:token_rotate -s <siteaccess> --prefix=<prefix> [--output=<file>]
 php bin/php/console ext:expmcp:log-rotate -s <siteaccess> --dry-run
 php bin/php/console ext:expmcp:prune      -s <siteaccess> --dry-run
 php bin/php/console ext:expmcp:dataset_export  -s <siteaccess> --rules=<rule file> [--dry-run]

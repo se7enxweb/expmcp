@@ -29,6 +29,6 @@ final class ExpMcpTableRegionTemplateTest extends TestCase
                 self::assertStringContainsString(' id="' . $label[1] . '"', $tpl, $name . ': no element has the id ' . $label[1]);
             }
         }
-        self::assertSame(11, $wraps, 'tools 3, dataset 6, dashboard 1, settings 1');
+        self::assertSame(13, $wraps, 'tools 3, dataset 6, dashboard 1, settings 1, audit 1, tokens 1');
     }
 }

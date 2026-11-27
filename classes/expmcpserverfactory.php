@@ -52,17 +52,37 @@ class expMcpServerFactory
     /** @var array name => reason, for every tool the selection left out */
     private $skipped = array();
 
+    /** @var string[] Names of the generated service tools that write. */
+    private $serviceWriteNames = array();
+
+    /** @var callable|null callable(): ?string[], the expmcp tables missing (null: unknown); null asks the database. */
+    private $schemaProbe;
+
+    /** @var Mcp\Server\Session\SessionStoreInterface|null shared store for per-request servers; null keeps the in-memory store */
+    private $sessionStore = null;
+
     /** @var array Counts of the generated service tools */
     private $serviceCounts = array( 'read' => 0, 'write' => 0, 'skipped' => 0, 'error' => '' );
 
     public function __construct( eZINI $ini, Psr\Log\LoggerInterface $logger, expMcpSecurity $security, $siteAccess,
-                                 ?string $profile = null )
+                                 ?string $profile = null, ?callable $schemaProbe = null )
     {
+        $this->schemaProbe = $schemaProbe;
         $this->ini        = $ini;
         $this->logger     = $logger;
         $this->security   = $security;
         $this->siteAccess = $siteAccess;
         $this->selection  = new expMcpToolSelection( $ini, $profile );
+    }
+
+    /**
+     * Sessions go to $store instead of a store in this process's memory, so a
+     * server built for one request finds the session another one created.
+     */
+    public function setSessionStore( Mcp\Server\Session\SessionStoreInterface $store ): self
+    {
+        $this->sessionStore = $store;
+        return $this;
     }
 
     /**
@@ -105,6 +125,13 @@ class expMcpServerFactory
     {
         $this->selection->assertValid();
 
+        // A second build() starts from nothing.
+        $this->registered        = array();
+        $this->skipped           = array();
+        $this->legacyNames       = array();
+        $this->serviceWriteNames = array();
+        $this->serviceCounts     = array( 'read' => 0, 'write' => 0, 'skipped' => 0, 'error' => '' );
+
         // Compact JSON, a size limit and isError for error answers; see
         // expMcpPresenter.
         expMcpPresenter::setMaxBytes( $this->responseMaxBytes() );
@@ -116,9 +143,16 @@ class expMcpServerFactory
         // tools/list -- and so the registered set can be read back.
         $this->registry = new Registry( null, $sdkLogger );
 
+        // One audit store per server: write calls are recorded before they run.
+        $auditStore = new expMcpAuditStore( (string)$this->siteAccess, $this->ini );
+        $handler = new expMcpReferenceHandler( $this->logger, null, static function ( expMcpPrincipal $current )
+        {
+            return ( new expMcpTokenService() )->verify( $current->rawToken(), $current->transport() );
+        }, $this->callerPermit(), $auditStore, array(), $this->requireAuditStore() );
+
         $builder = Server::builder()
             ->setServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                             $this->setting( 'ServerSettings', 'Version', '5.1.0' ) )
+                             $this->setting( 'ServerSettings', 'Version', '6.4.0' ) )
             ->setCapabilities( new ServerCapabilities(
                 tools: true,
                 toolsListChanged: false,
@@ -128,9 +162,8 @@ class expMcpServerFactory
                 completions: false
             ) )
             ->setLogger( $sdkLogger )
-            ->setRegistry( $this->registry )
-            ->setReferenceHandler( new expMcpReferenceHandler( $this->logger ) )
-            ->setSession( new InMemorySessionStore( $this->sessionTtl() ) )
+            ->setReferenceHandler( $handler )
+            ->setSession( $this->sessionStore ?? new InMemorySessionStore( $this->sessionTtl() ) )
             ->setPaginationLimit( max( 10, (int)$this->setting( 'ServerSettings', 'ListPageSize', '1000' ) ) );
 
         $this->registerReadOnlyTools( $builder );
@@ -142,6 +175,7 @@ class expMcpServerFactory
                 'account'    => $this->security->writeUserLogin(),
             ) );
             $this->registerWriteTools( $builder );
+            $this->checkAuditStore();
         }
         else
         {
@@ -170,7 +204,140 @@ class expMcpServerFactory
             ) );
         }
 
+        // Last, so the generated and aliased write tools are all known.
+        $writeTools = $this->writeToolNames();
+        $handler->setWriteTools( $writeTools );
+        $guard = $this->writeGuard();
+        if ( $guard !== null )
+        {
+            $guard->setAuditStore( $auditStore );
+        }
+        $security = $this->security;
+        $handler->setWriteCheck( static function ( ?expMcpPrincipal $principal ) use ( $security ): bool
+        {
+            return $principal === null ? $security->transport() === 'stdio' : $security->principalMayWrite( $principal );
+        } );
+        // Arguments are not known at the registry, so the row stores none.
+        $builder->setRegistry( new expMcpPrincipalRegistry( $this->registry, $writeTools, $this->callerMayUse(),
+            static function ( string $name ) use ( $auditStore ): void
+            {
+                $auditStore->refused( $name, array(), 'not in the caller tool set', expMcpPrincipal::current() );
+            } ) );
+
         return $builder->build();
+    }
+
+    /**
+     * A write server without its audit table: writes would be refused (or,
+     * with RequireAuditStore=false, run unrecorded). Logged at start; the
+     * server still starts and reads work.
+     */
+    private function checkAuditStore()
+    {
+        $missing = $this->schemaProbe !== null ? ( $this->schemaProbe )() : self::missingTablesOrNull();
+        if ( $missing === null )
+        {
+            $this->logger->warning( 'audit store not checked: the database could not be asked',
+                array( 'siteaccess' => $this->siteAccess ) );
+            return;
+        }
+        if ( !in_array( 'expmcp_audit', $missing, true ) )
+        {
+            return;
+        }
+        if ( $this->requireAuditStore() )
+        {
+            $this->logger->error( 'audit store missing: writes are refused (run ext:expmcp:schema --install)',
+                array( 'siteaccess' => $this->siteAccess ) );
+        }
+        else
+        {
+            $this->logger->warning( 'audit store missing: writes may run unrecorded ([Audit] RequireAuditStore=false)',
+                array( 'siteaccess' => $this->siteAccess ) );
+        }
+    }
+
+    /**
+     * The missing expmcp tables, or null when the database cannot be asked
+     * (no kernel, no connection): the start must not fail on the check.
+     *
+     * @return string[]|null
+     */
+    public static function missingTablesOrNull(): ?array
+    {
+        try
+        {
+            return class_exists( 'expMcpSchema' ) && class_exists( 'eZDB' ) ? expMcpSchema::missingTables() : null;
+        }
+        catch ( Throwable $e )
+        {
+            return null;
+        }
+    }
+
+    /**
+     * [Audit] RequireAuditStore: a write whose audit entry cannot be written
+     * is refused. Only "false" switches that off.
+     */
+    private function requireAuditStore(): bool
+    {
+        return strtolower( trim( (string)$this->setting( 'Audit', 'RequireAuditStore', 'true' ) ) ) !== 'false';
+    }
+
+    /**
+     * The names of every tool that writes: the table's and the generated ones.
+     *
+     * @return string[]
+     */
+    public function writeToolNames()
+    {
+        $names = array_merge( expMcpToolTable::writeNames(), $this->serviceWriteNames );
+        foreach ( $this->legacyNames as $legacy )
+        {
+            if ( in_array( expMcpToolSelection::currentName( $legacy ) ?? $legacy, $names, true ) )
+            {
+                $names[] = $legacy;
+            }
+        }
+
+        return array_values( array_unique( $names ) );
+    }
+
+    /**
+     * fn(name, isWrite): whether the current caller may see and call the tool.
+     * Over stdio nothing is narrowed for a caller without a token: the tools
+     * are registered under the server's own write gate already. Over http a
+     * write needs a per-agent token principal; a shared token or no principal
+     * never writes. A token principal is held to its scopes and policy.
+     */
+    private function callerMayUse(): Closure
+    {
+        $decider  = expMcpPrincipal::profileDecider( $this->ini );
+        $security = $this->security;
+
+        return static function ( string $name, bool $isWrite ) use ( $decider, $security ): bool {
+            $principal = expMcpPrincipal::current();
+            if ( $principal === null )
+            {
+                return !$isWrite || $security->transport() === 'stdio';
+            }
+
+            return $principal->allowsTool( $name, $isWrite, $security->principalMayWrite( $principal ), $decider );
+        };
+    }
+
+    /**
+     * fn(principal, name): whether that principal may call the tool, by the
+     * same rules as callerMayUse().
+     */
+    private function callerPermit(): Closure
+    {
+        $decider  = expMcpPrincipal::profileDecider( $this->ini );
+        $security = $this->security;
+
+        return function ( expMcpPrincipal $principal, string $name ) use ( $decider, $security ): bool {
+            return $principal->allowsTool( $name, in_array( $name, $this->writeToolNames(), true ), $security->principalMayWrite( $principal ), $decider );
+        };
     }
 
     /**
@@ -406,6 +573,10 @@ class expMcpServerFactory
 
             $builder->add( $toolDefinition, new expMcpServiceToolHandler( $call, array_column( $definition['params'], 'param' ) ) );
             $this->registered[$name] = $definition['decision'];
+            if ( $definition['write'] )
+            {
+                $this->serviceWriteNames[] = $name;
+            }
             $this->serviceCounts[$definition['write'] ? 'write' : 'read']++;
         }
     }

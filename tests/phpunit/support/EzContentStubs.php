@@ -29,6 +29,9 @@ final class ExpMcpFakeKernel
     /** @var array<string, array<string, mixed>> */
     public static array $users = [];
 
+    /** @var int[] Object ids passed to eZUser::setCurrentlyLoggedInUser(), in order. */
+    public static array $loggedIn = [];
+
     public static int $trashCount = 0;
 
     /** @var array<int, array<string, mixed>> Trash rows by content object id. */
@@ -43,6 +46,7 @@ final class ExpMcpFakeKernel
         self::$nodes       = [];
         self::$objects     = [];
         self::$users       = [];
+        self::$loggedIn    = [];
         self::$trashCount  = 0;
         self::$trash       = [];
         self::$removalInfo = [];
@@ -260,6 +264,26 @@ if (!class_exists('eZUser', false)) {
 
         public static function purgeUserCacheByUserId($id)
         {
+        }
+
+        public static function setCurrentlyLoggedInUser($user, $id, $flags = 0)
+        {
+            ExpMcpFakeKernel::$loggedIn[] = (int)$id;
+        }
+
+        public static function currentUserID()
+        {
+            return ExpMcpFakeKernel::$loggedIn === [] ? 0 : end(ExpMcpFakeKernel::$loggedIn);
+        }
+
+        public function isEnabled()
+        {
+            return (bool)($this->row['enabled'] ?? true);
+        }
+
+        public function groups()
+        {
+            return $this->row['groups'] ?? [];
         }
 
         public function hasManageLocations()
