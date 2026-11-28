@@ -15,7 +15,7 @@
  * them and the call is refused. Exit code 0 when the tool answered without an error, 1 otherwise (refused,
  * timed out, protocol error, or a result carrying an "error" key).
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

@@ -33,7 +33,7 @@
  *
  * Exit code 0 when the dry run is ready or the import is done, 1 when it is refused or failed, 2 on wrong usage.
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */
