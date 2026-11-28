@@ -10,7 +10,7 @@
  * built, expMcpEndpoint::handle(), the answer emitted, then cleanExit()
  * (never inside a catch of Throwable, it ends the request).
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

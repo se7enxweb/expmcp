@@ -1,5 +1,5 @@
 {
-    "name": "ekked/expmcp",
+    "name": "cjw-network/expmcp",
     "description": "MCP server exposing the Exponential kernel as agent tools",
     "license": "GPL-2.0-or-later",
     "type": "library",

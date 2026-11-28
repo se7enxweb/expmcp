@@ -29,6 +29,9 @@ What changes:
 - **From the SDK.** Concurrent requests of one session keep their own session changes; stdio serves both protocol
   eras; a request without a session on the handshake era is refused with its id; `structuredContent` is validated
   against a declared `outputSchema` (no expmcp tool declares one).
+- **Repository.** The project moved to `github.com/cjw-network/expmcp` (GitHub redirects the old address); the
+  Composer package is `cjw-network/expmcp` instead of `ekked/expmcp`. A checkout points its remote there with
+  `git remote set-url origin https://github.com/cjw-network/expmcp.git`.
 
 Steps: update the dependencies, regenerate the autoloads (`php bin/php/ezpgenerateautoloads.php -e`), clear the
 caches (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`). Rolling back to 6.3.0 is safe with its
@@ -540,7 +543,7 @@ through it. `php bin/php/console ext:ezmcp:ezmcp_server` keeps working the same 
 
    ```bash
    mv extension/ezmcp var/tmp/ezmcp-0.2.0            # keep it until the upgrade is verified
-   git clone https://github.com/ekked/expmcp.git extension/expmcp
+   git clone https://github.com/cjw-network/expmcp.git extension/expmcp
    cd extension/expmcp && composer install --no-dev && cd -
    ```
 

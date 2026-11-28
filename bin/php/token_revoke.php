@@ -12,7 +12,7 @@
  * The prefix is the public part shown by token_list and in Setup > MCP > Tokens.
  * An unknown prefix ends with FAIL and exit code 1.
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

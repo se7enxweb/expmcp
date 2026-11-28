@@ -10,7 +10,7 @@
  *   (or php bin/php/console ext:expmcp:log)
  *   --help shows the options.
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

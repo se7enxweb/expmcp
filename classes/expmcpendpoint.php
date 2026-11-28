@@ -24,7 +24,7 @@
  * request before the token is verified (it registers the failure listeners
  * that record refused tokens). A token is never read from the query string.
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

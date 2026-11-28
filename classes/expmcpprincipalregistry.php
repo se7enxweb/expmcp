@@ -11,7 +11,7 @@
  * principal at that moment. Everything that is not about tools passes through
  * unchanged.
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

@@ -7,7 +7,7 @@
  * The raw token is kept only so the token can be verified again before a later
  * call. It never appears in toArray() and must never be logged.
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

@@ -4,7 +4,7 @@
  * actions, the argument allowlist without token or hash, a failing store,
  * and the token actions in the audit taxonomy branch.
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */
