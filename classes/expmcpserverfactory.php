@@ -152,7 +152,7 @@ class expMcpServerFactory
 
         $builder = Server::builder()
             ->setServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                             $this->setting( 'ServerSettings', 'Version', '7.0.0' ) )
+                             $this->setting( 'ServerSettings', 'Version', '7.0.1' ) )
             ->setCapabilities( new ServerCapabilities(
                 tools: true,
                 toolsListChanged: false,

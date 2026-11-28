@@ -1,6 +1,6 @@
 # Upgrading expmcp
 
-- [Upgrading from 6.3.0 to 7.0.0](#upgrading-from-630-to-700)
+- [Upgrading from 6.3.0 to 7.0.1](#upgrading-from-630-to-701)
 - [Upgrading from 6.2.0 to 6.3.0](#upgrading-from-620-to-630)
 - [Upgrading from 6.1.0 to 6.2.0](#upgrading-from-610-to-620)
 - [Upgrading from 6.0.0 to 6.1.0](#upgrading-from-600-to-610)
@@ -14,7 +14,7 @@
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
 
-## Upgrading from 6.3.0 to 7.0.0
+## Upgrading from 6.3.0 to 7.0.1
 
 **`mcp/sdk` 0.9.** expmcp requires `mcp/sdk` `~0.9.0`; this closes advisory GHSA-f4rf-6ghj-mhr6 of 0.8.x. Nothing
 changes in tools, policies, tokens, tables or INI settings.
@@ -29,9 +29,10 @@ What changes:
 - **From the SDK.** Concurrent requests of one session keep their own session changes; stdio serves both protocol
   eras; a request without a session on the handshake era is refused with its id; `structuredContent` is validated
   against a declared `outputSchema` (no expmcp tool declares one).
-- **Repository.** The project moved to `github.com/cjw-network/expmcp` (GitHub redirects the old address); the
-  Composer package is `cjw-network/expmcp` instead of `ekked/expmcp`. A checkout points its remote there with
-  `git remote set-url origin https://github.com/cjw-network/expmcp.git`.
+- **Optional: a request guard.** When a request guard is loaded in front of the site, expmcp reports refused tokens
+  on the web endpoint to it (budget `mcp-auth`); see
+  [security.md](security.md#a-request-guard-in-front-of-the-endpoint). Without one there is nothing to do.
+- **Repository.** The project moved to `github.com/cjw-network/expmcp` (GitHub redirects the old address); the Composer package is `cjw-network/expmcp` instead of `ekked/expmcp`. A checkout points its remote there with `git remote set-url origin https://github.com/cjw-network/expmcp.git`.
 
 Steps: update the dependencies, regenerate the autoloads (`php bin/php/ezpgenerateautoloads.php -e`), clear the
 caches (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`). Rolling back to 6.3.0 is safe with its

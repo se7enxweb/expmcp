@@ -111,6 +111,7 @@ return array(
     'expMcpRedactor'                  => 'extension/expmcp/classes/expmcpredactor.php',
     'expMcpRichTextConverter'         => 'extension/expmcp/classes/expmcprichtextconverter.php',
     'expMcpReferenceHandler'          => 'extension/expmcp/classes/expmcpreferencehandler.php',
+    'expMcpRequestGuard'              => 'extension/expmcp/classes/expmcprequestguard.php',
     'expMcpSchema'                    => 'extension/expmcp/classes/expmcpschema.php',
     'expMcpSdkLogger'                 => 'extension/expmcp/classes/expmcpsdklogger.php',
     'expMcpSecurity'                  => 'extension/expmcp/classes/expmcpsecurity.php',

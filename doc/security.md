@@ -446,6 +446,25 @@ and answers 404 until switched on, and also 404 on a siteaccess that is not on
   ([Writes over HTTP](#writes-over-http)): `AllowWrite` and `AllowHttpWrite`,
   per-agent tokens only.
 
+## A request guard in front of the endpoint
+
+The endpoint refuses a wrong token with 401 or 403, but nothing limits how
+often a client may try. A request guard loaded in front of the site
+(request-shield, `CjwNetwork\RequestShield`) adds two things: a request budget
+for the MCP paths, and a ban for a client that keeps running into a budget.
+
+- expmcp reports every refused token sign-in on the web endpoint to the guard
+  by consuming the budget `mcp-auth`. The guard must define a budget of that
+  name. The answer of the current request is not changed; the budget decides
+  from the next request on.
+- expmcp counts only when a guard is loaded and active. Without one, or on the
+  stdio transport (no client address), nothing is counted and no setting is
+  needed.
+- An MCP client cannot solve a browser check, so the guard's rules for the MCP
+  paths pause a client that exceeded a budget instead of challenging it.
+- A guard that fails while counting never turns a refused sign-in into a server
+  error: the failure is ignored and the usual 401 or 403 goes out.
+
 ## Read-only tools that deserve a thought
 
 - **`exp_log_tail`** reads any file below `var/log` of the installation and

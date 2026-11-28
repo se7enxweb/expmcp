@@ -399,6 +399,21 @@ class expMcpDatasetImportGuard
         return $out;
     }
 
+    /**
+     * transaction() with $db in exception mode: a failing statement throws
+     * eZDBException (rolled back, reported to the caller) instead of ending
+     * the process in eZDBInterface::reportError().
+     *
+     * @return mixed what $fn returns
+     */
+    public static function transactionWithExceptions( $db, callable $fn )
+    {
+        return self::withDbExceptions( $db, static function () use ( $db, $fn )
+        {
+            return self::transaction( $db, $fn );
+        } );
+    }
+
     private static function exceptionsMode()
     {
         return defined( 'eZDB::ERROR_HANDLING_EXCEPTIONS' ) ? eZDB::ERROR_HANDLING_EXCEPTIONS : null;

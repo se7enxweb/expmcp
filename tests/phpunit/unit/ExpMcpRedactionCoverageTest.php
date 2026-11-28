@@ -167,9 +167,10 @@ final class ExpMcpRedactionCoverageTest extends TestCase
         // Not needed by the server process: the in-process bridge runs inside
         // a web request, and the audit branch is loaded by expAudit through
         // the autoload map, by the name audit.ini gives it. The web endpoint and
-        // its database session store run only in the view mcp/endpoint.
+        // its database session store, and the request guard report run only in the view mcp/endpoint.
         $notInServer = ['classes/expmcpbridge.php', 'classes/expmcpauditbranch.php',
-                        'classes/expmcpendpoint.php', 'classes/expmcpsessionstore.php'];
+                        'classes/expmcpendpoint.php', 'classes/expmcpsessionstore.php',
+                        'classes/expmcprequestguard.php'];
         $toolsGlob   = str_contains($server, "glob( \$rootDir . '/extension/expmcp/classes/tools/expmcp*tool.php' )");
 
         foreach (array_merge(glob(self::expMcpDir() . '/classes/*.php') ?: [], glob(self::expMcpDir() . '/classes/tools/*.php') ?: []) as $file) {

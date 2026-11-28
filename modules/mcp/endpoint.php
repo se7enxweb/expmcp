@@ -80,6 +80,8 @@ try
                 }
                 $GLOBALS['expMcpEndpointFailureListener'][$siteAccess] = true;
                 expMcpTokenService::addFailureListener( array( new expMcpAuditStore( $siteAccess, $ini ), 'authFailed' ) );
+                // Counts refusals against a request guard in front of the site, if one is loaded.
+                expMcpTokenService::addFailureListener( 'expMcpRequestGuard::failedSignIn' );
             },
         ),
         $siteAccess,
