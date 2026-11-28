@@ -36,7 +36,7 @@
  * Exit codes: 0 package built or dry run done, 1 aborted or failed, 2 refused
  * (setup, gate, rule file), 3 --user unknown or without the policy.
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

@@ -3,7 +3,7 @@
     <metadata>
         <name>expmcp: MCP server for Exponential</name>
         <version>5.1.0</version>
-        <copyright>Copyright CJW Network and Exponential Foundation. All rights reserved.</copyright>
+        <copyright>Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.</copyright>
         <license>GNU General Public License v2.0 (or any later version)</license>
         <info_url>https://github.com/cjw-network/expmcp</info_url>
         <summary>MCP server exposing the Exponential kernel as agent tools (stdio + streamable HTTP), with the admin module Setup &gt; MCP</summary>
