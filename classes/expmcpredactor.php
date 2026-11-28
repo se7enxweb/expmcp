@@ -27,7 +27,7 @@
  *      `name`/`field` carries such a name — that is how `exp_ini_resolve`
  *      and `exp_content_get` return name and value.
  *   3. In every string: credentials in URLs (`scheme://user:pass@host`),
- *      `Authorization:` headers, `Bearer …`, `Cookie:`, JWTs, bcrypt/argon2
+ *      `Authorization:` headers, `Bearer …`, `Cookie:`, agent tokens, JWTs, bcrypt/argon2
  *      hashes, PEM keys and `name=value` / `name: value` /
  *      `"name": "value"` / `[name] => value` with a secret name.
  *
@@ -106,7 +106,8 @@ class expMcpRedactor
     /**
      * Patterns for free text, in this order. The whole value is always
      * replaced, never a part: nothing is left by which the value could be
-     * recognised or completed.
+     * recognised or completed. The one exception is the agent token, which
+     * keeps its public prefix.
      */
     const TEXT_PATTERNS = array(
         // PEM blocks first, before the line patterns take them apart.
@@ -115,6 +116,9 @@ class expMcpRedactor
         // "up to the last @" needs a decision, not a pattern.
         // Auth and cookie headers: the whole rest of the line.
         '#\b((?:proxy-)?authorization|set-cookie|cookie)(\s*[:=]\s*)[^\r\n"\'}]+#i' => '$1$2[redacted]',
+        // Agent token (`expmcp_<8-char prefix>_<secret>`): the prefix names the
+        // token in the token list and stays, the secret goes.
+        '#(expmcp_[a-z0-9]{8}_)[A-Za-z0-9_-]{8,}#' => '$1[redacted]',
         // Bearer token without a header in front.
         '#\bBearer\s+[A-Za-z0-9\-._~+/]+=*#i' => 'Bearer [redacted]',
         // JWT (header and payload both start with "{" → eyJ).

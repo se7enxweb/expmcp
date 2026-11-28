@@ -551,6 +551,21 @@ abstract class expMcpToolBase
     }
 
     /**
+     * The write guard, but only for a caller the write gate lets through:
+     * over HTTP a shared-token or unidentified caller gets null even when
+     * the server has writes registered, so it never acts as the write
+     * account.
+     *
+     * @return expMcpWriteGuard|null
+     */
+    protected function callerGuard()
+    {
+        return $this->writeGuard instanceof expMcpWriteGuard && $this->security->callerMayWrite()
+            ? $this->writeGuard
+            : null;
+    }
+
+    /**
      * @throws RuntimeException when the server is read-only: the action needs
      *                          the write gate, which is closed.
      */
@@ -561,7 +576,7 @@ abstract class expMcpToolBase
             throw new RuntimeException( sprintf( "'%s' needs write access, which the in-process bridge never has.", $action ) );
         }
 
-        if ( $this->writeGuard instanceof expMcpWriteGuard )
+        if ( $this->callerGuard() !== null )
         {
             return;
         }
@@ -721,6 +736,6 @@ abstract class expMcpToolBase
             return $fn( $this->currentUser() );
         }
 
-        return expMcpIdentity::runAs( expMcpIdentity::serviceLogin( $this->ini ), $fn );
+        return expMcpIdentity::runAs( expMcpIdentity::readLogin( $this->ini ), $fn );
     }
 }

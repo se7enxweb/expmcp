@@ -98,6 +98,10 @@
         <source>Dataset export</source>
         <translation>Datenexport</translation>
     </message>
+    <message>
+        <source>Tokens</source>
+        <translation>Token</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -375,6 +379,26 @@
     <message>
         <source>HTTP path</source>
         <translation>HTTP-Pfad</translation>
+    </message>
+    <message>
+        <source>Web endpoint</source>
+        <translation>Web-Endpunkt</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>An</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Endpoint hosts</source>
+        <translation>Hosts des Endpunkts</translation>
+    </message>
+    <message>
+        <source>None: every host is refused ([HttpEndpoint] AllowedHosts)</source>
+        <translation>Keine: jeder Host wird abgewiesen ([HttpEndpoint] AllowedHosts)</translation>
     </message>
     <message>
         <source>Responses</source>
@@ -1095,6 +1119,225 @@
     <message>
         <source>empty</source>
         <translation>leer</translation>
+    </message>
+</context>
+<context>
+    <name>extension/mcp/tokens</name>
+    <message>
+        <source>Agent tokens let an MCP client act as one user of this installation, with that user's rights and optionally fewer tools. A token is shown once, when it is issued; afterwards only its prefix is listed.</source>
+        <translation>Agenten-Token lassen einen MCP-Client als ein Benutzer dieser Installation handeln, mit dessen Rechten und auf Wunsch mit weniger Werkzeugen. Ein Token wird einmal angezeigt, wenn es ausgestellt wird; danach erscheint nur noch sein Präfix.</translation>
+    </message>
+    <message>
+        <source>Tables missing: %tables. Install the schema of expmcp (ext:expmcp:schema --check).</source>
+        <translation>Fehlende Tabellen: %tables. Installieren Sie das Schema von expmcp (ext:expmcp:schema --check).</translation>
+    </message>
+    <message>
+        <source>Copy the token now. It cannot be shown again; this page keeps only its prefix.</source>
+        <translation>Kopieren Sie das Token jetzt. Es kann nicht noch einmal angezeigt werden; diese Seite behält nur sein Präfix.</translation>
+    </message>
+    <message>
+        <source>%name for %user, valid until %expires.</source>
+        <translation>%name für %user, gültig bis %expires.</translation>
+    </message>
+    <message>
+        <source>%name (%prefix) for %user, valid until %expires.</source>
+        <translation>%name (%prefix) für %user, gültig bis %expires.</translation>
+    </message>
+    <message>
+        <source>Your tokens</source>
+        <translation>Ihre Token</translation>
+    </message>
+    <message>
+        <source>All tokens</source>
+        <translation>Alle Token</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Prefix</source>
+        <translation>Präfix</translation>
+    </message>
+    <message>
+        <source>Tool profiles</source>
+        <translation>Werkzeugprofile</translation>
+    </message>
+    <message>
+        <source>Created</source>
+        <translation>Erstellt</translation>
+    </message>
+    <message>
+        <source>Expires</source>
+        <translation>Läuft ab</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>Zuletzt benutzt</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Aktionen</translation>
+    </message>
+    <message>
+        <source>all allowed</source>
+        <translation>alle erlaubten</translation>
+    </message>
+    <message>
+        <source>never</source>
+        <translation>nie</translation>
+    </message>
+    <message>
+        <source>active</source>
+        <translation>aktiv</translation>
+    </message>
+    <message>
+        <source>expired</source>
+        <translation>abgelaufen</translation>
+    </message>
+    <message>
+        <source>revoked</source>
+        <translation>widerrufen</translation>
+    </message>
+    <message>
+        <source>Rotate…</source>
+        <translation>Erneuern …</translation>
+    </message>
+    <message>
+        <source>Revoke…</source>
+        <translation>Widerrufen …</translation>
+    </message>
+    <message>
+        <source>No tokens yet.</source>
+        <translation>Noch keine Token.</translation>
+    </message>
+    <message>
+        <source>Issue a token</source>
+        <translation>Token ausstellen</translation>
+    </message>
+    <message>
+        <source>Changes need the form token protection (ezformtoken), which is not active. Nothing was changed.</source>
+        <translation>Änderungen brauchen den Formular-Token-Schutz (ezformtoken), der nicht aktiv ist. Es wurde nichts geändert.</translation>
+    </message>
+    <message>
+        <source>User login</source>
+        <translation>Benutzerkennung</translation>
+    </message>
+    <message>
+        <source>You may issue tokens for your own account only.</source>
+        <translation>Sie dürfen Token nur für Ihr eigenes Konto ausstellen.</translation>
+    </message>
+    <message>
+        <source>Lifetime in days</source>
+        <translation>Gültigkeit in Tagen</translation>
+    </message>
+    <message>
+        <source>Empty: %default days; at most %max.</source>
+        <translation>Leer: %default Tage; höchstens %max.</translation>
+    </message>
+    <message>
+        <source>None checked: every tool the user's mcp/use policies allow.</source>
+        <translation>Keines angekreuzt: jedes Werkzeug, das die mcp/use-Richtlinien des Benutzers erlauben.</translation>
+    </message>
+    <message>
+        <source>Your password</source>
+        <translation>Ihr Passwort</translation>
+    </message>
+    <message>
+        <source>Every change asks for it again.</source>
+        <translation>Jede Änderung fragt erneut danach.</translation>
+    </message>
+    <message>
+        <source>Issue token</source>
+        <translation>Token ausstellen</translation>
+    </message>
+    <message>
+        <source>Rotate token</source>
+        <translation>Token erneuern</translation>
+    </message>
+    <message>
+        <source>Revoke token</source>
+        <translation>Token widerrufen</translation>
+    </message>
+    <message>
+        <source>The current token stops working at once; a new one is issued and shown once.</source>
+        <translation>Das bisherige Token funktioniert sofort nicht mehr; ein neues wird ausgestellt und einmal angezeigt.</translation>
+    </message>
+    <message>
+        <source>The token stops working at once. This cannot be undone.</source>
+        <translation>Das Token funktioniert sofort nicht mehr. Das lässt sich nicht rückgängig machen.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>This form was already sent. No token was issued.</source>
+        <translation>Dieses Formular wurde bereits abgeschickt. Es wurde kein Token ausgestellt.</translation>
+    </message>
+    <message>
+        <source>The password was wrong. No token was issued.</source>
+        <translation>Das Passwort war falsch. Es wurde kein Token ausgestellt.</translation>
+    </message>
+    <message>
+        <source>Confirm who you are first. No token was issued.</source>
+        <translation>Bestätigen Sie zuerst, wer Sie sind. Es wurde kein Token ausgestellt.</translation>
+    </message>
+    <message>
+        <source>The token was issued.</source>
+        <translation>Das Token wurde ausgestellt.</translation>
+    </message>
+    <message>
+        <source>The password was wrong. Nothing was changed.</source>
+        <translation>Das Passwort war falsch. Es wurde nichts geändert.</translation>
+    </message>
+    <message>
+        <source>Confirm who you are first. Nothing was changed.</source>
+        <translation>Bestätigen Sie zuerst, wer Sie sind. Es wurde nichts geändert.</translation>
+    </message>
+    <message>
+        <source>The token was revoked.</source>
+        <translation>Das Token wurde widerrufen.</translation>
+    </message>
+    <message>
+        <source>The token was rotated; the old one no longer works.</source>
+        <translation>Das Token wurde erneuert; das alte funktioniert nicht mehr.</translation>
+    </message>
+    <message>
+        <source>The tokens cannot be listed.</source>
+        <translation>Die Token können nicht aufgelistet werden.</translation>
+    </message>
+    <message>
+        <source>This token is not one you may manage.</source>
+        <translation>Dieses Token dürfen Sie nicht verwalten.</translation>
+    </message>
+    <message>
+        <source>There is no such token.</source>
+        <translation>Dieses Token gibt es nicht.</translation>
+    </message>
+    <message>
+        <source>The token name must not contain control characters.</source>
+        <translation>Der Name des Tokens darf keine Steuerzeichen enthalten.</translation>
+    </message>
+    <message>
+        <source>There is no such user.</source>
+        <translation>Diesen Benutzer gibt es nicht.</translation>
+    </message>
+    <message>
+        <source>The user is disabled.</source>
+        <translation>Der Benutzer ist deaktiviert.</translation>
+    </message>
+    <message>
+        <source>The user may not use the MCP server (no mcp/use policy).</source>
+        <translation>Der Benutzer darf den MCP-Server nicht benutzen (keine mcp/use-Richtlinie).</translation>
     </message>
 </context>
 <context>

@@ -267,3 +267,9 @@
 .exp-mcp-page .exp-mcp-command { margin: 4px 0 0; }
 .exp-mcp-page .exp-mcp-command code { padding: 4px 10px; line-height: 1.35; }
 .exp-mcp-page .exp-mcp-code pre { padding: 8px 12px; line-height: 1.4; }
+
+/* Tokens: create form, profile checkboxes, show-once answer */
+.exp-mcp-page .exp-mcp-token-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px 16px; align-items: start; }
+.exp-mcp-page .exp-mcp-token-check { display: inline-flex; align-items: center; gap: 6px; margin: 0 14px 4px 0; font-size: 13px; font-weight: 500; color: var(--a4-ink, inherit); }
+.exp-mcp-page .exp-mcp-token-errors { margin: 0; padding-left: 18px; }
+.exp-mcp-page .exp-mcp-token-once .exp-mcp-command code { border: 1px dashed var(--a4-line-strong, currentColor); }

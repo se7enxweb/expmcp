@@ -377,17 +377,17 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
             throw new RuntimeException( "Object {$objectId} has no common relation to {$toId}." );
         }
 
-        $db = eZDB::instance();
-        $db->begin();
-        if ( $add )
+        expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $object, $toId, $add )
         {
-            $object->addContentObjectRelation( $toId, (int)$object->attribute( 'current_version' ), 0, eZContentObject::RELATION_COMMON );
-        }
-        else
-        {
-            $object->removeContentObjectRelation( $toId, (int)$object->attribute( 'current_version' ), 0, eZContentObject::RELATION_COMMON );
-        }
-        $db->commit();
+            if ( $add )
+            {
+                $object->addContentObjectRelation( $toId, (int)$object->attribute( 'current_version' ), 0, eZContentObject::RELATION_COMMON );
+            }
+            else
+            {
+                $object->removeContentObjectRelation( $toId, (int)$object->attribute( 'current_version' ), 0, eZContentObject::RELATION_COMMON );
+            }
+        } );
         eZContentCacheManager::clearContentCacheIfNeeded( $objectId );
 
         $action = $add ? 'add_relation' : 'remove_relation';
@@ -431,13 +431,13 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
                     $this->writeGuard->login(), (int)$v->attribute( 'version' ), $objectId ) );
             }
         }
-        $db = eZDB::instance();
-        $db->begin();
-        foreach ( $drafts as $v )
+        expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $drafts )
         {
-            $v->removeThis();
-        }
-        $db->commit();
+            foreach ( $drafts as $v )
+            {
+                $v->removeThis();
+            }
+        } );
 
         return $this->finish( 'remove_drafts', array( 'mode' => 'now', 'performed' => true, 'removed' => $numbers ),
             array( $objectId ), array( 'object_id' => $objectId, 'versions' => $numbers ) );
@@ -472,10 +472,10 @@ class expMcpContentMetaWriteTool extends expMcpToolBase
                           'message' => sprintf( 'Restoring version %d publishes it as a new version of object %d. Repeat the call with "confirm": true.', (int)$version, $objectId ) );
         }
 
-        $db = eZDB::instance();
-        $db->begin();
-        $new = (int)$object->copyRevertTo( (int)$version, $language );
-        $db->commit();
+        $new = (int)expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $object, $version, $language )
+        {
+            return $object->copyRevertTo( (int)$version, $language );
+        } );
         if ( $new <= 0 )
         {
             throw new RuntimeException( 'The copy of the version could not be created.' );

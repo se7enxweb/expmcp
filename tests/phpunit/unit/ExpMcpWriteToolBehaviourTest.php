@@ -221,7 +221,7 @@ final class ExpMcpWriteToolBehaviourTest extends TestCase
         $tool   = new expMcpLocationWriteTool($security, new NullLogger(), self::SA, $ini, null);
         $result = $tool->run(action: 'move', node_id: 10, target_node_id: 20);
 
-        self::assertStringContainsString('cannot authenticate callers', (string)$result['error']);
+        self::assertStringContainsString('AllowHttpWrite', (string)$result['error']);
         self::assertSame([], ExpMcpFakeKernel::$log);
     }
 

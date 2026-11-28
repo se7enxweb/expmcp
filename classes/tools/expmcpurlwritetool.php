@@ -358,20 +358,20 @@ class expMcpUrlWriteTool extends expMcpToolBase
     private function removeElements( array $elements )
     {
         $languages = eZContentLanguage::fetchList();
-        $db = eZDB::instance();
-        $db->begin();
-        foreach ( $elements as $element )
+        expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $elements, $languages )
         {
-            $mask = (int)$element->attribute( 'lang_mask' );
-            foreach ( $languages as $language )
+            foreach ( $elements as $element )
             {
-                if ( $mask & (int)$language->attribute( 'id' ) )
+                $mask = (int)$element->attribute( 'lang_mask' );
+                foreach ( $languages as $language )
                 {
-                    eZURLAliasML::removeSingleEntry( (int)$element->attribute( 'parent' ), (string)$element->attribute( 'text_md5' ), $language );
+                    if ( $mask & (int)$language->attribute( 'id' ) )
+                    {
+                        eZURLAliasML::removeSingleEntry( (int)$element->attribute( 'parent' ), (string)$element->attribute( 'text_md5' ), $language );
+                    }
                 }
             }
-        }
-        $db->commit();
+        } );
     }
 
     private function expire( $action )

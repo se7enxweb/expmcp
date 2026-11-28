@@ -43,7 +43,10 @@ per tools/call:
      expMcpToolBase::guard()        allowlist again (for the siteaccess the call names), output captured,
                                     limit clamping noted, secrets and personal data redacted
      expMcpPresenter::present()     compact JSON, [ToolSettings] ResponseMaxBytes, isError for an error answer
-     expMcpReferenceHandler         a thrown exception becomes isError: true, {"error": ...}         
+     expMcpReferenceHandler         write tools: re-verifies a token, checks the caller may write, writes the
+                                    "started" row (expMcpAuditStore) and refuses the call if that fails
+                                    ([Audit] RequireAuditStore); runs the tool; writes "done" or "failed".
+                                    A thrown exception becomes isError: true, {"error": ...}
 ```
 
 A tool call costs milliseconds, because the kernel is already booted; a
@@ -70,8 +73,13 @@ two servers.
 | `classes/expmcptooltable.php` | `expMcpToolTable`: the native tools, declared once — tool class, description and schema methods, title, write/destructive/idempotent, the optional part of the installation each needs, enums. Source of the schemas (with the shared `limit`/`offset` bounds) and the MCP annotations |
 | `classes/expmcpserverfactory.php` | Builds the SDK server and registers the tools of the table (and their old `ez_*` names as deprecated aliases with `[Compatibility] LegacyToolNames`); writes the instructions |
 | `classes/expmcppresenter.php` | `expMcpPresenter`: how a tool answer reaches the client (compact JSON, size limit, `isError`) |
+| `classes/expmcpauditstore.php` | `expMcpAuditStore`: the table `expmcp_audit` (started/done/failed/refused/auth_failed rows with a correlation id, redaction and size cap), the reading and pruning behind `ext:expmcp:audit` and the audit view; `expMcpWriteGuard::audit()` reports the actions of a call to it |
 | `classes/expmcpreferencehandler.php` | `expMcpReferenceHandler`: runs a tool handler for the SDK; an exception becomes an `isError` answer |
 | `classes/expmcpsdklogger.php` | `expMcpSdkLogger`: the SDK's logger; its routine `info` lines (every message in full) become `debug` |
+| `classes/expmcptokenservice.php` | `expMcpTokenService`: creates, verifies, revokes and rotates agent tokens in the table `expmcp_token`; stores only the SHA-256 of a token |
+| `classes/expmcpprincipal.php` | `expMcpPrincipal`: who is calling (kind `token`, `shared` or `legacy`, user, scopes, policy profiles); holds the current principal of a call (`runWith()`) and decides per tool whether it may use it (`allowsTool()`) |
+| `classes/expmcpprincipalregistry.php` | `expMcpPrincipalRegistry`: decorator around the SDK tool registry; lists and resolves only the tools the current principal may use, so a hidden tool answers like an unknown one |
+| `classes/expmcpauthexception.php` | `expMcpAuthException`: the reason a token was refused (`malformed`, `unknown`, `revoked`, `expired`, `user_missing`, `user_disabled`, `no_policy`) |
 | `classes/expmcphttpgate.php` | `expMcpHttpGate`: the PSR-15 Host/Origin/bearer-token gate, the only middleware of the SDK's HTTP transport |
 | `classes/expmcphttptransport.php` | `expMcpHttpTransport`: the loopback HTTP listener; runs the SDK's `StreamableHttpTransport` per request with the gate |
 | `classes/expmcpredactor.php` | Redaction of secrets (always) and personal data (`[Privacy] RedactPersonalData`) |
@@ -201,9 +209,13 @@ body:
 - **403** when the host of the `Host` header is not on
   `[TransportSettings] AllowedHosts[]`, or an `Origin` header is sent that
   is not on `[TransportSettings] AllowedOrigins[]`;
-- **401** (with `WWW-Authenticate: Bearer`) when
-  `[TransportSettings] HttpToken` is set and the request has no matching
-  `Authorization: Bearer <token>` (compared with `hash_equals()`);
+- **401** (with `WWW-Authenticate: Bearer`) when the bearer token is not
+  valid: a token starting with `expmcp_` is verified by `expMcpTokenService`
+  (a user without the policy `mcp/use` gets **403**); any other value must
+  equal the deprecated `[TransportSettings] HttpToken` (`hash_equals()`),
+  and with `HttpToken` set a request without a token is refused. A request
+  without a token while `HttpToken` is empty is admitted as a legacy caller.
+  The gate hands the resulting principal to the request;
 - **404** for any other path than `[TransportSettings] Path`, after the
   checks above.
 
@@ -215,8 +227,44 @@ gate. A request that passes gets the checked origin in
 request with two `Host` or two `Content-Length` headers, or a chunk not
 closed by CRLF, is refused with 400; a handler that fails is answered with
 500 without details. Refusals are logged as warnings. One request is
-served at a time. The server still binds loopback only, and never registers
-write tools over HTTP.
+served at a time. The server still binds loopback only. Write tools are
+registered over HTTP only with `[Security] AllowHttpWrite=true`, and are
+then visible and callable for token principals only (see below).
+
+## The web endpoint
+
+`modules/mcp/endpoint.php` is the web counterpart of the listener: one PHP
+request, one MCP request. The view switches debug output off, closes any
+session the kernel opened, reads the body with a bound
+(`[HttpEndpoint] MaxBodyBytes`), builds the PSR-7 request
+(`expMcpEndpoint::requestFromGlobals()`) and hands it to `expMcpEndpoint`.
+That class, free of the kernel, checks in order: endpoint enabled and
+siteaccess on the allowlist (404), Host, Origin and preflight through
+`expMcpHttpGate` with the endpoint's own lists and no shared token, a verified
+per-agent token (401), a UUID-shaped session id (404), then builds a server
+for this request with `expMcpDatabaseSessionStore` (table `expmcp_session`,
+bound to the token id) and runs it through `StreamableHttpTransport` inside
+`expMcpPrincipal::runWith()`. The write guard acts without a web session
+meanwhile (`expMcpWriteGuard::sessionFree()`). The view emits the answer
+(no `Set-Cookie`, `Cache-Control: no-store`) and ends with `cleanExit()`.
+
+## Principals and agent tokens
+
+Every call runs for a principal, `expMcpPrincipal::current()`. Over HTTP the gate
+produces it per request; over stdio `bin/php/server.php` verifies `--token-file`
+or `EXPMCP_TOKEN` once at start (a bad token stops the server) and runs every
+call for that principal; without a token the principal is `legacy` or absent.
+The reference handler verifies a token principal again before each call, so a
+revoked token, an expired one, a disabled user or a removed `mcp/use` policy
+stops it at its next call, not at the end of the session.
+
+`expMcpPrincipalRegistry` wraps the SDK's registry. `tools/list` and tool lookup
+ask `expMcpPrincipal::allowsTool()` for the current principal: a write tool needs
+`expMcpSecurity::principalMayWrite()`, and a token's scopes and its user's
+`mcp/use` profiles narrow the tools further. A tool outside the set is neither
+listed nor callable and fails with the SDK's own "tool not found". The write
+guard and the user-dependent reads switch to the token's user for the call
+(`expMcpWriteGuard::activate()`, `expMcpIdentity::readLogin()`).
 
 ## Output discipline
 
@@ -334,7 +382,7 @@ for what that means when the web server and a shell user both start it.
 
 expmcp needs `php >= 8.1, < 8.6`, `ext-json`, `ext-mbstring`
 (the dataset export also `ext-zip`, and `ext-gd` for placeholder images),
-`mcp/sdk ~0.8.1` (which brings `opis/json-schema`, `symfony/uid`,
+`mcp/sdk ~0.9.0` (which brings `opis/json-schema`, `symfony/uid`,
 `php-http/discovery`, `phpdocumentor/reflection-docblock` and PSR
 interfaces), `guzzlehttp/psr7` for the HTTP transport, and `psr/log`. In an
 installation whose root `composer.json` requires `mcp/sdk`, they live in the

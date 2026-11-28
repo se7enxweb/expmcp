@@ -204,7 +204,7 @@ class expMcpSearchTool extends expMcpToolBase
             $findIni = $isSolr ? eZINI::instance( 'ezfind.ini' ) : null;
             $languageFilter = $isSolr ? self::describeLanguageFilter( $siteIni, $findIni, $languageMode ) : null;
 
-            $login    = expMcpIdentity::serviceLogin( $this->ini );
+            $login    = expMcpIdentity::readLogin( $this->ini );
             $restore  = $languageMode !== null ? self::liftLanguageFilter( $siteIni, $findIni ) : array();
             $searched = $prepared['text'];
             try

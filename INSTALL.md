@@ -33,10 +33,10 @@ PHP dependencies live **once**, in the installation's root `vendor/`. Add
 the MCP SDK to the root project:
 
 ```bash
-composer require mcp/sdk:~0.8.1
+composer require mcp/sdk:~0.9.0
 ```
 
-This installs `mcp/sdk` 0.8 (the official PHP SDK of the Model Context
+This installs `mcp/sdk` 0.9 (the official PHP SDK of the Model Context
 Protocol) with `opis/json-schema`, `symfony/uid`, `php-http/discovery` and
 the PSR interfaces into the root `vendor/`. The HTTP transport needs a
 PSR-7/PSR-17 implementation besides; `guzzlehttp/psr7` is found
@@ -47,7 +47,7 @@ requires `mcp/sdk` needs only `composer install`. The server loads the root
 which used `php-mcp/server`: see [doc/upgrading.md](doc/upgrading.md).
 
 **Standalone variant.** The extension's own `composer.json` (type `library`:
-PHP `>=8.1 <8.6`, `ext-json`, `ext-mbstring`, `mcp/sdk` `~0.8.1`,
+PHP `>=8.1 <8.6`, `ext-json`, `ext-mbstring`, `mcp/sdk` `~0.9.0`,
 `guzzlehttp/psr7`, `psr/log`) exists for an installation whose root project cannot take the
 dependency. Then run `composer install` inside `extension/expmcp`; the
 dependencies land in `extension/expmcp/vendor/` (not committed). The server

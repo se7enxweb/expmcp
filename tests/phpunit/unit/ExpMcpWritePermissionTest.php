@@ -25,6 +25,12 @@ final class ExpMcpWritePermissionTest extends TestCase
         if (!class_exists('expMcpWriteGuard')) {
             require_once $dir . '/expmcpwriteguard.php';
         }
+        foreach (['expmcpsecurity', 'expmcpprincipal'] as $class) {
+            if (!class_exists($class === 'expmcpsecurity' ? 'expMcpSecurity' : 'expMcpPrincipal')) {
+                require_once $dir . '/' . $class . '.php';
+            }
+        }
+        require_once dirname(__DIR__) . '/support/EzContentStubs.php';
         if (!class_exists('expMcpServiceCatalog')) {
             require_once $dir . '/expmcpservicecatalog.php';
         }
@@ -79,6 +85,354 @@ final class ExpMcpWritePermissionTest extends TestCase
                 return 'agent';
             }
         };
+    }
+
+    // ── the guard acts as the current caller ───────────────────────────────
+
+    private const WRITER = 7;
+    private const TOKEN_USER = 9;
+
+    private function callerFixture(string $transport = 'stdio', array $security = []): array
+    {
+        ExpMcpFakeKernel::reset();
+        ExpMcpFakeKernel::$users = [
+            'writer'    => ['contentobject_id' => self::WRITER, 'login' => 'writer', 'groups' => [3]],
+            'tokenuser' => ['contentobject_id' => self::TOKEN_USER, 'login' => 'tokenuser', 'groups' => [5, 6]],
+        ];
+        $ini = new eZINI('expmcp.ini', ['Security' => $security + ['AllowWrite' => 'true', 'AllowHttpWrite' => 'true', 'WriteUserLogin' => 'writer']]);
+        $logger = new class extends Psr\Log\AbstractLogger {
+            public array $records = [];
+
+            public function log($level, string|Stringable $message, array $context = []): void
+            {
+                $this->records[] = [(string)$message, $context];
+            }
+        };
+
+        return [new expMcpWriteGuard(new expMcpSecurity($ini, true, $transport), $logger), $logger];
+    }
+
+    private static function tokenPrincipal(): expMcpPrincipal
+    {
+        return new expMcpPrincipal(expMcpPrincipal::KIND_TOKEN, 'http', self::TOKEN_USER, 'tokenuser', 3, 'ab12cd34');
+    }
+
+    public function testWriteAsTheTokensUser(): void
+    {
+        [$guard] = $this->callerFixture();
+        self::assertSame('writer', $guard->login());
+        self::assertSame(self::WRITER, $guard->userId());
+
+        expMcpPrincipal::runWith(self::tokenPrincipal(), function () use ($guard): void {
+            self::assertSame('tokenuser', $guard->login());
+            self::assertSame(self::TOKEN_USER, $guard->userId());
+            self::assertSame(self::TOKEN_USER, (int)$guard->user()->attribute('contentobject_id'));
+            self::assertSame([5, 6, self::TOKEN_USER], $guard->ownIdentity());
+        });
+        // The token user is a fresh instance per call and is installed on each one.
+        self::assertSame(self::WRITER, ExpMcpFakeKernel::$loggedIn[0]);
+        self::assertSame([self::TOKEN_USER], array_values(array_unique(array_slice(ExpMcpFakeKernel::$loggedIn, 1))));
+    }
+
+    public function testGuardSwitchesBackToTheWriteAccountForALegacyPrincipal(): void
+    {
+        [$guard] = $this->callerFixture();
+        expMcpPrincipal::runWith(self::tokenPrincipal(), fn () => $guard->userId());
+        self::assertSame(self::TOKEN_USER, ExpMcpFakeKernel::$loggedIn[0]);
+
+        $legacy = new expMcpPrincipal(expMcpPrincipal::KIND_LEGACY, 'stdio');
+        expMcpPrincipal::runWith($legacy, function () use ($guard): void {
+            self::assertSame('writer', $guard->login());
+            self::assertSame(self::WRITER, $guard->userId());
+            self::assertSame([3, self::WRITER], $guard->ownIdentity());
+        });
+        self::assertSame([self::TOKEN_USER, self::WRITER], ExpMcpFakeKernel::$loggedIn);
+
+        // Same user again: the kernel is not told twice, and an unchanged
+        // caller costs no lookup.
+        $guard->userId();
+        $guard->userId();
+        self::assertCount(2, ExpMcpFakeKernel::$loggedIn);
+    }
+
+    public function testSessionFreeModeSwitchesThroughGlobals(): void
+    {
+        self::assertSame('globals', expMcpWriteGuard::switchMode(true));
+        self::assertSame('session', expMcpWriteGuard::switchMode(false));
+
+        if (!class_exists('eZSession', false)) {
+            eval('class eZSession { public static bool $started = false; public static function start() { self::$started = true; return true; } public static function hasStarted() { return self::$started; } }');
+        }
+        [$guard] = $this->callerFixture('http');
+        $hadGlobal = array_key_exists('eZUserGlobalInstance_', $GLOBALS);
+        $before    = $GLOBALS['eZUserGlobalInstance_'] ?? null;
+        $cookie    = new stdClass();
+        $GLOBALS['eZUserGlobalInstance_'] = $cookie;
+        try {
+            expMcpWriteGuard::sessionFree(true);
+            try {
+                expMcpPrincipal::runWith(self::tokenPrincipal(), function () use ($guard): void {
+                    self::assertSame(self::TOKEN_USER, $guard->userId());
+                    self::assertSame(self::TOKEN_USER, (int)$GLOBALS['eZUserGlobalInstance_']->attribute('contentobject_id'));
+                    self::assertSame(self::TOKEN_USER, (int)$GLOBALS['eZUserGlobalInstance_' . self::TOKEN_USER]->attribute('contentobject_id'));
+                });
+            } finally {
+                expMcpWriteGuard::sessionFree(false);
+            }
+            self::assertSame([], ExpMcpFakeKernel::$loggedIn, 'no switch through the session');
+            self::assertFalse(eZSession::hasStarted());
+            self::assertSame($cookie, $GLOBALS['eZUserGlobalInstance_'], 'the previous user is back');
+            self::assertArrayNotHasKey('eZUserGlobalInstance_' . self::TOKEN_USER, $GLOBALS);
+        } finally {
+            if ($hadGlobal) {
+                $GLOBALS['eZUserGlobalInstance_'] = $before;
+            } else {
+                unset($GLOBALS['eZUserGlobalInstance_']);
+            }
+        }
+    }
+
+    public function testWriteRefusedByTheUsersOwnPolicies(): void
+    {
+        [$guard] = $this->callerFixture();
+        // Allowed for the write account, refused for the token user: the
+        // answer depends on the user the kernel currently has.
+        $object = new class (['id' => 55, 'class_identifier' => 'article']) extends eZContentObject {
+            public function checkAccess($function, $classId = false, $parentClassId = false, $returnAccessList = false, $language = false)
+            {
+                return eZUser::currentUserID() === 7 ? 1 : 0;
+            }
+        };
+
+        $guard->assertCan($object, 'edit');
+        try {
+            expMcpPrincipal::runWith(self::tokenPrincipal(), fn () => $guard->assertCan($object, 'edit'));
+            self::fail('The policy check must refuse.');
+        } catch (RuntimeException $e) {
+            self::assertSame("The write account 'tokenuser' has no 'edit' permission on object 55 (article).", $e->getMessage());
+        }
+    }
+
+    public function testTokenUserIsFetchedAfreshSoChangesApplyAtOnce(): void
+    {
+        [$guard] = $this->callerFixture();
+        $object = new class (['id' => 55, 'class_identifier' => 'article']) extends eZContentObject {
+            public function checkAccess($function, $classId = false, $parentClassId = false, $returnAccessList = false, $language = false)
+            {
+                return eZUser::currentUserID() === 9 && !in_array(5, ExpMcpFakeKernel::$users['tokenuser']['groups'], true) ? 0 : 1;
+            }
+        };
+        $token = self::tokenPrincipal();
+
+        expMcpPrincipal::runWith($token, fn () => $guard->assertCan($object, 'edit'));
+        ExpMcpFakeKernel::$users['tokenuser']['groups'] = [6];
+        self::assertSame([6, self::TOKEN_USER], expMcpPrincipal::runWith($token, fn () => $guard->ownIdentity()));
+        $this->expectException(RuntimeException::class);
+        expMcpPrincipal::runWith($token, fn () => $guard->assertCan($object, 'edit'));
+    }
+
+    public function testTokenUserMustExist(): void
+    {
+        [$guard] = $this->callerFixture();
+        unset(ExpMcpFakeKernel::$users['tokenuser']);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("The write account 'tokenuser' does not exist.");
+        expMcpPrincipal::runWith(self::tokenPrincipal(), fn () => $guard->activate());
+    }
+
+    public function testActivationRefusesACallerThatMayNotWrite(): void
+    {
+        [$guard] = $this->callerFixture('http');
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('may not write');
+        expMcpPrincipal::runWith(new expMcpPrincipal(expMcpPrincipal::KIND_SHARED, 'http'), fn () => $guard->activate());
+    }
+
+    public function testTokenUserCannotRemoveTheirOwnRoles(): void
+    {
+        [$guard] = $this->callerFixture();
+        expMcpPrincipal::runWith(self::tokenPrincipal(), function () use ($guard): void {
+            self::assertTrue($guard->isWriteAccount(self::TOKEN_USER));
+            self::assertFalse($guard->isWriteAccount(self::WRITER));
+            // The write account is just another user for a token caller.
+            $guard->assertNotWriteAccount(self::WRITER, 'moves');
+            try {
+                $guard->assertNotWriteAccount(self::TOKEN_USER, 'changes the groups of');
+                self::fail('The token user is refused.');
+            } catch (RuntimeException $e) {
+                self::assertStringContainsString("Object 9 is the write account 'tokenuser' itself", $e->getMessage());
+            }
+            try {
+                $guard->assertNotWriteAccount(5, 'moves', true);
+                self::fail('A group above the token user is refused.');
+            } catch (RuntimeException $e) {
+                self::assertStringContainsString("'tokenuser' or a group above it", $e->getMessage());
+            }
+        });
+    }
+
+    public function testTokenUserMustExistAndBeEnabled(): void
+    {
+        [$guard] = $this->callerFixture();
+        ExpMcpFakeKernel::$users['tokenuser']['enabled'] = false;
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("The write account 'tokenuser' is disabled.");
+        expMcpPrincipal::runWith(self::tokenPrincipal(), fn () => $guard->activate());
+    }
+
+    public function testAuditCarriesTheTokenPrefix(): void
+    {
+        // Declared up front so the guard's class_exists( 'expAudit' ) does
+        // not start the kernel autoloader inside the test.
+        self::defineAuditStub();
+        [$guard, $logger] = $this->callerFixture();
+        $guard->audit('content.edit', ['object_id' => 1]);
+        expMcpPrincipal::runWith(self::tokenPrincipal(), fn () => $guard->audit('content.edit', ['object_id' => 2]));
+
+        self::assertSame('', $logger->records[0][1]['token_prefix']);
+        self::assertSame('writer', $logger->records[0][1]['account']);
+        self::assertSame('ab12cd34', $logger->records[1][1]['token_prefix']);
+        self::assertSame('tokenuser', $logger->records[1][1]['account']);
+    }
+
+    /** Declares a recording expAudit stub unless the class is already loaded. */
+    private static function defineAuditStub(): void
+    {
+        if (!class_exists('expAudit', false)) {
+            eval('class expAudit { public static array $events = []; public static function event($name, $data = array()) { self::$events[] = [$name, $data]; return null; } }');
+        }
+    }
+
+    private static function auditStore(): expMcpAuditStore
+    {
+        $ini = new eZINI('expmcp.ini', ['Security' => ['WriteUserLogin' => 'writer']]);
+        return new class('site_a', $ini, null, static fn (): int => 1700000000) extends expMcpAuditStore {
+            protected function insertRow(array $row): void
+            {
+            }
+
+            protected function writeAccountId(): int
+            {
+                return 14;
+            }
+        };
+    }
+
+    public function testAuditReportsEachActionToTheStore(): void
+    {
+        self::defineAuditStub();
+        [$guard] = $this->callerFixture();
+        $store = self::auditStore();
+        $guard->setAuditStore($store);
+        $store->started('exp_content_write', [], null);
+
+        $guard->audit('content.edit', ['object_id' => 1]);
+        $guard->audit('content.publish', ['object_id' => 1]);
+
+        $actions = $store->takeActions();
+        self::assertSame(['content.edit', 'content.publish'], array_column($actions, 'action'));
+        self::assertSame(1, $actions[0]['details']['object_id']);
+    }
+
+    public function testAuditWithoutStoreStillLogs(): void
+    {
+        self::defineAuditStub();
+        [$guard, $logger] = $this->callerFixture();
+        $guard->audit('content.edit', ['object_id' => 1]);
+
+        self::assertSame('AUDIT content.edit', $logger->records[0][0]);
+    }
+
+    public function testKernelEventCarriesTheCorrelationOfTheCall(): void
+    {
+        self::defineAuditStub();
+        if (!property_exists('expAudit', 'events')) {
+            self::markTestSkipped('The kernel expAudit class is loaded; the recording stub cannot be used.');
+        }
+        [$guard] = $this->callerFixture();
+        $store = self::auditStore();
+        $guard->setAuditStore($store);
+        $correlation = $store->started('exp_content_write', [], null);
+
+        expAudit::$events = [];
+        $guard->audit('content.edit', ['object_id' => 1]);
+
+        self::assertCount(1, expAudit::$events);
+        self::assertSame($correlation, expAudit::$events[0][1]['x']['correlation']);
+        self::assertSame($store->currentCorrelation(), expAudit::$events[0][1]['x']['correlation']);
+    }
+
+    // ── the write gate is decided per caller, not only per server ──────────
+
+    public static function callerGate(): array
+    {
+        $legacy = new expMcpPrincipal(expMcpPrincipal::KIND_LEGACY, 'http');
+        $shared = new expMcpPrincipal(expMcpPrincipal::KIND_SHARED, 'http');
+
+        return [
+            'http without principal' => ['http', null, false],
+            'http legacy'            => ['http', $legacy, false],
+            'http shared token'      => ['http', $shared, false],
+            'http agent token'       => ['http', self::tokenPrincipal(), true],
+            'stdio without principal' => ['stdio', null, true],
+            'stdio legacy'           => ['stdio', new expMcpPrincipal(expMcpPrincipal::KIND_LEGACY, 'stdio'), true],
+        ];
+    }
+
+    #[DataProvider('callerGate')]
+    public function testCallerMayWriteDecidesPerCaller(string $transport, ?expMcpPrincipal $principal, bool $expected): void
+    {
+        $ini = new eZINI('expmcp.ini', ['Security' => ['AllowWrite' => 'true', 'AllowHttpWrite' => 'true']]);
+        $security = new expMcpSecurity($ini, true, $transport);
+        self::assertTrue($security->writeEnabled(), 'the server itself has writes on');
+
+        $decide = fn () => $security->callerMayWrite();
+        self::assertSame($expected, $principal === null ? $decide() : expMcpPrincipal::runWith($principal, $decide));
+    }
+
+    public function testClosedServerGateStaysClosedForEveryCaller(): void
+    {
+        $ini = new eZINI('expmcp.ini', ['Security' => ['AllowWrite' => 'true']]);
+        $security = new expMcpSecurity($ini, true, 'http');
+        self::assertFalse(expMcpPrincipal::runWith(self::tokenPrincipal(), fn () => $security->callerMayWrite()));
+    }
+
+    /**
+     * A tool that switches to the write account itself (assertWritable(),
+     * the export actor, the native service path) must not do it for a shared
+     * or legacy caller although the server has writes registered.
+     */
+    public function testToolsSwitchToTheWriteAccountOnlyForAMayWriteCaller(): void
+    {
+        [$guard] = $this->callerFixture('http');
+        $ini = new eZINI('expmcp.ini', ['Security' => ['AllowWrite' => 'true', 'AllowHttpWrite' => 'true']]);
+        $tool = new class (new expMcpSecurity($ini, true, 'http'), null, 'sa', $ini, $guard) extends expMcpToolBase {
+            public function writable(): bool
+            {
+                try {
+                    $this->assertWritable('x');
+
+                    return true;
+                } catch (RuntimeException $e) {
+                    return false;
+                }
+            }
+        };
+        $shared = new expMcpPrincipal(expMcpPrincipal::KIND_SHARED, 'http');
+
+        self::assertFalse($tool->writable());
+        self::assertFalse(expMcpPrincipal::runWith($shared, fn () => $tool->writable()));
+        self::assertTrue(expMcpPrincipal::runWith(self::tokenPrincipal(), fn () => $tool->writable()));
+    }
+
+    public function testEveryWriteGateDecisionOfAToolIsPerCaller(): void
+    {
+        foreach (['classes/tools/expmcpservicetool.php', 'classes/tools/expmcpdatasettool.php', 'classes/tools/expmcpcontentjobtool.php', 'classes/tools/expmcptoolbase.php'] as $file) {
+            self::assertStringNotContainsString('->writeEnabled()', self::source($file), $file);
+        }
+        self::assertStringContainsString('callerMayWrite()', self::method('classes/tools/expmcpservicetool.php', 'callNative'));
+        self::assertStringContainsString('callerGuard()', self::method('classes/tools/expmcpdatasettool.php', 'exportActor'));
+        self::assertStringContainsString('callerGuard()', self::method('classes/tools/expmcpdatasettool.php', 'exportPolicyRefusal'));
     }
 
     // ── the write account itself ───────────────────────────────────────────
@@ -151,7 +505,7 @@ final class ExpMcpWritePermissionTest extends TestCase
 
     public function testActivationRequiresAnEnabledAccount(): void
     {
-        self::assertStringContainsString('isEnabled()', self::method('classes/expmcpwriteguard.php', 'activate'));
+        self::assertStringContainsString('isEnabled()', self::method('classes/expmcpwriteguard.php', 'fetchWriteUser'));
     }
 
     // ── URL aliases ────────────────────────────────────────────────────────

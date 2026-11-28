@@ -88,6 +88,12 @@ class expMcpHttpTransport
     /** @var bool Whether the answer of the current connection has started. */
     private $responseStarted = false;
 
+    /** @var int Seconds a session stays bound to its caller after its last request. */
+    private $sessionTtl;
+
+    /** @var array<string, array{0: string, 1: int}> session id => caller key and last use (unix time) */
+    private $sessions = array();
+
     /**
      * @param float $readDeadline seconds for reading one request; READ_DEADLINE
      *                            unless a test needs a shorter one
@@ -95,8 +101,9 @@ class expMcpHttpTransport
     public function __construct( Server $server, expMcpHttpGate $gate, string $host, int $port, string $path,
                                  ServerRequestFactoryInterface $requestFactory, ResponseFactoryInterface $responseFactory,
                                  StreamFactoryInterface $streamFactory, Psr\Log\LoggerInterface $logger,
-                                 float $readDeadline = self::READ_DEADLINE )
+                                 float $readDeadline = self::READ_DEADLINE, int $sessionTtl = 3600 )
     {
+        $this->sessionTtl      = max( 60, $sessionTtl );
         $this->readDeadline    = max( 0.01, $readDeadline );
         $this->server          = $server;
         $this->gate            = $gate;
@@ -110,10 +117,54 @@ class expMcpHttpTransport
     }
 
     /**
-     * Answers one request: the gate first, then the SDK.
+     * Answers one request: the gate first, then the SDK. The caller the gate
+     * admitted is the current principal while the SDK runs, and a session
+     * created by one caller answers only that caller.
      */
     public function handle( ServerRequestInterface $request ): ResponseInterface
     {
+        if ( !$this->gate->admitted( $request ) )
+        {
+            $refusal = $this->gate->check( $request );
+            if ( $refusal !== null )
+            {
+                return $refusal;
+            }
+        }
+
+        $principal = $this->gate->principal();
+        $key       = $principal !== null ? $principal->callerKey() : null;
+        $sessionId = $request->getHeaderLine( 'Mcp-Session-Id' );
+        $this->expireSessions();
+
+        if ( $sessionId !== '' )
+        {
+            // The SDK accepts other spellings of the same UUID (upper case,
+            // base32, base58); look the session up by its canonical form.
+            try
+            {
+                $sessionId = \Symfony\Component\Uid\Uuid::fromString( $sessionId )->toRfc4122();
+            }
+            catch ( \Throwable $e )
+            {
+                // Not a UUID: it is in no entry and is refused below.
+            }
+            // Only sessions created through this transport exist; an id it
+            // does not know is never handed to the SDK.
+            if ( $key !== null && !isset( $this->sessions[$sessionId] ) )
+            {
+                return $this->plainError( 404, 'Session not found or has expired.' );
+            }
+            if ( $key !== null && $this->sessions[$sessionId][0] !== $key )
+            {
+                return $this->plainError( 403, 'This session belongs to another caller.' );
+            }
+            if ( $key !== null )
+            {
+                $this->sessions[$sessionId][1] = time();
+            }
+        }
+
         $transport = new StreamableHttpTransport(
             $request,
             $this->responseFactory,
@@ -123,7 +174,29 @@ class expMcpHttpTransport
             self::MAX_BODY_BYTES
         );
 
-        return $this->server->run( $transport );
+        $run      = function () use ( $transport ) { return $this->server->run( $transport ); };
+        $response = $principal !== null ? expMcpPrincipal::runWith( $principal, $run ) : $run();
+
+        // A session the SDK just created belongs to the caller that asked.
+        $created = $response->getHeaderLine( 'Mcp-Session-Id' );
+        if ( $key !== null && $sessionId === '' && $created !== '' )
+        {
+            $this->sessions[$created] = array( $key, time() );
+        }
+
+        return $response;
+    }
+
+    private function expireSessions(): void
+    {
+        $limit = time() - $this->sessionTtl;
+        foreach ( $this->sessions as $id => $entry )
+        {
+            if ( $entry[1] < $limit )
+            {
+                unset( $this->sessions[$id] );
+            }
+        }
     }
 
     /**
@@ -361,8 +434,9 @@ class expMcpHttpTransport
         }
 
         // The gate before a single byte of the body is read: a refused
-        // client gets neither "100 Continue" nor a reader for 4 MiB. It runs
-        // once more as the SDK transport's middleware (handle()).
+        // client gets neither "100 Continue" nor a reader for 4 MiB. Its
+        // decision is carried to the final request (adopt()), so the SDK
+        // transport's middleware run in handle() does not verify again.
         $refusal = $this->gate->check( $request );
         if ( $refusal !== null )
         {
@@ -407,7 +481,10 @@ class expMcpHttpTransport
             $body = substr( $body, 0, $length );
         }
 
-        return $request->withBody( $this->streamFactory->createStream( $body ) );
+        $final = $request->withBody( $this->streamFactory->createStream( $body ) );
+        $this->gate->adopt( $request, $final );
+
+        return $final;
     }
 
     /**

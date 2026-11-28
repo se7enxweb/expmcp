@@ -1,5 +1,10 @@
 # Upgrading expmcp
 
+- [Upgrading from 6.3.0 to 7.0.1](#upgrading-from-630-to-701)
+- [Upgrading from 6.2.0 to 6.3.0](#upgrading-from-620-to-630)
+- [Upgrading from 6.1.0 to 6.2.0](#upgrading-from-610-to-620)
+- [Upgrading from 6.0.0 to 6.1.0](#upgrading-from-600-to-610)
+- [Upgrading from 5.1.0 to 6.0.0](#upgrading-from-510-to-600)
 - [Upgrading from 5.0.2 to 5.1.0](#upgrading-from-502-to-510)
 - [Upgrading from 5.0.1 to 5.0.2](#upgrading-from-501-to-502)
 - [Upgrading from 5.0.0 to 5.0.1](#upgrading-from-500-to-501)
@@ -8,6 +13,131 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 6.3.0 to 7.0.1
+
+**`mcp/sdk` 0.9.** expmcp requires `mcp/sdk` `~0.9.0`; this closes advisory GHSA-f4rf-6ghj-mhr6 of 0.8.x. Nothing
+changes in tools, policies, tokens, tables or INI settings.
+
+What changes:
+
+- **Dependencies.** `composer update mcp/sdk --with-dependencies` (or `composer install` with a lock that has it)
+  also moves `phpdocumentor/reflection-docblock` to 6, `phpdocumentor/type-resolver` to 2 and `psr/http-message` to
+  2.0. Code of your own that implements a PSR-7 interface needs the 2.0 signatures.
+- **Web endpoint.** A session table that cannot be read is answered with `503` (retry) instead of `404`; a POST of
+  only responses is answered with `202` and no body.
+- **From the SDK.** Concurrent requests of one session keep their own session changes; stdio serves both protocol
+  eras; a request without a session on the handshake era is refused with its id; `structuredContent` is validated
+  against a declared `outputSchema` (no expmcp tool declares one).
+- **Optional: a request guard.** When a request guard is loaded in front of the site, expmcp reports refused tokens
+  on the web endpoint to it (budget `mcp-auth`); see
+  [security.md](security.md#a-request-guard-in-front-of-the-endpoint). Without one there is nothing to do.
+- **Repository.** The project moved to `github.com/cjw-network/expmcp` (GitHub redirects the old address); the Composer package is `cjw-network/expmcp` instead of `ekked/expmcp`. A checkout points its remote there with `git remote set-url origin https://github.com/cjw-network/expmcp.git`.
+
+Steps: update the dependencies, regenerate the autoloads (`php bin/php/ezpgenerateautoloads.php -e`), clear the
+caches (`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`). Rolling back to 6.3.0 is safe with its
+lock (`mcp/sdk` 0.8.1); nothing in the database changes.
+
+## Upgrading from 6.2.0 to 6.3.0
+
+**New: the MCP endpoint inside the web stack (module view `mcp/endpoint`).** It is off by default; nothing changes
+for the stdio server or the listener.
+
+What changes:
+
+- **New table `expmcp_session`** for the endpoint's MCP sessions. Install it per database:
+  `php bin/php/console ext:expmcp:schema -s <siteaccess> --install` (first with `--dry-run` to see the statements).
+- **New block `[HttpEndpoint]`** in `expmcp.ini`, shipped with `Enabled=false`. To use the endpoint, set
+  `Enabled=true` and list `AllowedHosts[]` (and `AllowedOrigins[]` for browsers) in the installation's own settings
+  for that siteaccess; the siteaccess must be on `[Security] AllowedSiteAccesses[]`.
+- **Per-agent tokens only, and the policy `mcp/use`.** The endpoint accepts `expmcp_...` bearer tokens, never the
+  shared `HttpToken`; the token's user needs `mcp/use` as everywhere. The view itself is in `PolicyOmitList[]` and
+  `AnonymousAccessList[]`; a siteaccess that resets `AnonymousAccessList[]` must list `mcp/endpoint` again.
+- **Cronjob.** The cronjob part `mcp` now also deletes expired endpoint sessions; run it per database
+  (`php runcronjobs.php -s <siteaccess> mcp`).
+
+Steps: copy the files, regenerate the autoloads (`php bin/php/ezpgenerateautoloads.php -e`), clear the caches
+(`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`), install the table, and switch the endpoint on
+where it is wanted. Rolling back to 6.2.0 is safe: the table `expmcp_session` stays unused and can be dropped.
+
+## Upgrading from 6.1.0 to 6.2.0
+
+**New: token management in Setup > MCP > Tokens and on the command line.** Nothing changes for tokens that exist.
+
+What changes:
+
+- **New policy `mcp/tokens`** with the limitation Owner (`Self`: own tokens, `Any`: every account's) and the view
+  Setup > MCP > Tokens. A role with `*/*` has it, with Owner `Any`. Without the policy the tab is not shown.
+- **New commands** `ext:expmcp:token_create`, `ext:expmcp:token_list`, `ext:expmcp:token_revoke` and
+  `ext:expmcp:token_rotate`. They need the table `expmcp_token` that already exists since 6.0.0.
+- **New block `[ReauthGroup_mcp]`** in the extension's `site.ini.append.php` (and `mcp` in `[ReauthSettings] Groups[]`):
+  on kernels with "Verify it's you", issuing, rotating and revoking ask for a fresh confirmation; elsewhere the page
+  asks for the user's password.
+- **New audit actions** `token.create`, `token.rotate`, `token.revoke` and `token.reauth_refused`.
+
+Steps: copy the files, regenerate the autoloads (`php bin/php/ezpgenerateautoloads.php -e`), clear the caches
+(`rm -f var/cache/ini/*.php && php bin/php/ezcache.php --clear-all`) and grant `mcp/tokens` to the roles that manage
+tokens, with Owner `Self` unless they must act for other accounts. Rolling back to 6.1.0 is safe: no table changes, the tokens and audit rows stay; remove `mcp/tokens` from the roles,
+as 6.1.0 does not know it.
+
+## Upgrading from 6.0.0 to 6.1.0
+
+**Breaking: writes are recorded before they run, and are refused when that is not possible.** Every call of a
+write tool now writes a `started` entry to the new table `expmcp_audit` first. `[Audit] RequireAuditStore=true`
+is the shipped default, so on an installation where the table does not exist **every write tool call is
+refused** until it does. Reads are not affected, and the server still starts; it logs an error and
+`ext:expmcp:status` shows `audit store missing: writes are refused`.
+
+What changes:
+
+- **New table `expmcp_audit`** (definition in `share/db_schema.dba` and `sql/<database>/`). **Create it before
+  using writes**: `php bin/php/console ext:expmcp:schema -s <siteaccess> --install` (`--dry-run` first). The
+  command adds only what is missing, so an installation that has `expmcp_token` gets just this table.
+- **New block `[Audit]`**: `RequireAuditStore=true`, `MaxArgumentBytes=8192`, `MaxAuthFailedPerMinute=60`,
+  `RetentionDays=365`. `RequireAuditStore=false` is the conscious opt-out: writes then run unrecorded, with an
+  error in the log.
+- **New policy `mcp/audit`** and the view Setup > MCP > Audit; assign it to auditors through a role (a role with
+  `*/*` has it).
+- **New command `ext:expmcp:audit`** to list, filter and prune the entries. Nothing prunes automatically.
+- **Refused sign-ins** (revoked, expired, disabled user, missing `mcp/use`, wrong shared HTTP token) are
+  recorded as `auth_failed`, at most `MaxAuthFailedPerMinute` per minute.
+- The AUDIT log line and the kernel event `system.mcp.<action>` stay as they were.
+
+Steps: copy the files, run `ext:expmcp:schema --install`, clear the caches (`rm -f var/cache/ini/*.php && php
+bin/php/ezcache.php --clear-all`), grant `mcp/audit` to the people who review the trail, and reconnect the
+server in every MCP client. Rolling back to 6.0.0 is safe: the old release ignores the table.
+
+## Upgrading from 5.1.0 to 6.0.0
+
+A major release, because callers now have an identity: **per-agent tokens** tie a caller to a user, and
+only such a caller may write over HTTP. The shared `[TransportSettings] HttpToken` still works but is
+deprecated and read-only. Existing stdio setups without a token behave as before.
+
+What changes:
+
+- **New table `expmcp_token`** (definition in `share/db_schema.dba` and `sql/<database>/`). Create it with
+  `php bin/php/console ext:expmcp:schema -s <siteaccess> --install` (`--dry-run` first) before the first
+  token is made; a server that runs without tokens does not need it.
+- **New settings**: `[TokenSettings] DefaultLifetimeDays=90`, `MaxLifetimeDays=365`, `LastUsedInterval=60`,
+  and `[Security] AllowHttpWrite=false`, now an active line in the shipped INI. A value you already set in
+  `settings/override` still wins.
+- **New policy `mcp/use`** with the limitation `Profile`. A token works only while its user holds it
+  (assign it through a role; a role with `*/*` counts). Without it every token is refused.
+- **HTTP**: a bearer token that starts with `expmcp_` is verified as an agent token. The shared
+  `HttpToken` keeps reading; it now never writes, and the server logs that it is deprecated. A caller that
+  wrote over HTTP with the shared token loses that: create a token for the user who should write, set
+  `AllowHttpWrite=true` and send `Authorization: Bearer <token>`. `--allow-write` is still refused over
+  HTTP.
+- **stdio**: `--token-file=<path>` (mode 600) or `EXPMCP_TOKEN` makes the server act as the token's user
+  for writes and for the user-dependent reads (`exp_search`, services). Without either nothing changes:
+  writes use `[Security] WriteUserLogin`, reads `[Services] ServiceUserLogin`.
+- **A token sent over HTTP is checked on every call**, so revoking it, a disabled user or a removed role
+  takes effect at once.
+
+Steps: copy the files, run `ext:expmcp:schema --install`, clear the caches (`rm -f var/cache/ini/*.php && php
+bin/php/ezcache.php --clear-all`), grant `mcp/use` to the users that get tokens, issue the tokens, move
+clients from `HttpToken` to their tokens, then empty `HttpToken` and reconnect the server in every MCP
+client. Write tools over HTTP stay closed until `AllowHttpWrite=true`.
 
 ## Upgrading from 5.0.2 to 5.1.0
 
@@ -259,7 +389,9 @@ With `HttpToken` set, every client sends `Authorization: Bearer <token>`;
 without it the server starts, logs a warning and writes one to stderr. A
 request with a foreign `Host`, or with an `Origin` not on `AllowedOrigins[]`,
 is answered with 403, a missing or wrong token with 401 and
-`WWW-Authenticate: Bearer`. Write tools stay stdio-only.
+`WWW-Authenticate: Bearer`. Write tools stay stdio-only. (Since 6.0.0 the shared
+`HttpToken` is deprecated and read-only, and writes over HTTP are open to agent
+tokens; see [security.md](security.md#writes-over-http).)
 
 ### Rights the write account may need now
 

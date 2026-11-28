@@ -16,6 +16,7 @@ ext:expmcp  — extension/expmcp/bin
   ext:expmcp:dataset_import          Import a dataset package into this installation (dry run first, then --confirm-objects and --confirm-package)
   ext:expmcp:dataset_inspect         Inspect a dataset package (manifest, checksums, counts, report summary, leak re-scan, preflight)
   ext:expmcp:dataset_target_prepare  Set the languages of an empty target to those of a dataset package (dry run; --apply writes)
+  ext:expmcp:audit         Show the MCP write audit (filters, --unfinished, --json) or prune it (--prune --older-than-days=<n>)
   ext:expmcp:call          Run one MCP tool on a siteaccess through the real stdio server and print the JSON result
   ext:expmcp:log           Show the end of the MCP server log, filtered by --level, --audit, --grep or --regex
   ext:expmcp:log-rotate    Rotate the MCP server log at [LogSettings] RotateSize (--force rotates now, --dry-run shows)
@@ -69,10 +70,10 @@ php bin/php/console ext:expmcp:status -s <siteaccess> --json
 ```
 
 ```
-MCP server (exponential-expmcp 5.1.0), siteaccess exponential_admin
+MCP server (exponential-expmcp 7.0.1), siteaccess exponential_admin
 
 Server software
-  SDK                    mcp/sdk 0.8.1
+  SDK                    mcp/sdk 0.9.0
   Autoloader             vendor/autoload.php
   Entry point            extension/expmcp/bin/php/server.php
   PHP binary             /usr/bin/php
@@ -119,6 +120,52 @@ tool the code has, "Profile" what the configured profile registers here with
 the write gate counted as open; see [profiles.md](profiles.md).)
 
 Exit code 1 when the SDK is not installed or no siteaccess is allowed.
+
+## ext:expmcp:schema
+
+Creates the tables of expmcp (`expmcp_token`) in the database of one siteaccess. It is repeatable: tables that exist
+are left alone.
+
+```bash
+php bin/php/console ext:expmcp:schema -s <siteaccess> --check
+php bin/php/console ext:expmcp:schema -s <siteaccess> --install --dry-run
+php bin/php/console ext:expmcp:schema -s <siteaccess> --install
+```
+
+| Option | Effect |
+|---|---|
+| `-s <siteaccess>` | Required. The command prints the siteaccess and the database it works on, and states that no other siteaccess was looked at. |
+| `--check` | Only reports missing tables (the default). Exit code 1 when one is missing. |
+| `--install` | Creates the missing tables. |
+| `--dry-run` | With `--install`: prints the statements and changes nothing. |
+| `--write-files` | Rewrites `share/db_schema.dba` and `sql/<engine>/schema.sql` from the schema class. Needs no `-s` and does not connect to any database. |
+
+Run it once per installation database; every siteaccess that shares the database shares the tables.
+
+## Token commands
+
+Four commands manage the access tokens of one siteaccess's database, the same tokens as Setup > MCP > Tokens. They
+need the tables of `ext:expmcp:schema`. Each one requires `-s <siteaccess>`, prints `Siteaccess <name>, database <db>`
+first and ends with `PASS` (exit code 0) or `FAIL` (exit code 1). Shell access is the authority: there is no
+re-authentication, and the audit records transport `cli`, actor 0 and the operating system user.
+
+```bash
+php bin/php/console ext:expmcp:token_create -s <siteaccess> --user=<login> --name=<name> --scopes=core --days=90 --output=<file>
+php bin/php/console ext:expmcp:token_list -s <siteaccess> --user=<login> --json
+php bin/php/console ext:expmcp:token_revoke -s <siteaccess> --prefix=<prefix>
+php bin/php/console ext:expmcp:token_rotate -s <siteaccess> --prefix=<prefix> --output=<file>
+```
+
+| Command | Effect |
+|---|---|
+| `token_create` | Issues a token for `--user=` named `--name=`; `--scopes=` (comma separated profiles, default every profile the user may use), `--days=` (default `[TokenSettings] DefaultLifetimeDays`). |
+| `token_list` | Lists prefix, status, user, name, scopes, created, expires and last use; `--user=` filters, `--json` prints JSON. Never a secret. |
+| `token_revoke` | Revokes the token with `--prefix=`. An unknown prefix ends with `FAIL` and exit code 1. |
+| `token_rotate` | Issues a successor of the token with `--prefix=` (same user, name and scopes) and revokes the old one. An unknown prefix ends with `FAIL` and exit code 1. |
+
+Without `--output=` the token (`token_create`, `token_rotate`) appears once on its own line and cannot be shown
+again. With `--output=<file>` it is written to a new file with mode 0600 and only the prefix is printed; an existing
+file is never overwritten. That file is what the stdio server reads with `--token-file=<file>`.
 
 ## ext:expmcp:tools
 
@@ -170,6 +217,33 @@ The schemas are the ones the server sends: `limit` carries `minimum` 1,
 `maximum` `[ToolSettings] MaxLimit` and `default` `DefaultLimit`, `offset`
 `minimum` 0, and a few string arguments an `enum`. With `--name` the
 allowed values are printed after the description (`(one of: ...)`).
+
+## ext:expmcp:audit
+
+Shows the write-ahead audit trail (table `expmcp_audit`) of one siteaccess's database: every write tool call
+records a `started` entry before it runs and a `done` or `failed` entry afterwards; refused calls and refused
+sign-ins get one entry each. Newest first.
+
+```bash
+php bin/php/console ext:expmcp:audit -s <siteaccess> --unfinished
+php bin/php/console ext:expmcp:audit -s <siteaccess> --phase=auth_failed --since=2026-11-01
+php bin/php/console ext:expmcp:audit -s <siteaccess> --prune --older-than-days=365 --dry-run
+```
+
+| Option | Effect |
+|---|---|
+| `-s <siteaccess>` | Required. The command prints the siteaccess and the database it works on. |
+| `--limit=<n>` | Maximum number of entries, default 50 |
+| `--phase=<p>` | `started`, `done`, `failed`, `refused` or `auth_failed` |
+| `--user=<login or id>` | Entries of one user |
+| `--tool=<name>` | Entries of one tool |
+| `--since=<Y-m-d>` | Entries from that day on |
+| `--unfinished` | Started writes older than 60 seconds without an outcome entry: the process died mid-write |
+| `--json` | Siteaccess, database and entries as JSON |
+| `--prune --older-than-days=<n>` | Removes entries older than `n` days. Without a number it fails and prints `[Audit] RetentionDays` as the suggested value. |
+| `--dry-run` | With `--prune`: reports how many entries would be removed, removes none |
+
+Nothing prunes automatically. Exit code 1 when the table cannot be read (a database error is not shown as an empty list).
 
 ## ext:expmcp:call
 
@@ -531,9 +605,10 @@ The HTTP transport is off by default. It starts only with
 `[TransportSettings] AllowHttp=true`; otherwise the server stops with exit
 code 1 and `expmcp: The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, ...`
 on stderr.
-Set `[TransportSettings] HttpToken` as well (in `settings/override` or a
-secrets extension, not in the shipped file); without it the server warns on
-stderr and in the log that every local process can call the tools. It runs
+Give each client an agent token ([security.md](security.md#agent-tokens)); the shared
+`[TransportSettings] HttpToken` is deprecated and read-only, and without any
+token the server warns on stderr and in the log that every local process can
+call the read tools. It runs
 until stopped:
 
 ```bash
@@ -543,12 +618,12 @@ php extension/expmcp/bin/php/server.php --siteaccess=<siteaccess> --transport=ht
 ```bash
 curl -s -X POST http://127.0.0.1:8099/mcp \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -H 'Authorization: Bearer <HttpToken>' \
+  -H 'Authorization: Bearer <token>' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
 ```
 
 ```
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"5.1.0"},"instructions":"..."}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"7.0.1"},"instructions":"..."}}
 ```
 
 The `instructions` name the siteaccess, the profile with its tool count and
@@ -568,14 +643,14 @@ request instead. Every request passes a gate first:
 |---|---|
 | `Host` header names a host outside `[TransportSettings] AllowedHosts[]` (default `localhost`, `127.0.0.1`, `[::1]`) | 403 `Host not allowed.` |
 | `Origin` header sent that is not on `[TransportSettings] AllowedOrigins[]` (empty by default) | 403 `Origin not allowed.` |
-| `HttpToken` set, no or a wrong `Authorization: Bearer <token>` | 401 `A valid bearer token is required.` |
+| no or an invalid `Authorization: Bearer <token>` (see security.md) | 401 `A valid bearer token is required.`; 403 for a valid token whose user lacks `mcp/use` |
 | any path but `[TransportSettings] Path`, after the checks above | 404 |
 
 A refused request is answered with a JSON-RPC error body and logged as a
 warning (`HTTP request refused`). A request that passes gets
 `Access-Control-Allow-Origin` set to the origin it sent (not `*`). Read
 [security.md](security.md) before exposing the endpoint; write tools are
-never available over HTTP.
+available over HTTP only to agent tokens with `AllowHttpWrite=true`.
 
 The server serves one request at a time and closes each connection after
 the answer; SIGINT or SIGTERM stop it after the current request.

@@ -15,7 +15,8 @@
  *   --host=<ip>             HTTP only. Loopback only; see README. Default [TransportSettings] Host.
  *   --port=<n>              HTTP only. Default [TransportSettings] Port (8080 when unset).
  *   --path=<path>           HTTP only. MCP endpoint path, default [TransportSettings] Path (/mcp when unset).
- *   --allow-write           Arms write tools. Also requires [Security] AllowWrite=true and the stdio transport.
+ *   --allow-write           Arms write tools on stdio (also needs [Security] AllowWrite=true). Not accepted with http: set [Security] AllowHttpWrite=true.
+ *   --token-file=<path>     stdio only. File (mode 600) holding an agent token; else the environment variable EXPMCP_TOKEN. Without either: legacy mode.
  *   --profile=<name>        Tool profile to register ([ToolProfile_<name>] of expmcp.ini); default [Tools] Profile.
  *   --help
  *
@@ -69,6 +70,13 @@ foreach ( array(
     'classes/expmcprichtextconverter.php',
     'classes/expmcpfilesource.php',
     'classes/expmcpcontentwritefiles.php',
+    'classes/expmcpschema.php',
+    'classes/expmcpauthexception.php',
+    'classes/expmcpprincipal.php',
+    'classes/expmcppolicy.php',
+    'classes/expmcptokenservice.php',
+    'classes/expmcpauditunavailableexception.php',
+    'classes/expmcpauditstore.php',
     'classes/tools/expmcptoolbase.php',
 ) as $classFile )
 {
@@ -89,6 +97,7 @@ foreach ( array(
     'classes/expmcpsdklogger.php',
     'classes/expmcphttpgate.php',
     'classes/expmcphttptransport.php',
+    'classes/expmcpprincipalregistry.php',
     'classes/expmcpserverfactory.php',
 ) as $classFile )
 {
@@ -103,6 +112,7 @@ $options = getopt( '', array(
     'path:',
     'allow-write',
     'profile:',
+    'token-file:',
     'help',
 ) );
 
@@ -181,7 +191,7 @@ try
     {
         throw new RuntimeException(
             'The HTTP transport is off. Set [TransportSettings] AllowHttp=true in expmcp.ini to start it, and '
-            . 'preferably [TransportSettings] HttpToken; it is reachable by every local process and, without '
+            . 'use per-agent tokens; it is reachable by every local process and, without '
             . 'the Host/Origin check, by web pages in a browser. The stdio transport needs neither.'
         );
     }
@@ -191,15 +201,66 @@ try
     if ( $wantsWrite && $transportName !== 'stdio' )
     {
         throw new RuntimeException(
-            "--allow-write cannot be combined with the '{$transportName}' transport. Over HTTP the server "
-            . 'knows no caller identity -- at most a shared token ([TransportSettings] HttpToken) -- and '
-            . 'every local process can reach the port; granting that write access to the CMS is not '
-            . 'defensible. Use the stdio transport for write access.'
+            "--allow-write cannot be combined with the '{$transportName}' transport. Over HTTP writes are "
+            . 'opened by [Security] AllowHttpWrite=true (with AllowWrite=true) for per-agent token callers '
+            . 'only; the flag is not used there. Drop --allow-write, or use the stdio transport.'
         );
     }
 
     $security = new expMcpSecurity( $ini, $wantsWrite, $transportName );
     $security->assertSiteAccessAllowed( $siteAccess );
+
+    // Every refused sign-in (stdio start, HTTP request) goes to the audit
+    // trail; registered before the first verify(), so a refused stdio start
+    // is recorded before the process exits.
+    $authAuditStore = new expMcpAuditStore( $siteAccess, $ini );
+    expMcpTokenService::addFailureListener( array( $authAuditStore, 'authFailed' ) );
+
+    // An agent token (stdio only; over HTTP every request carries its own).
+    // Verified once here so a bad token stops the server with a reason
+    // instead of failing on the first call; every call verifies it again.
+    $stdioPrincipal = null;
+    if ( $transportName === 'stdio' )
+    {
+        // getopt() drops "--token-file=" without a value; that must not
+        // quietly select another token source.
+        $fileGiven = false;
+        foreach ( array_slice( $_SERVER['argv'] ?? array(), 1 ) as $argument )
+        {
+            if ( $argument === '--token-file' || str_starts_with( (string)$argument, '--token-file=' ) )
+            {
+                $fileGiven = true;
+            }
+        }
+        $envToken = getenv( 'EXPMCP_TOKEN' );
+        $token = expMcpPrincipal::tokenFromSources(
+            $fileGiven ? (string)( $options['token-file'] ?? '' ) : null,
+            is_string( $envToken ) ? $envToken : null
+        );
+        // Not needed any more, and a child process must not inherit it.
+        putenv( 'EXPMCP_TOKEN' );
+        unset( $_SERVER['EXPMCP_TOKEN'], $_ENV['EXPMCP_TOKEN'] );
+        if ( $token !== null )
+        {
+            try
+            {
+                $stdioPrincipal = ( new expMcpTokenService() )->verify( $token, 'stdio' );
+            }
+            catch ( expMcpAuthException $e )
+            {
+                throw new RuntimeException( $e->getMessage() );
+            }
+            $logger->info( 'Acting as ' . $stdioPrincipal->login() . ' with token ' . $stdioPrincipal->prefix() );
+        }
+        else
+        {
+            $logger->info( 'No token: legacy mode (writes as [Security] WriteUserLogin)' );
+        }
+    }
+    elseif ( isset( $options['token-file'] ) || in_array( '--token-file', $_SERVER['argv'] ?? array(), true ) )
+    {
+        throw new RuntimeException( '--token-file is for the stdio transport; over HTTP every request carries its own bearer token.' );
+    }
 
     $profile = isset( $options['profile'] ) ? (string)$options['profile'] : null;
     $factory = new expMcpServerFactory( $ini, $logger, $security, $siteAccess, $profile );
@@ -220,7 +281,16 @@ try
     }
     else
     {
-        $server->run( $transport );
+        if ( $stdioPrincipal !== null )
+        {
+            expMcpPrincipal::runWith( $stdioPrincipal, static function () use ( $server, $transport ) {
+                $server->run( $transport );
+            } );
+        }
+        else
+        {
+            $server->run( $transport );
+        }
     }
 
     expMcpBootstrap::shutdown( 0 );
@@ -255,8 +325,10 @@ catch ( Throwable $e )
  * binding 0.0.0.0. expMcpHttpGate refuses requests whose Host header
  * names a host outside [TransportSettings] AllowedHosts[], requests with an
  * Origin header not on [TransportSettings] AllowedOrigins[] (empty by
- * default) and, with HttpToken set, requests without that bearer token. Remote access
- * still belongs behind a reverse proxy that terminates TLS. See README.md.
+ * default) and requests whose bearer token is not valid: a per-agent token
+ * ("expmcp_...") is verified by expMcpTokenService, the deprecated shared
+ * HttpToken still works (read-only), and with neither sent a request passes
+ * as legacy. Remote access still belongs behind a reverse proxy that terminates TLS. See README.md.
  */
 function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Log\LoggerInterface $logger, Mcp\Server $server )
 {
@@ -320,17 +392,31 @@ function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Lo
             ) );
             if ( $token === '' )
             {
-                $logger->warning( 'HTTP transport without [TransportSettings] HttpToken: every local process can call the tools' );
-                fwrite( STDERR, "expmcp: warning: HTTP transport without [TransportSettings] HttpToken; every local process can call the tools.\n" );
+                $logger->warning( 'HTTP transport without [TransportSettings] HttpToken: requests without any token are still admitted as legacy callers, so every local process can call the tools' );
+                fwrite( STDERR, "expmcp: warning: HTTP transport without [TransportSettings] HttpToken; requests without a token are still admitted (legacy), so every local process can call the tools.\n" );
+            }
+            else
+            {
+                if ( str_starts_with( $token, 'expmcp_' ) )
+                {
+                    $logger->warning( '[TransportSettings] HttpToken starts with expmcp_: it is taken for an agent token and can never match' );
+                    fwrite( STDERR, "expmcp: warning: [TransportSettings] HttpToken starts with expmcp_; it is verified as an agent token and can never match.\n" );
+                }
+                $logger->warning( '[TransportSettings] HttpToken is deprecated: the shared token is read-only; per-agent tokens replace it' );
+                fwrite( STDERR, "expmcp: warning: [TransportSettings] HttpToken is deprecated and stays read-only; per-agent tokens replace it.\n" );
             }
 
             $requestFactory  = Http\Discovery\Psr17FactoryDiscovery::findServerRequestFactory();
             $responseFactory = Http\Discovery\Psr17FactoryDiscovery::findResponseFactory();
             $streamFactory   = Http\Discovery\Psr17FactoryDiscovery::findStreamFactory();
 
-            $gate = new expMcpHttpGate( $allowedHosts, $token, $allowedOrigins, $path, $responseFactory, $streamFactory, $logger );
+            $verify = static function ( string $bearer ): expMcpPrincipal
+            {
+                return ( new expMcpTokenService() )->verify( $bearer, 'http' );
+            };
+            $gate = new expMcpHttpGate( $allowedHosts, $token, $allowedOrigins, $path, $responseFactory, $streamFactory, $logger, $verify );
 
-            return new expMcpHttpTransport( $server, $gate, $host, $port, $path, $requestFactory, $responseFactory, $streamFactory, $logger );
+            return new expMcpHttpTransport( $server, $gate, $host, $port, $path, $requestFactory, $responseFactory, $streamFactory, $logger, expMcpHttpTransport::READ_DEADLINE, (int)expMcpSettings::value( $ini, 'TransportSettings', 'HttpSessionTtlSeconds', '3600' ) );
 
         default:
             throw new RuntimeException( "Unknown transport '{$name}'. Use 'stdio' or 'http'." );
@@ -354,6 +440,9 @@ expmcp — MCP server for Exponential
   --path=<path>             HTTP only, default [TransportSettings] Path (/mcp when unset)
   --allow-write             Arm write tools (also needs [Security] AllowWrite=true
                             and the stdio transport)
+  --token-file=<path>       stdio only: file (chmod 600) with an agent token; else
+                            the environment variable EXPMCP_TOKEN; without either
+                            the server runs in legacy mode
   --profile=<name>          Tool profile ([ToolProfile_<name>] of expmcp.ini),
                             default [Tools] Profile
   --help                    This text

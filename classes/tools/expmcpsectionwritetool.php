@@ -409,14 +409,14 @@ class expMcpSectionWriteTool extends expMcpToolBase
         {
             throw new RuntimeException( "The kernel refuses to remove section {$id}: it is in use." );
         }
-        $db = eZDB::instance();
-        $db->begin();
-        if ( class_exists( 'eZContentCacheManager' ) )
+        expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $section, $id )
         {
-            eZContentCacheManager::clearContentCacheIfNeededBySectionID( (int)$id );
-        }
-        $section->remove();
-        $db->commit();
+            if ( class_exists( 'eZContentCacheManager' ) )
+            {
+                eZContentCacheManager::clearContentCacheIfNeededBySectionID( (int)$id );
+            }
+            $section->remove();
+        } );
         $this->forgetCached( (int)$id, array( (string)$row['identifier'] ) );
         $this->notify( (int)$id );
     }

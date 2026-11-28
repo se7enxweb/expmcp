@@ -1,5 +1,5 @@
 {* Opening of every Setup > MCP page: the stylesheet, the title and the tabs between the views.
-   Input: $view (dashboard, tools, console, log, settings, selftest, dataset), $title, $intro (optional).
+   Input: $view (dashboard, tools, console, log, audit, tokens, settings, selftest, dataset), $title, $intro (optional).
    Closed by mcp/parts/footer.tpl. *}
 {* A file, not an inline <style>: the pages work under a Content-Security-Policy without 'unsafe-inline'. *}
 {ezcss_require( 'expmcp.css' )}
@@ -19,6 +19,12 @@
     <li><a href={'/mcp/console'|ezurl}{if eq( $view, 'console' )} aria-current="page"{/if}>{'Console'|i18n( 'extension/mcp' )}</a></li>
     {/if}
     <li><a href={'/mcp/log'|ezurl}{if eq( $view, 'log' )} aria-current="page"{/if}>{'Log'|i18n( 'extension/mcp' )}</a></li>
+    {if fetch( 'user', 'has_access_to', hash( 'module', 'mcp', 'function', 'audit' ) )}
+    <li><a href={'/mcp/audit'|ezurl}{if eq( $view, 'audit' )} aria-current="page"{/if}>{'Audit'|i18n( 'extension/mcp' )}</a></li>
+    {/if}
+    {if fetch( 'user', 'has_access_to', hash( 'module', 'mcp', 'function', 'tokens' ) )}
+    <li><a href={'/mcp/tokens'|ezurl}{if eq( $view, 'tokens' )} aria-current="page"{/if}>{'Tokens'|i18n( 'extension/mcp' )}</a></li>
+    {/if}
     <li><a href={'/mcp/settings'|ezurl}{if eq( $view, 'settings' )} aria-current="page"{/if}>{'Settings'|i18n( 'extension/mcp' )}</a></li>
     {if fetch( 'user', 'has_access_to', hash( 'module', 'mcp', 'function', 'dataset_export' ) )}
     <li><a href={'/mcp/dataset'|ezurl}{if eq( $view, 'dataset' )} aria-current="page"{/if}>{'Dataset export'|i18n( 'extension/mcp' )}</a></li>

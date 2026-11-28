@@ -69,6 +69,25 @@ final class ExpMcpServerFactoryTest extends TestCase
         }
     }
 
+    /**
+     * mcp/sdk 0.9 validates a tool's structuredContent against its
+     * outputSchema and turns a mismatch into an error result. No expmcp tool
+     * declares one; whoever adds one must make every result match it.
+     */
+    public function testNoToolDeclaresAnOutputSchema(): void
+    {
+        [, $tools] = $this->build(['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w']], true, 'all');
+
+        self::assertNotEmpty($tools);
+        foreach ($tools as $name => $tool) {
+            self::assertArrayNotHasKey('outputSchema', $tool['tool'] ?? $tool, "{$name} declares an outputSchema");
+        }
+        // generated service tools are built from the service catalog at run time
+        foreach (glob(dirname(__DIR__, 3) . '/classes/{,*/}*.php', GLOB_BRACE) ?: [] as $file) {
+            self::assertStringNotContainsString('outputSchema', (string)file_get_contents($file), basename($file));
+        }
+    }
+
     public function testToolsWhosePartIsMissingAreNotRegistered(): void
     {
         [$factory, $tools] = $this->build([], false, 'all');
@@ -80,6 +99,35 @@ final class ExpMcpServerFactoryTest extends TestCase
             self::assertArrayNotHasKey($name, $tools);
             self::assertSame($missing, $factory->toolReport()['not_registered'][$name]);
         }
+    }
+
+    public function testLegacyAliasesOfWriteToolsAreInTheWriteSet(): void
+    {
+        $open = ['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w'],
+                 'Compatibility' => ['LegacyToolNames' => 'enabled']];
+        [$factory, $tools] = $this->build($open, true, 'all');
+
+        $aliases = [];
+        foreach (expMcpToolTable::writeNames() as $name) {
+            $legacy = expMcpToolSelection::legacyName($name);
+            if ($legacy !== null && isset($tools[$legacy])) {
+                $aliases[] = $legacy;
+            }
+        }
+        self::assertNotSame([], $aliases, 'at least one write tool has a legacy alias');
+        foreach ($aliases as $legacy) {
+            self::assertContains($legacy, $factory->writeToolNames(), "{$legacy} counts as a write tool");
+        }
+        self::assertContains('ez_content_write', $factory->writeToolNames(), 'the alias goes through the audited write path');
+        self::assertNotContains('ez_system_info', $factory->writeToolNames());
+    }
+
+    public function testWriteSetIsRebuiltByEachBuild(): void
+    {
+        [$factory] = $this->build([], false, 'all');
+        $first = $factory->writeToolNames();
+        $factory->build();
+        self::assertSame($first, $factory->writeToolNames());
     }
 
     public function testLegacyAliasesWhenEnabled(): void
@@ -256,6 +304,52 @@ final class ExpMcpServerFactoryTest extends TestCase
         self::assertNotSame('', $answer['partial']);
     }
 
+    /** Server on the given transport with both write switches on; the tool names it lists and the call answers per principal. */
+    private function writeAccess(string $transport, ?expMcpPrincipal $principal): array
+    {
+        $ini      = ExpMcpTestSupport::ini(['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'AllowHttpWrite' => 'true', 'WriteUserLogin' => 'w']]);
+        $security = new expMcpSecurity($ini, $transport === 'stdio', $transport);
+        $factory  = new expMcpServerFactory($ini, new Psr\Log\NullLogger(), $security, 'sa', 'all');
+        $server   = $factory->build();
+        $property = new ReflectionProperty(expMcpPrincipal::class, 'current');
+        $property->setValue(null, $principal);
+        try {
+            $answers = ExpMcpTestSupport::exchange($server, [
+                ExpMcpTestSupport::initialize(1, '2025-11-25'),
+                ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list', 'params' => new stdClass()],
+                ExpMcpTestSupport::call(3, 'exp_trash_write'),
+            ]);
+        } finally {
+            $property->setValue(null, null);
+        }
+        $listed = array_column($answers[2]['result']['tools'] ?? [], 'name');
+
+        return [in_array('exp_trash_write', $listed, true), $answers[3]];
+    }
+
+    public function testWriteToolsOverHttpAreForTokenPrincipalsOnly(): void
+    {
+        $token  = new expMcpPrincipal(expMcpPrincipal::KIND_TOKEN, 'http', 14, 'admin', 1, 'ab12cd34');
+        $shared = new expMcpPrincipal(expMcpPrincipal::KIND_SHARED, 'http');
+
+        [$listed] = $this->writeAccess('http', $token);
+        self::assertTrue($listed, 'a token principal lists the write tool');
+
+        foreach (['shared principal' => $shared, 'no principal' => null] as $label => $principal) {
+            [$listed, $answer] = $this->writeAccess('http', $principal);
+            self::assertFalse($listed, $label . ' does not list the write tool');
+            self::assertArrayHasKey('error', $answer, $label . ' cannot call the write tool');
+        }
+    }
+
+    public function testWriteToolsOverStdioStayOpenToEveryCaller(): void
+    {
+        foreach ([null, new expMcpPrincipal(expMcpPrincipal::KIND_LEGACY, 'stdio')] as $principal) {
+            [$listed] = $this->writeAccess('stdio', $principal);
+            self::assertTrue($listed);
+        }
+    }
+
     public function testInstructionsNameProfileAndWriteState(): void
     {
         [, , $server] = $this->build([], false, 'core');
@@ -263,5 +357,74 @@ final class ExpMcpServerFactoryTest extends TestCase
         $instructions = (string) ($answers[1]['result']['instructions'] ?? '');
         self::assertStringContainsString('tool profile "core"', $instructions);
         self::assertStringContainsString('read-only', $instructions);
+    }
+
+    /** @return array{0: object, 1: expMcpServerFactory} a logger that keeps its lines, and a write-enabled factory */
+    private function factoryWithProbe(?array $missing, string $require): array
+    {
+        $logger = new class extends Psr\Log\AbstractLogger {
+            public array $lines = [];
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = [$level, (string)$message];
+            }
+        };
+        $ini = ExpMcpTestSupport::ini([
+            'Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w'],
+            'Audit'    => ['RequireAuditStore' => $require],
+        ]);
+        $factory = new expMcpServerFactory($ini, $logger, new expMcpSecurity($ini, true, 'stdio'), 'sa', 'all',
+            static fn(): ?array => $missing);
+
+        return [$logger, $factory];
+    }
+
+    private static function linesAt(object $logger, string $level, string $needle): array
+    {
+        return array_filter($logger->lines, static fn(array $l): bool => $l[0] === $level && str_contains($l[1], $needle));
+    }
+
+    public function testMissingAuditStoreWithWriteToolsLogsAnErrorAndStillBuilds(): void
+    {
+        [$logger, $factory] = $this->factoryWithProbe(['expmcp_audit'], 'true');
+
+        self::assertInstanceOf(Mcp\Server::class, $factory->build());
+        self::assertNotEmpty(self::linesAt($logger, 'error', 'audit store missing'));
+        self::assertArrayHasKey('exp_trash_write', $factory->registry()->getTools()->references);
+    }
+
+    public function testMissingAuditStoreNotRequiredLogsAWarning(): void
+    {
+        [$logger, $factory] = $this->factoryWithProbe(['expmcp_audit'], 'false');
+
+        $factory->build();
+        self::assertEmpty(self::linesAt($logger, 'error', 'audit store missing'));
+        self::assertNotEmpty(self::linesAt($logger, 'warning', 'unrecorded'));
+    }
+
+    public function testPresentAuditStoreLogsNothingAboutIt(): void
+    {
+        [$logger, $factory] = $this->factoryWithProbe([], 'true');
+
+        $factory->build();
+        self::assertEmpty(self::linesAt($logger, 'error', 'audit store'));
+    }
+
+    public function testUnknownAuditStoreLogsAWarningAndStillBuilds(): void
+    {
+        [$logger, $factory] = $this->factoryWithProbe(null, 'true');
+
+        self::assertInstanceOf(Mcp\Server::class, $factory->build());
+        self::assertNotEmpty(self::linesAt($logger, 'warning', 'audit store not checked'));
+        self::assertEmpty(self::linesAt($logger, 'error', 'audit store'));
+    }
+
+    public function testReadOnlyServerDoesNotProbeTheAuditStore(): void
+    {
+        $ini     = ExpMcpTestSupport::ini(['Security' => ['AllowedSiteAccesses' => ['sa']]]);
+        $factory = new expMcpServerFactory($ini, new Psr\Log\NullLogger(), new expMcpSecurity($ini, false, 'stdio'), 'sa', 'all',
+            static function (): array { self::fail('the probe must not run on a read-only server'); });
+
+        self::assertInstanceOf(Mcp\Server::class, $factory->build());
     }
 }
