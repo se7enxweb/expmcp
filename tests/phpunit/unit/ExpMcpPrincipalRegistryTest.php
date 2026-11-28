@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/ExpMcpTestSupport.php';
 
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * The registry decorator: a tool outside the caller's set is neither listed
  * nor callable, and looks like a name that was never registered.

@@ -15,7 +15,7 @@
  * overwritten) and only the new prefix is shown. An unknown prefix ends with
  * FAIL and exit code 1.
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

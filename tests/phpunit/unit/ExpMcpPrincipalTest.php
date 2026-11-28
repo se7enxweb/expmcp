@@ -7,7 +7,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/ExpMcpTestSupport.php';
 
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * The caller principal: the process-wide holder (current(), runWith()), the raw token kept out of toArray(), and the
  * values the role editor offers for the limitation Profile of mcp/use.

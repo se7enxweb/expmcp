@@ -9,7 +9,7 @@
  *   php extension/expmcp/bin/php/audit.php -s <siteaccess> [--phase=<p>] [--unfinished] [--json]   (or php bin/php/console ext:expmcp:audit)
  *   php extension/expmcp/bin/php/audit.php -s <siteaccess> --prune --older-than-days=<n> [--dry-run]
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

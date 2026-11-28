@@ -12,7 +12,7 @@
  * Exit code 0 when the SDK is installed and the --siteaccess is on [Security] AllowedSiteAccesses, 1 otherwise
  * (the reasons are printed as FAIL lines, and as "problems" with --json).
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

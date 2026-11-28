@@ -2,7 +2,7 @@
 require_once __DIR__ . '/expMcpDatabaseTestCase.php';
 #[\PHPUnit\Framework\Attributes\Group('database')]
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * ext:expmcp:schema: a dry run changes nothing, and installing twice creates the table once.
  *

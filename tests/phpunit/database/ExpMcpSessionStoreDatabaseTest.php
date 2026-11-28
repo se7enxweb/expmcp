@@ -5,7 +5,7 @@ use Symfony\Component\Uid\Uuid;
 
 #[\PHPUnit\Framework\Attributes\Group('database')]
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * expMcpDatabaseSessionStore against a real table: round trip, sharing per token, isolation between tokens, expiry.
  *

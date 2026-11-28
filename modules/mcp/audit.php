@@ -7,7 +7,7 @@
  * Every filter is a view parameter: mcp/audit/(phase)/auth_failed/(offset)/50.
  * The filter form posts to the view, which redirects to that address.
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

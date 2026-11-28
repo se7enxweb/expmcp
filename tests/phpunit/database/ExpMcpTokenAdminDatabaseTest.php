@@ -2,7 +2,7 @@
 require_once __DIR__ . '/expMcpDatabaseTestCase.php';
 #[\PHPUnit\Framework\Attributes\Group('database')]
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * Token management as the admin view runs it: expMcpTokenAdmin with the real expMcpTokenService and
  * expMcpTokenAudit against the throwaway database. Create, rotate and revoke change the token table and leave one

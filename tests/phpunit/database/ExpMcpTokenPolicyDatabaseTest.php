@@ -2,7 +2,7 @@
 require_once __DIR__ . '/expMcpDatabaseTestCase.php';
 #[\PHPUnit\Framework\Attributes\Group('database')]
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * The policy step of expMcpTokenService::verify(): a token is accepted only while its user holds mcp/use, and the
  * Profile values of the user's limited mcp/use policies become the principal's policyProfiles. Roles are created in

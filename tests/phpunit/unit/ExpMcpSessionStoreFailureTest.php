@@ -9,7 +9,7 @@ use Symfony\Component\Uid\Uuid;
 require_once __DIR__ . '/ExpMcpTestSupport.php';
 
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * A session table that cannot be read is not "no such session": exists()
  * throws, so the SDK answers 503 and the client retries instead of opening a

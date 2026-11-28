@@ -5,7 +5,7 @@
  * calls the function on that instance, which expMcpPrincipal, an immutable
  * value with required arguments, cannot serve.
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

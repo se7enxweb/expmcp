@@ -2,7 +2,7 @@
 require_once __DIR__ . '/expMcpDatabaseTestCase.php';
 #[\PHPUnit\Framework\Attributes\Group('database')]
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * Refused sign-ins reach expmcp_audit through the token service's failure listener, capped per minute.
  *

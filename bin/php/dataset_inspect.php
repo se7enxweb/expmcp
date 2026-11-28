@@ -24,7 +24,7 @@
  * Exit codes: 0 the package is valid (or the list was printed), 1 invalid
  * or refused, 2 setup refused.
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

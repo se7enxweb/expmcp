@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/ExpMcpTestSupport.php';
 
 /**
- * Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  *
  * A write tool call is recorded before it runs and refused when it cannot
  * be recorded; its outcome is recorded after it.

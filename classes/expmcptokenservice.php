@@ -10,7 +10,7 @@
  * exists once, in the return value of create() or rotate(). Refusals, their
  * messages and the failure listeners carry the prefix at most.
  *
- * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
+ * @copyright Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */
