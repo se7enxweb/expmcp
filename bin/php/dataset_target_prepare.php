@@ -31,7 +31,7 @@
  * Exit code 0 when the plan is applied or nothing is to do (or, without --apply, when there is a plan), 1 when
  * refused, 2 on wrong usage.
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */

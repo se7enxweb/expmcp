@@ -4,7 +4,7 @@
  *
  * @description Run the MCP self-test for [AdminSettings] CronSelfTestSiteAccess and record the result for the dashboard
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */
