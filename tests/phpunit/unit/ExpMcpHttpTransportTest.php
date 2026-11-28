@@ -39,6 +39,114 @@ final class ExpMcpHttpTransportTest extends TestCase
         $this->transport = new expMcpHttpTransport($server, $gate, '127.0.0.1', 8080, '/mcp', $factory, $factory, $factory, $logger);
     }
 
+    /** @var int */
+    private $verifyCalls = 0;
+
+    /** Rebuilds the transport with a per-agent verifier and the given shared token. */
+    private function withVerifier(string $shared, bool $write = false): expMcpHttpGate
+    {
+        $this->verifyCalls = 0;
+        $ini      = ExpMcpTestSupport::ini(['Security' => ['AllowedSiteAccesses' => ['sa']]
+            + ($write ? ['AllowWrite' => 'true', 'AllowHttpWrite' => 'true', 'WriteUserLogin' => 'w'] : [])]);
+        $logger   = new Psr\Log\NullLogger();
+        $server   = (new expMcpServerFactory($ini, $logger, new expMcpSecurity($ini, false, 'http'), 'sa', $write ? 'all' : 'core'))->build();
+        $factory  = new \GuzzleHttp\Psr7\HttpFactory();
+        $verify   = function (string $bearer): expMcpPrincipal {
+            $this->verifyCalls++;
+            if ($bearer === 'expmcp_good') {
+                return new expMcpPrincipal(expMcpPrincipal::KIND_TOKEN, 'http', 7, 'agent', 3, 'expmcp_good');
+            }
+            if ($bearer === 'expmcp_other') {
+                return new expMcpPrincipal(expMcpPrincipal::KIND_TOKEN, 'http', 8, 'agent', 4, 'expmcp_other');
+            }
+            throw new expMcpAuthException($bearer === 'expmcp_nopolicy' ? expMcpAuthException::NO_POLICY : expMcpAuthException::UNKNOWN, 'expmcp_xx');
+        };
+        $gate = new expMcpHttpGate(['localhost', '127.0.0.1', '[::1]'], $shared, [self::APP], '/mcp', $factory, $factory, $logger, $verify);
+        $this->transport = new expMcpHttpTransport($server, $gate, '127.0.0.1', 8080, '/mcp', $factory, $factory, $factory, $logger);
+
+        return $gate;
+    }
+
+    public function testAgentTokenIsVerifiedOncePerRequestOnTheSocketPath(): void
+    {
+        $this->withVerifier('');
+        [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $body = json_encode(self::initialize(), JSON_THROW_ON_ERROR);
+        fwrite($client, "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nContent-Type: application/json\r\n"
+            . "Accept: application/json, text/event-stream\r\nAuthorization: Bearer expmcp_good\r\n"
+            . 'Content-Length: ' . strlen($body) . "\r\n\r\n" . $body);
+        $request = (new ReflectionMethod(expMcpHttpTransport::class, 'readRequest'))->invoke($this->transport, $server, '127.0.0.1:50000');
+        self::assertInstanceOf(\Psr\Http\Message\ServerRequestInterface::class, $request);
+        $response = $this->transport->handle($request);
+        fclose($client);
+        fclose($server);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(1, $this->verifyCalls);
+    }
+
+    public function testVerifierFailureOtherThanAuthAdmitsNothing(): void
+    {
+        $this->withVerifier('');
+        $factory = new \GuzzleHttp\Psr7\HttpFactory();
+        $gate = new expMcpHttpGate(['127.0.0.1'], '', [], '/mcp', $factory, $factory, new Psr\Log\NullLogger(),
+            static function (string $b): expMcpPrincipal { throw new RuntimeException('db down'); });
+        $request = new \GuzzleHttp\Psr7\ServerRequest('POST', 'http://127.0.0.1/mcp', ['Host' => '127.0.0.1', 'Authorization' => 'Bearer expmcp_x']);
+        try {
+            $gate->check($request);
+            self::fail('the exception must not turn into admission');
+        } catch (RuntimeException $e) {
+            self::assertNull($gate->principal());
+        }
+    }
+
+    public function testGatePrincipalIsATokenPrincipalAfterCheck(): void
+    {
+        $gate = $this->withVerifier('');
+        $factory = new \GuzzleHttp\Psr7\HttpFactory();
+        $request = new \GuzzleHttp\Psr7\ServerRequest('POST', 'http://127.0.0.1:8080/mcp', ['Host' => '127.0.0.1:8080', 'Authorization' => 'Bearer expmcp_good']);
+        self::assertNull($gate->check($request));
+        self::assertSame(expMcpPrincipal::KIND_TOKEN, $gate->principal()->kind());
+        $bad = $request->withHeader('Authorization', 'Bearer expmcp_bad');
+        self::assertSame(401, $gate->check($bad)->getStatusCode());
+        self::assertNull($gate->principal());
+    }
+
+    public function testWrongAgentTokenIsRefusedEvenWithoutSharedToken(): void
+    {
+        $this->withVerifier('');
+        $response = $this->post(self::initialize(), self::bearer('expmcp_bad'));
+        self::assertSame(401, $response->getStatusCode());
+        self::assertSame('Bearer', $response->getHeaderLine('WWW-Authenticate'));
+        self::assertSame(1, $this->verifyCalls);
+    }
+
+    public function testUserWithoutPolicyGets403WithoutChallenge(): void
+    {
+        $this->withVerifier('');
+        $response = $this->post(self::initialize(), self::bearer('expmcp_nopolicy'));
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame('', $response->getHeaderLine('WWW-Authenticate'));
+    }
+
+    public function testTokenInTheAddressIsIgnored(): void
+    {
+        $this->withVerifier('');
+        $response = $this->post(self::initialize(), [], '/mcp?token=expmcp_good');
+        self::assertSame(0, $this->verifyCalls);
+        // No bearer and no shared token: legacy, as before; the query changed nothing.
+        self::assertSame(200, $response->getStatusCode());
+
+        $this->withVerifier(self::TOKEN);
+        self::assertSame(401, $this->post(self::initialize(), [], '/mcp?token=' . self::TOKEN)->getStatusCode());
+    }
+
+    public function testSharedTokenStillPassesWithoutCallingTheVerifier(): void
+    {
+        $this->withVerifier(self::TOKEN);
+        self::assertSame(200, $this->post(self::initialize(), self::bearer())->getStatusCode());
+        self::assertSame(0, $this->verifyCalls);
+    }
+
     private function post(array $body, array $headers = [], string $path = '/mcp', string $method = 'POST'): ResponseInterface
     {
         $headers += ['Host' => '127.0.0.1:8080', 'Content-Type' => 'application/json', 'Accept' => 'application/json, text/event-stream'];
@@ -71,6 +179,26 @@ final class ExpMcpHttpTransportTest extends TestCase
     {
         self::assertSame(401, $this->post(self::initialize(), self::bearer('wrong'))->getStatusCode());
         self::assertSame(401, $this->post(self::initialize(), ['Authorization' => 'Basic ' . base64_encode('a:' . self::TOKEN)])->getStatusCode());
+    }
+
+    public function testWrongSharedTokenIsReportedOnceWithoutTheValue(): void
+    {
+        $reports = [];
+        expMcpTokenService::resetFailureListeners();
+        expMcpTokenService::addFailureListener(static function (...$args) use (&$reports): void {
+            $reports[] = $args;
+        });
+        try {
+            self::assertSame(401, $this->post(self::initialize(), self::bearer('wrong-value'))->getStatusCode());
+            self::assertSame(401, $this->post(self::initialize())->getStatusCode()); // no bearer: nothing to report
+        } finally {
+            expMcpTokenService::resetFailureListeners();
+        }
+        self::assertCount(1, $reports);
+        self::assertSame('shared_token_mismatch', $reports[0][0]);
+        self::assertSame('', $reports[0][1]);
+        self::assertSame('http', $reports[0][2]);
+        self::assertStringNotContainsString('wrong-value', json_encode($reports));
     }
 
     public function testForeignHostIs403EvenWithToken(): void
@@ -143,5 +271,79 @@ final class ExpMcpHttpTransportTest extends TestCase
         $response = $this->post($body, $headers + self::bearer());
         self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
         self::assertContains('exp_system_info', array_column(json_decode((string) $response->getBody(), true)['result']['tools'], 'name'));
+    }
+
+    private function initializeWith(string $token): ResponseInterface
+    {
+        return $this->post(self::initialize(), self::bearer($token));
+    }
+
+    public function testSessionReusedWithAnotherTokenIs403(): void
+    {
+        $this->withVerifier('');
+        $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
+        self::assertNotSame('', $session);
+
+        $headers = ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25'];
+        $refused = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], self::bearer('expmcp_other') + $headers);
+        self::assertSame(403, $refused->getStatusCode());
+        self::assertNull(expMcpPrincipal::current());
+
+        $same = $this->post(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], self::bearer('expmcp_good') + $headers);
+        self::assertSame(202, $same->getStatusCode(), 'the owner of the session still uses it');
+    }
+
+    public function testSessionOfATokenIsRefusedToTheSharedToken(): void
+    {
+        $this->withVerifier(self::TOKEN);
+        $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
+        $refused = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+            self::bearer() + ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25']);
+        self::assertSame(403, $refused->getStatusCode());
+    }
+
+    public function testWriteToolIsListedForATokenAndNotForTheSharedToken(): void
+    {
+        $this->withVerifier(self::TOKEN, true);
+        $listed = function (string $token): array {
+            $session = $this->initializeWith($token)->getHeaderLine('Mcp-Session-Id');
+            $list = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+                self::bearer($token) + ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25']);
+            self::assertNull(expMcpPrincipal::current(), 'the principal is the default again after each request');
+
+            return array_column(json_decode((string) $list->getBody(), true)['result']['tools'] ?? [], 'name');
+        };
+        self::assertContains('exp_trash_write', $listed('expmcp_good'));
+        self::assertNotContains('exp_trash_write', $listed(self::TOKEN));
+    }
+
+    public function testPrincipalIsResetAfterARefusedRequest(): void
+    {
+        $this->withVerifier('');
+        $this->post(self::initialize(), self::bearer('expmcp_wrong'));
+        self::assertNull(expMcpPrincipal::current());
+    }
+
+    public function testAnotherSpellingOfTheSessionIdDoesNotBypassTheBinding(): void
+    {
+        $this->withVerifier('');
+        $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
+        $upper = strtoupper($session);
+        self::assertNotSame($session, $upper);
+        $refused = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+            self::bearer('expmcp_other') + ['Mcp-Session-Id' => $upper, 'Mcp-Protocol-Version' => '2025-11-25']);
+        self::assertSame(403, $refused->getStatusCode());
+    }
+
+    public function testUnknownSessionIdIsRefusedAndNeverRebound(): void
+    {
+        $this->withVerifier('');
+        $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
+        $unknown = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+            self::bearer('expmcp_other') + ['Mcp-Session-Id' => '00000000-0000-4000-8000-000000000000', 'Mcp-Protocol-Version' => '2025-11-25']);
+        self::assertSame(404, $unknown->getStatusCode());
+        $same = $this->post(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'],
+            self::bearer('expmcp_good') + ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25']);
+        self::assertSame(202, $same->getStatusCode());
     }
 }

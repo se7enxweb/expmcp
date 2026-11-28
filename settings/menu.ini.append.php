@@ -8,5 +8,10 @@ Links[mcp]=mcp/dashboard
 LinkNames[mcp]=MCP
 PolicyList_mcp[]=mcp/dashboard
 GroupLinks_ai[]=mcp
+# The write-ahead audit trail, only with the policy mcp/audit.
+Links[mcp_audit]=mcp/audit
+LinkNames[mcp_audit]=MCP audit
+PolicyList_mcp_audit[]=mcp/audit
+GroupLinks_ai[]=mcp_audit
 
 */ ?>

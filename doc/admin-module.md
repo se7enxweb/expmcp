@@ -15,6 +15,8 @@ Every view has tabs to the others.
 | Tools | `mcp/tools` | `mcp/dashboard` | Every tool with description and arguments |
 | Console | `mcp/console` | `mcp/console` | Runs one read-only tool and shows its JSON |
 | Log | `mcp/log` | `mcp/dashboard` | The end of the server log, filtered and paged |
+| Audit | `mcp/audit` | `mcp/audit` | The write-ahead audit trail: every write call, refusal and refused sign-in, filtered and paged |
+| Tokens | `mcp/tokens` | `mcp/tokens` | Lists, issues, rotates and revokes agent tokens |
 | Settings | `mcp/settings` | `mcp/dashboard` | `expmcp.ini` as resolved per allowed siteaccess, with the file of every value |
 | Self-test | `mcp/selftest` | `mcp/console` | Runs the protocol probe and keeps the result |
 | Dataset export | `mcp/dataset` | `mcp/dataset_export` | Runs an anonymized dataset export from a configured rule file, shows its report, offers the package for download |
@@ -38,13 +40,14 @@ falls back to the default.
 | Console | `(tool)` | A read-only tool the console offers; otherwise `exp_system_info` |
 | Console | `(siteaccess)` | An allowed siteaccess; otherwise the current one or the first allowed |
 | Log | `(level)`, `(audit)`, `(search)`, `(offset)` | See [Log](#log) |
+| Audit | `(phase)`, `(user)`, `(tool)`, `(transport)`, `(since)`, `(until)`, `(unfinished)`, `(offset)` | See [Audit](#audit) |
 | Self-test | `(siteaccess)` | An allowed siteaccess, preselected in the form |
 | Dataset export | `(run)` | A run id (16 hex digits); otherwise the newest run |
 | Dataset export | `(download)` | A run id whose package is to be downloaded |
 
 ## Permissions
 
-The module defines four policy functions:
+The module defines six policy functions:
 
 - **`mcp/dashboard`** — every view that only reads: dashboard, tools, log,
   settings. The Setup menu entry is shown with this policy.
@@ -54,11 +57,24 @@ The module defines four policy functions:
   packages. The tab is shown only with this policy. It is also what
   `exp_dataset_export` asks of its account. Give it only to people who may
   take data out of the installation.
+- **`mcp/audit`** — the audit view. The entries show the arguments clients sent
+  to write tools (redacted, but still content), so give it to auditors only.
+  The tab and the left-menu link appear only with it.
 - **`mcp/index`** — no view. `exp_index_write` asks it of the write account
   before it reindexes objects or removes documents from the Solr index. Give it
   to the account of a server that may repair the search index.
+- **`mcp/tokens`** — the Tokens view: list, issue, rotate and revoke agent
+  tokens. The tab is shown only with this policy. Its limitation **Owner**
+  decides whose tokens:
 
-A role with all modules (`*/*`, as the default Administrator role) has all four.
+  | Owner | Value | Allows |
+  |---|---|---|
+  | Self | 1 | Only tokens of the user's own account; the create form fixes the user login to it |
+  | Any | 2 | Tokens of every account. For administrators only |
+
+  Without the limitation the policy acts as Any.
+
+A role with all modules (`*/*`, as the default Administrator role) has all six.
 To give an editor group read access only, add a policy *Module: mcp,
 Function: dashboard* to its role (Roles and policies > the role > New
 policy). Give `mcp/console` only to people who may start processes on the
@@ -77,7 +93,7 @@ Sections:
 - **Siteaccesses** — the siteaccesses where expmcp is active (globally or as
   an access extension) or that are on the allowlist, with both facts per
   row. Siteaccesses that are neither are left out.
-- **Write gate** — the three conditions (`AllowWrite`, `--allow-write`, stdio)
+- **Write gate** — the stdio gate (`AllowWrite`, `--allow-write`) and the http gate (`AllowWrite`, `AllowHttpWrite`, token callers only)
   and the write account. `--allow-write` is shown as "given per process":
   it is a property of each started server, not of the installation.
 - **Log** — size, counts per level, AUDIT count and the last entries; a
@@ -187,6 +203,86 @@ redirected to it.
 AUDIT lines are highlighted. A line without a timestamp belongs to the
 entry before it.
 
+## Audit
+
+The write-ahead audit trail of the current siteaccess's database
+([security.md](security.md#audit-trail)), newest first, 50 entries per page,
+with the user's login next to the id where the user still exists. Without the
+table the view says so and names `ext:expmcp:schema --install`.
+
+The filter form posts to the view, which redirects to the address with the
+filters as view parameters:
+
+| Filter | View parameter | Values |
+|---|---|---|
+| Phase | `(phase)` | `started`, `done`, `failed`, `refused`, `auth_failed` |
+| User | `(user)` | A user id |
+| Tool | `(tool)` | A tool name |
+| Transport | `(transport)` | `stdio` or `http`; a call without a principal is recorded as `stdio` |
+| From, until | `(since)`, `(until)` | A Unix time or a date `Y-m-d` (UTC) |
+| Unfinished | `(unfinished)/1` | Started writes older than 60 seconds without an outcome entry |
+| Page | `(offset)` | Entry offset, a whole number |
+
+Example: `/mcp/audit/(phase)/auth_failed/(since)/2026-11-01`. The view only
+reads; pruning is `ext:expmcp:audit --prune` on the command line.
+
+## Tokens
+
+`mcp/tokens` manages agent tokens: a token lets an MCP client act as one user
+of the installation, with that user's rights and, optionally, a narrower set
+of tool profiles. Policy `mcp/tokens` (see [Permissions](#permissions)); with
+Owner Self the page lists and accepts only the user's own tokens, with Any
+every account's.
+
+**List.** Name, user, prefix, tool profiles ("all allowed" when none were
+chosen), created, expires, last used and status (active, expired, revoked).
+The token itself is never stored in readable form and never listed again;
+only its prefix identifies it.
+
+**Issue.** The form asks for a name, the user login (fixed to the own account
+with Owner Self), the lifetime in days (empty: `[TokenSettings]
+DefaultLifetimeDays`; at most `MaxLifetimeDays`) and the tool profiles. With
+no profile checked the token may use every tool the user's `mcp/use` policies
+allow; a checked profile must be allowed by them too. The user must exist, be
+enabled and hold `mcp/use`.
+
+**Shown once.** After issuing (or rotating) the page shows the new token one
+time, with a copy button. The response carries `Cache-Control: no-store`, the
+token goes into that page only, never into the session, a log or the audit.
+Reloading does not issue a second token: the create and rotate forms carry a
+nonce that is accepted once.
+
+**Rotate and revoke.** Both start from the list (*Rotate…*, *Revoke…*) and
+lead to a confirmation step that names the token, its owner and expiry.
+Revoking stops the token at once and cannot be undone. Rotating revokes the
+current token and issues a successor, shown once like a new token. Both
+are offered only while the token is active.
+
+**Re-authentication.** Every change (issue, rotate, revoke) asks the acting
+user to confirm who they are, in one of two modes:
+
+| Mode | When | What the user does |
+|---|---|---|
+| Kernel | The kernel offers "Verify it's you", `[ReauthSettings]` is enabled, the group `[ReauthGroup_mcp]` is enabled and the user belongs to one of its user groups (or it names none) | The kernel asks before the button takes effect; the change goes through only while the confirmation is fresh |
+| Password | Otherwise | The form shows a password field; the user's own password is checked on every change |
+
+expmcp ships `[ReauthGroup_mcp]` in its `site.ini.append.php`, with rules for
+the create, rotate and revoke buttons of `mcp/tokens`.
+
+**Form token.** Changes need `ezformtoken`. Without it the page says so and
+changes nothing.
+
+**Audit.** Every action writes a record to the audit trail
+([Audit](#audit)), done or refused, with the acting user and the token's
+prefix, never the token:
+
+| Action | Written when |
+|---|---|
+| `token.create` | A token was issued, or issuing was refused |
+| `token.rotate` | A token was rotated, or rotating was refused |
+| `token.revoke` | A token was revoked, or revoking was refused |
+| `token.reauth_refused` | The re-authentication failed (wrong password, or no fresh confirmation); nothing was changed |
+
 ## Settings
 
 `expmcp.ini` as the server sees it on each allowed siteaccess: every block,
@@ -260,7 +356,7 @@ no `<style>`, no `style=""` and no inline script (CSP without `unsafe-inline`);
 
 Translations: `translations/ger-DE/translation.ts` and
 `translations/eng-US/translation.ts` (contexts `extension/mcp`,
-`extension/mcp/<view>`), enabled by `TranslationExtensions[]=expmcp`. The
+`extension/mcp/<view>`, `extension/mcp/tokens` for the Tokens view), enabled by `TranslationExtensions[]=expmcp`. The
 module follows the interface language.
 
 ## After activating or updating

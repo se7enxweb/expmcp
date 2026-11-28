@@ -1,5 +1,5 @@
 {* Opening of every Setup > MCP page: the title and the tabs between the views.
-   Input: $view (dashboard, tools, console, log, settings, selftest, dataset), $title, $intro (optional).
+   Input: $view (dashboard, tools, console, log, audit, tokens, settings, selftest, dataset), $title, $intro (optional).
    Closed by mcp/parts/footer.tpl.
 
    The pages are built from the shared components of the administration (components.css, .a4-*; doc/bc/6.0/admin4-styling.md)
@@ -11,6 +11,8 @@
                         hash( 'key', 'tools', 'label', 'Tools'|i18n( 'extension/mcp' ), 'function', '' ),
                         hash( 'key', 'console', 'label', 'Console'|i18n( 'extension/mcp' ), 'function', 'console' ),
                         hash( 'key', 'log', 'label', 'Log'|i18n( 'extension/mcp' ), 'function', '' ),
+                        hash( 'key', 'audit', 'label', 'Audit'|i18n( 'extension/mcp' ), 'function', 'audit' ),
+                        hash( 'key', 'tokens', 'label', 'Tokens'|i18n( 'extension/mcp' ), 'function', 'tokens' ),
                         hash( 'key', 'settings', 'label', 'Settings'|i18n( 'extension/mcp' ), 'function', '' ),
                         hash( 'key', 'dataset', 'label', 'Dataset export'|i18n( 'extension/mcp' ), 'function', 'dataset_export' ),
                         hash( 'key', 'selftest', 'label', 'Self-test'|i18n( 'extension/mcp' ), 'function', 'console' ) )}

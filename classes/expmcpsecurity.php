@@ -11,16 +11,16 @@
  *     command line flag. Two independent switches mean an accidentally
  *     committed INI cannot by itself hand an agent publish rights.
  *
- *  3. Writes are confined to the stdio transport. Over HTTP the server knows
- *     no caller identity -- at most a shared token (expMcpHttpGate) -- and
- *     every local process can reach the port; granting that surface write
- *     access to the CMS is not defensible. See README.md.
+ *  3. Over stdio the flag opens writes. Over HTTP the flag is not used:
+ *     writes need [Security] AllowHttpWrite, and even then only callers with
+ *     a per-agent token may write (principalMayWrite()); a shared token or
+ *     a bare local process never does. See README.md.
  */
 class expMcpSecurity
 {
     /**
      * The transport of a tool called in process by another extension
-     * (expMcpBridge). It never writes: transportAllowsWrite() is stdio only.
+     * (expMcpBridge). It never writes.
      */
     const TRANSPORT_BRIDGE = 'bridge';
 
@@ -45,7 +45,50 @@ class expMcpSecurity
      */
     public function writeEnabled()
     {
-        return $this->iniAllowsWrite() && $this->writeFlag && $this->transportAllowsWrite();
+        if ( $this->transport === 'stdio' )
+        {
+            return $this->iniAllowsWrite() && $this->writeFlag;
+        }
+
+        if ( $this->transport === 'http' )
+        {
+            return $this->iniAllowsWrite() && $this->iniAllowsHttpWrite();
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether this caller may use write tools on this transport. Over stdio
+     * every caller may (the process owner started the server); over HTTP
+     * only a per-agent token identifies who writes.
+     */
+    public function principalMayWrite( expMcpPrincipal $principal ): bool
+    {
+        if ( $this->transport === 'stdio' )
+        {
+            return true;
+        }
+
+        return $this->transport === 'http' && $principal->kind() === expMcpPrincipal::KIND_TOKEN;
+    }
+
+    /**
+     * Whether the caller of the current request may use the server's write
+     * gate. writeEnabled() is server-wide; a tool that switches to the write
+     * account on its own (not through the hidden-tool decorator) asks this
+     * instead. Without a principal only stdio qualifies: over HTTP an
+     * unidentified caller never writes.
+     */
+    public function callerMayWrite(): bool
+    {
+        if ( !$this->writeEnabled() )
+        {
+            return false;
+        }
+        $principal = expMcpPrincipal::current();
+
+        return $principal === null ? $this->transport === 'stdio' : $this->principalMayWrite( $principal );
     }
 
     /**
@@ -56,9 +99,10 @@ class expMcpSecurity
         return $this->transport;
     }
 
-    public function transportAllowsWrite()
+    private function iniAllowsHttpWrite()
     {
-        return $this->transport === 'stdio';
+        return $this->ini->hasVariable( 'Security', 'AllowHttpWrite' )
+            && $this->ini->variable( 'Security', 'AllowHttpWrite' ) === 'true';
     }
 
     private function iniAllowsWrite()
@@ -83,7 +127,7 @@ class expMcpSecurity
             $reasons[] = '[Security] AllowWrite is not "true" in expmcp.ini';
         }
 
-        if ( !$this->writeFlag )
+        if ( $this->transport !== 'http' && !$this->writeFlag )
         {
             $reasons[] = 'the --allow-write command line flag was not given';
         }
@@ -92,12 +136,16 @@ class expMcpSecurity
         {
             $reasons[] = 'tools called in process through the bridge are read-only';
         }
-        elseif ( !$this->transportAllowsWrite() )
+        elseif ( $this->transport === 'http' )
         {
-            $reasons[] = sprintf(
-                'the %s transport cannot authenticate callers, so writes are confined to stdio',
-                $this->transport
-            );
+            if ( !$this->iniAllowsHttpWrite() )
+            {
+                $reasons[] = '[Security] AllowHttpWrite is not "true" in expmcp.ini (over http writes are open to per-agent token callers only)';
+            }
+        }
+        elseif ( $this->transport !== 'stdio' )
+        {
+            $reasons[] = sprintf( 'the %s transport does not support writes', $this->transport );
         }
 
         return $reasons;

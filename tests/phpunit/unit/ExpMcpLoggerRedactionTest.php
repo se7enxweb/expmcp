@@ -101,6 +101,18 @@ final class ExpMcpLoggerRedactionTest extends TestCase
         self::assertSame(3, substr_count($written, "\n"));
     }
 
+    public function testAnAgentTokenInAMessageIsMaskedInTheFile(): void
+    {
+        $secret = 'Zk3-Qw9_Lm2Xv7Bn5Tr8Yc1Hd4Pf6Sg0Ja2Ue3Io5A';
+        $file   = $this->dir . '/expmcp.log';
+
+        (new expMcpLogger($file))->error('Rejected token expmcp_ab12cd34_' . $secret);
+
+        $written = (string) file_get_contents($file);
+        self::assertStringContainsString('expmcp_ab12cd34_[redacted]', $written);
+        self::assertStringNotContainsString($secret, $written);
+    }
+
     public function testIniListReachesTheLogger(): void
     {
         $file   = $this->dir . '/expmcp.log';

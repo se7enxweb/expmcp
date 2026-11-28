@@ -1,6 +1,6 @@
 # Tool reference
 
-expmcp 5.1.0 has **56 native tools**: 40 read tools (two of them, `exp_render` and
+expmcp 7.0.1 has **56 native tools**: 40 read tools (two of them, `exp_render` and
 `exp_dataset_export`, with side effects and off by default) and 16 write tools that exist only
 when the write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote

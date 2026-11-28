@@ -2062,26 +2062,27 @@ class expMcpClassWriteTool extends expMcpToolBase
     /** As class/groupedit stores a new name: the group and the names copied into its class links. */
     protected function renameGroup( $groupId, $name )
     {
-        $db = eZDB::instance();
-        $db->begin();
-        $group = eZContentClassGroup::fetch( (int)$groupId );
-        $group->setAttribute( 'name', (string)$name );
-        $group->setAttribute( 'modified', time() );
-        $group->setAttribute( 'modifier_id', (int)$this->guardian->userId() );
-        $group->store();
-        eZContentClassClassGroup::update( null, (int)$groupId, (string)$name );
-        $db->commit();
+        $userId = (int)$this->guardian->userId();
+        expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $groupId, $name, $userId )
+        {
+            $group = eZContentClassGroup::fetch( (int)$groupId );
+            $group->setAttribute( 'name', (string)$name );
+            $group->setAttribute( 'modified', time() );
+            $group->setAttribute( 'modifier_id', $userId );
+            $group->store();
+            eZContentClassClassGroup::update( null, (int)$groupId, (string)$name );
+        } );
         ezpEvent::getInstance()->notify( 'content/class/group/cache', array( (int)$groupId ) );
         self::expireClassCaches();
     }
 
     protected function deleteGroup( $groupId )
     {
-        $db = eZDB::instance();
-        $db->begin();
-        eZContentClassGroup::removeSelected( (int)$groupId );
-        eZContentClassClassGroup::removeGroupMembers( (int)$groupId );
-        $db->commit();
+        expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $groupId )
+        {
+            eZContentClassGroup::removeSelected( (int)$groupId );
+            eZContentClassClassGroup::removeGroupMembers( (int)$groupId );
+        } );
         ezpEvent::getInstance()->notify( 'content/class/group/cache', array( (int)$groupId ) );
         self::expireClassCaches();
     }

@@ -495,4 +495,58 @@ final class ExpMcpRedactorTest extends TestCase
             }
         }
     }
+
+    private const AGENT_SECRET = 'Zk3-Qw9_Lm2Xv7Bn5Tr8Yc1Hd4Pf6Sg0Ja2Ue3Io5A';
+
+    public function testAnAgentTokenKeepsOnlyItsPrefixInText(): void
+    {
+        $r    = new expMcpRedactor();
+        $text = 'call with expmcp_ab12cd34_' . self::AGENT_SECRET . ' failed';
+
+        $out = $r->redactText($text);
+
+        self::assertSame('call with expmcp_ab12cd34_[redacted] failed', $out);
+        self::assertSame($out, $r->redactText($out), 'masking is idempotent');
+    }
+
+    public function testAnAgentTokenIsMaskedInEveryStringRedactWalks(): void
+    {
+        $token = 'expmcp_ab12cd34_' . self::AGENT_SECRET;
+
+        $out = (new expMcpRedactor())->redact([
+            'message' => "bad token {$token}",
+            'nested'  => ['lines' => ["x={$token}", 'plain']],
+        ]);
+
+        self::assertSame('bad token expmcp_ab12cd34_[redacted]', $out['message']);
+        self::assertSame('x=expmcp_ab12cd34_[redacted]', $out['nested']['lines'][0]);
+        self::assertSame('plain', $out['nested']['lines'][1]);
+        self::assertStringNotContainsString(self::AGENT_SECRET, json_encode($out));
+    }
+
+    public function testAnAgentTokenInABearerHeaderLeavesNoSecret(): void
+    {
+        $out = (new expMcpRedactor())->redactText('Authorization: Bearer expmcp_ab12cd34_' . self::AGENT_SECRET);
+
+        self::assertStringNotContainsString(self::AGENT_SECRET, $out);
+    }
+
+    public function testAnAgentTokenGluedToEscapesIsStillMasked(): void
+    {
+        $r = new expMcpRedactor();
+        $t = 'expmcp_ab12cd34_' . self::AGENT_SECRET;
+
+        foreach (['{"m":"line\\n' . $t . '"}', 'redirect=x%3D' . $t, 'Bearer%20' . $t, 'Bearer ' . $t] as $text) {
+            self::assertStringNotContainsString(self::AGENT_SECRET, $r->redactText($text), $text);
+        }
+    }
+
+    public function testTextThatOnlyLooksLikeATokenStaysReadable(): void
+    {
+        $r = new expMcpRedactor();
+
+        foreach (['expmcp_ab12cd34', 'expmcp_ab12cd34_short', 'the expmcp_token table', 'expmcp_AB12CD34_' . self::AGENT_SECRET] as $text) {
+            self::assertSame($text, $r->redactText($text), $text);
+        }
+    }
 }

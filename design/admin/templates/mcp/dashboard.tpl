@@ -79,6 +79,10 @@
         <dd><code>{$transport.port|wash}</code></dd>
         <dt>{'HTTP path'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd><code>{$transport.path|wash}</code></dd>
+        <dt>{'Web endpoint'|i18n( 'extension/mcp/dashboard' )}</dt>
+        <dd>{if $transport.endpoint.enabled}<span class="a4-badge is-ok">{'On'|i18n( 'extension/mcp/dashboard' )}</span>{else}<span class="a4-badge is-info">{'Off'|i18n( 'extension/mcp/dashboard' )}</span>{/if} <code>{$transport.endpoint.address|wash}</code></dd>
+        <dt>{'Endpoint hosts'|i18n( 'extension/mcp/dashboard' )}</dt>
+        <dd>{if $transport.endpoint.allowed_hosts}<code>{$transport.endpoint.allowed_hosts|implode( ', ' )|wash}</code>{else}{'None: every host is refused ([HttpEndpoint] AllowedHosts)'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
         <dt>{'Responses'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>{'Plain JSON'|i18n( 'extension/mcp/dashboard' )}, {'with sessions'|i18n( 'extension/mcp/dashboard' )}</dd>
     </dl>
@@ -113,17 +117,19 @@
     <div class="a4-card-head"><h2 class="a4-h2" id="mcp-gate-title">{'Write gate'|i18n( 'extension/mcp/dashboard' )}</h2>
         {if $gate.ini}<span class="a4-badge is-warn">{'Can be opened with --allow-write'|i18n( 'extension/mcp/dashboard' )}</span>{else}<span class="a4-badge is-ok">{'Closed'|i18n( 'extension/mcp/dashboard' )}</span>{/if}</div>
     <div class="a4-card-body">
-    <p class="a4-meta">{'Write tools are registered only when all three conditions hold. Otherwise they do not exist for the client.'|i18n( 'extension/mcp/dashboard' )}</p>
+    <p class="a4-meta">{'Write tools are registered only when the gate of the transport is open. Otherwise they do not exist for the client.'|i18n( 'extension/mcp/dashboard' )}</p>
     <ol class="a4-mcp-checks a4-mcp-mt-2">
         <li class="{if $gate.ini}is-ok{else}is-unmet{/if}">{'[Security] AllowWrite=true in expmcp.ini'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.ini}{'met'|i18n( 'extension/mcp/dashboard' )}{else}{'not met'|i18n( 'extension/mcp/dashboard' )}{/if}</strong> (<code>AllowWrite={$gate.ini_value|wash}</code>)</li>
-        <li class="is-unmet">{'The --allow-write flag on the command line'|i18n( 'extension/mcp/dashboard' )}: <strong>{'given per process'|i18n( 'extension/mcp/dashboard' )}</strong>. {'This admin never passes it.'|i18n( 'extension/mcp/dashboard' )}</li>
-        <li class="{if $gate.transport}is-ok{else}is-unmet{/if}">{'The stdio transport'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.transport}{'met, the default is stdio'|i18n( 'extension/mcp/dashboard' )}{else}{'default is %transport, which never carries writes'|i18n( 'extension/mcp/dashboard',, hash( '%transport', $gate.transport_name ) )|wash}{/if}</strong></li>
+        <li class="is-unmet">{'stdio: the --allow-write flag on the command line'|i18n( 'extension/mcp/dashboard' )}: <strong>{'given per process'|i18n( 'extension/mcp/dashboard' )}</strong>. {'This admin never passes it.'|i18n( 'extension/mcp/dashboard' )}</li>
+        <li class="{if $gate.http_open}is-ok{else}is-unmet{/if}">{'http: [Security] AllowHttpWrite=true in expmcp.ini, for per-agent token callers only'|i18n( 'extension/mcp/dashboard' )}: <strong>{if $gate.http_open}{'open'|i18n( 'extension/mcp/dashboard' )}{else}{'closed'|i18n( 'extension/mcp/dashboard' )}{/if}</strong></li>
     </ol>
     <dl class="a4-facts is-rows a4-mcp-mt-3">
         <dt>{'Write account'|i18n( 'extension/mcp/dashboard' )}</dt>
         <dd>{if $gate.write_user}<code>{$gate.write_user|wash}</code> <span class="a4-meta">([Security] WriteUserLogin)</span>{else}{'none'|i18n( 'extension/mcp/dashboard' )}{/if}</dd>
+        <dt>{'Audit store'|i18n( 'extension/mcp/dashboard' )}</dt>
+        <dd>{if eq( $gate.audit_store, 'present' )}{'present'|i18n( 'extension/mcp/dashboard' )}{elseif eq( $gate.audit_store, 'audit store missing: writes are refused' )}<strong>{'audit store missing: writes are refused'|i18n( 'extension/mcp/dashboard' )}</strong>{elseif eq( $gate.audit_store, 'audit store missing: writes may run unrecorded' )}<strong>{'audit store missing: writes may run unrecorded'|i18n( 'extension/mcp/dashboard' )}</strong>{else}<strong>{'unknown (database not reachable)'|i18n( 'extension/mcp/dashboard' )}</strong>{/if}</dd>
     </dl>
-    {if and( $gate.ini, $gate.transport )}
+    {if $gate.ini}
     <p class="a4-meta a4-mcp-mt-2">{'A server started from the command line with --allow-write registers the write tools and acts as the write account, within its roles and policies. Servers started by this admin (console, settings, self-test) never do.'|i18n( 'extension/mcp/dashboard' )}</p>
     {/if}
     </div>
@@ -196,7 +202,7 @@
     </div>
     {/foreach}
     <p class="a4-meta a4-mcp-mt-3">{'Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.'|i18n( 'extension/mcp/dashboard' )}</p>
-    {if and( $gate.ini, $gate.transport )}
+    {if $gate.ini}
     <p class="a4-meta a4-mcp-mt-2">{'For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.'|i18n( 'extension/mcp/dashboard',, hash( '%account', cond( $gate.write_user, $gate.write_user, '-' ) ) )|wash}</p>
     {/if}
     {else}

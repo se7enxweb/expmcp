@@ -406,19 +406,22 @@ class expMcpTrashTool extends expMcpToolBase
             $ok     = true;
             while ( $purged <= $count && ( $batch = eZContentObjectTrashNode::trashList( array( 'Limit' => 50, 'Offset' => 0 ), false ) ) )
             {
-                $db = eZDB::instance();
-                $db->begin();
-                foreach ( $batch as $trashNode )
+                $purged += expMcpDatasetImportGuard::transactionWithExceptions( eZDB::instance(), static function () use ( $batch )
                 {
-                    $object = $trashNode->attribute( 'object' );
-                    if ( $object instanceof eZContentObject )
+                    $done = 0;
+                    foreach ( $batch as $trashNode )
                     {
-                        $object->purge();
+                        $object = $trashNode->attribute( 'object' );
+                        if ( $object instanceof eZContentObject )
+                        {
+                            $object->purge();
+                        }
+                        eZContentObjectTrashNode::purgeForObject( (int)$trashNode->attribute( 'contentobject_id' ) );
+                        $done++;
                     }
-                    eZContentObjectTrashNode::purgeForObject( (int)$trashNode->attribute( 'contentobject_id' ) );
-                    $purged++;
-                }
-                $db->commit();
+
+                    return $done;
+                } );
             }
         }
 

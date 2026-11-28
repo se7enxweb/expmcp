@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=5.1.0
+Version=7.0.1
 
 # How long an idle session of the stdio transport lives, in seconds.
 # Default 30 days.
@@ -31,7 +31,7 @@ DefaultTransport=stdio
 # than AllowedHosts[] (DNS rebinding), requests with an Origin header that
 # is not on AllowedOrigins[] (web pages in a browser), and with HttpToken
 # set every request without "Authorization: Bearer <token>".
-# Writes stay confined to stdio either way.
+# Writes over HTTP need [Security] AllowHttpWrite and a per-agent token.
 AllowHttp=false
 # Host names accepted in the Host header (without port).
 AllowedHosts[]
@@ -44,8 +44,12 @@ AllowedHosts[]=[::1]
 # clients outside a browser send no Origin and are not affected. A port
 # matters: any web application on localhost is a different origin.
 AllowedOrigins[]
-# Shared secret for the HTTP transport. Empty: no token is asked for (the
-# server logs a warning). Set it in settings/override or site_secret, not here.
+# DEPRECATED, read-only. Shared secret for the HTTP transport: a caller that
+# presents it can use the read tools, never a write tool, and runs as no
+# particular user. Prefer per-agent tokens (see [TokenSettings] and
+# doc/security.md, "Agent tokens"), which are checked against the user table
+# and open writes over HTTP. Empty: no shared token is asked for. If set, put
+# it in settings/override or a secrets extension, not here.
 HttpToken=
 
 # The MCP specification prohibits binding 0.0.0.0.
@@ -60,11 +64,39 @@ Path=/mcp
 # memory; a client whose session expired initializes again.
 HttpSessionTtlSeconds=3600
 
+[HttpEndpoint]
+# The MCP endpoint inside the web stack: the module view mcp/endpoint,
+# reachable as /<siteaccess>/mcp/endpoint (a global URL alias "mcp" ->
+# "mcp/endpoint" gives /mcp). It needs no listener process. Every request
+# carries its own per-agent bearer token ("expmcp_..."); the shared
+# [TransportSettings] HttpToken is never accepted, and nor is a request
+# without a token. The siteaccess must also be on [Security]
+# AllowedSiteAccesses. Switch it on per siteaccess in the installation's own
+# settings (override or siteaccess expmcp.ini.append.php), not here.
+Enabled=false
+# Host names accepted in the Host header (without port). Empty refuses
+# every host: list the public host names of the siteaccess.
+AllowedHosts[]
+# Origins (scheme://host[:port]) accepted from browsers. Empty refuses every
+# request that sends an Origin header; programs do not send one.
+AllowedOrigins[]
+# How long an idle MCP session of the endpoint lives, in seconds. Sessions
+# are stored in the database, each bound to the token that opened it.
+SessionTtlSeconds=3600
+# Largest request body in bytes; a larger one is answered with 413.
+MaxBodyBytes=4194304
+# Tool profile of the endpoint ([ToolProfile_<name>]); empty = [Tools] Profile.
+Profile=
+
 [Security]
 # Master switch for write-capable tools. BOTH this setting and the
 # --allow-write command line flag must be set before any write tool is
 # registered. A single accidentally committed INI is therefore not enough.
 AllowWrite=false
+# Opens write tools over the HTTP transport, in addition to AllowWrite, for
+# callers with a per-agent token only; shared-token callers never write.
+# The --allow-write flag is not used over HTTP.
+AllowHttpWrite=false
 
 # Siteaccesses this server may touch at all, including read-only. Empty list
 # means "deny everything" — this is deliberately fail-closed.
@@ -84,6 +116,14 @@ WriteUserLogin=
 # there is. Even with the write gate open the tool refuses every action
 # until this is true, and it never changes the write account's own roles.
 AllowRoleWrite=false
+
+[TokenSettings]
+# Per-agent tokens. Lifetime in days when none is given at creation,
+# and the longest lifetime a token may be created with.
+DefaultLifetimeDays=90
+MaxLifetimeDays=365
+# A token's last use is written at most once per this many seconds.
+LastUsedInterval=60
 
 [LogSettings]
 # All logging goes to this file. Nothing may ever be written to stdout while
@@ -444,6 +484,21 @@ ToolMaxObjects=500
 # exp_info_collection, exp_inventory and of every service tool is replaced
 # by "[redacted]". false shows it to the AI client as it is stored.
 RedactPersonalData=true
+
+[Audit]
+# Every call of a write tool is recorded in the table expmcp_audit before it
+# runs ("started") and after it ("done" or "failed").
+# true = a write whose started entry cannot be written (table missing,
+# database error) is refused and not run. false = it runs unrecorded, with an
+# error in the log.
+RequireAuditStore=true
+# Stored arguments and outcomes longer than this (bytes of JSON) are cut to
+# {"truncated":true,"bytes":n,"head":"..."}.
+MaxArgumentBytes=8192
+# At most this many refused sign-ins are recorded per minute.
+MaxAuthFailedPerMinute=60
+# Entries older than this many days are removed when the audit is pruned.
+RetentionDays=365
 
 [AdminSettings]
 # The admin module "mcp" (Setup > MCP). Its console and self-test start the

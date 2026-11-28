@@ -37,7 +37,7 @@ a server reads `expmcp.ini` once, at start.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Name` | `exponential-expmcp` | Server name reported in the MCP `initialize` handshake |
-| `Version` | `5.1.0` | Server version reported in the handshake |
+| `Version` | `6.3.0` | Server version reported in the handshake |
 | `SessionTtlSeconds` | `2592000` (30 days) | stdio: how long an idle MCP session lives. The SDK's default is an hour, after which every call of the session is refused ("Session not found or has expired."); with stdio there is one client per process that never initializes again, so the default never expires in practice. The HTTP transport uses `[TransportSettings] HttpSessionTtlSeconds` instead |
 | `ListPageSize` | `1000` | Tools per `tools/list` answer. Clients that follow `nextCursor` get every tool either way; some stop after the first page, and the library default (50) is below what the profile `all` registers |
 
@@ -49,7 +49,7 @@ a server reads `expmcp.ini` once, at start.
 | `AllowHttp` | `false` | The HTTP transport starts only when this is `true`; otherwise `--transport=http` stops with an error. The SDK's endpoint authenticates nobody by itself |
 | `AllowedHosts[]` | `localhost`, `127.0.0.1`, `[::1]` | HTTP: host names (without port, IPv6 in brackets) accepted in the `Host` header. Any other host is refused with 403 (DNS rebinding). An empty list falls back to the default |
 | `AllowedOrigins[]` | empty | HTTP: browser origins allowed to call the server, each in full with scheme, host and port (`http://localhost:3000`; a default port may be left out). A request with an `Origin` header not on the list is refused with 403, a CORS preflight (`OPTIONS`) as well; a listed origin gets its preflight answered without a token. Empty: every request with an `Origin` is refused. Requests without `Origin` (MCP clients outside a browser) are not affected |
-| `HttpToken` | empty | HTTP: shared secret. Set, every request needs `Authorization: Bearer <token>` (401 with `WWW-Authenticate: Bearer` otherwise). Empty: no token is asked for, and the server logs and prints a warning. Put it in `settings/override` or a secrets extension, not in the extension's defaults |
+| `HttpToken` | empty | **Deprecated, read-only.** HTTP: shared secret. Set, a request without a bearer token is refused with 401, and a request with this secret may use the read tools only, never a write tool. Empty: a request without any token is still admitted as a legacy caller (read-only), and the server logs and prints a warning. Tokens that start with `expmcp_` are agent tokens and are never compared with this value. Use per-agent tokens instead ([security.md](security.md#agent-tokens)); if you must set it, put it in `settings/override` or a secrets extension, not in the extension's defaults |
 | `Host` | `127.0.0.1` | HTTP: address to bind. Only `127.0.0.1`, `::1` and `localhost` are accepted |
 | `Port` | `8080` | HTTP: port. Change it when another server already uses 8080 |
 | `Path` | `/mcp` | HTTP: endpoint path |
@@ -64,6 +64,27 @@ answer to an allowed request names the checked origin in
 `Access-Control-Allow-Origin` instead of `*`. Writes are never available
 over HTTP, whatever these settings say; see [security.md](security.md).
 
+## [HttpEndpoint]
+
+The MCP endpoint inside the web stack (module view `mcp/endpoint`, reachable
+as `/<siteaccess>/mcp/endpoint`), since 6.3.0. It needs no listener process.
+Switch it on per siteaccess in the installation's own settings, not in the
+extension's defaults. The siteaccess must also be on
+`[Security] AllowedSiteAccesses[]`. Every request needs a per-agent token; the
+shared `HttpToken` is never accepted ([security.md](security.md#the-web-endpoint)).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Enabled` | `false` | Off: the view answers 404, as it does on a siteaccess not on the allowlist |
+| `AllowedHosts[]` | empty | Host names (without port) accepted in the `Host` header. Empty refuses every host, so list the public host names. Refusal: 403 |
+| `AllowedOrigins[]` | empty | Browser origins (`scheme://host[:port]`) accepted. Empty refuses every request that sends an `Origin` header; programs send none |
+| `SessionTtlSeconds` | `3600` | Idle lifetime of an MCP session, stored in the database and bound to its token |
+| `MaxBodyBytes` | `4194304` | Largest request body; a larger one is answered with 413 |
+| `Profile` | empty | Tool profile of the endpoint (`[ToolProfile_<name>]`); empty uses `[Tools] Profile` |
+
+A global URL alias `mcp` to `mcp/endpoint` (Setup > URL translator) makes the
+endpoint available as `/mcp`.
+
 ## [Security]
 
 | Setting | Default | Meaning |
@@ -71,9 +92,20 @@ over HTTP, whatever these settings say; see [security.md](security.md).
 | `AllowWrite` | `false` | First of the three write-gate conditions. Must be exactly `true` |
 | `AllowedSiteAccesses[]` | empty | Siteaccesses the server may run on at all, and that `exp_ini_resolve` may be asked about. Empty denies everything. Replace, do not append (see above) |
 | `WriteUserLogin` | empty | Login of the account write tools act as; its roles and policies decide what a write may do |
+| `AllowHttpWrite` | `false` | Second condition of the HTTP write gate (with `AllowWrite=true`). Even then only callers with a per-agent token write; a shared token or no token never does. The `--allow-write` flag is not used over HTTP. See [Writes over HTTP](security.md#writes-over-http) |
 | `AllowRoleWrite` | `false` | `exp_role_write` refuses every action until this is `true`, even with the write gate open. It never changes the roles of the write account itself or of a group that account belongs to |
 
 See [security.md](security.md) for the reasoning.
+
+## [TokenSettings]
+
+Per-agent tokens ([security.md](security.md#agent-tokens)). Nothing here is secret.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DefaultLifetimeDays` | `90` | Lifetime of a token created without an explicit one |
+| `MaxLifetimeDays` | `365` | Longest lifetime a token may be created with; a longer request is refused |
+| `LastUsedInterval` | `60` | A token's last use is written at most once per this many seconds |
 
 ## [LogSettings]
 
@@ -232,6 +264,17 @@ The list can only be **extended**: nothing can be exempted or switched off,
 neither here nor by a tool parameter. Whoever needs a value reads the INI on
 disk. Start the array with an empty `AdditionalSecretNames[]` line to reset
 what an earlier layer set.
+
+## [Audit]
+
+The write-ahead audit table `expmcp_audit` ([security.md](security.md#audit-trail)).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `RequireAuditStore` | `true` | A write whose `started` entry cannot be written (table missing, database error) is refused and not run. `false`: it runs unrecorded, with an error in the log. Create the table first: `ext:expmcp:schema --install` |
+| `MaxArgumentBytes` | `8192` | Stored arguments and outcomes longer than this (bytes of JSON) are cut to `{"truncated":true,"bytes":n,"head":"..."}` |
+| `MaxAuthFailedPerMinute` | `60` | At most this many refused sign-ins are recorded per minute; the rest are dropped with one warning |
+| `RetentionDays` | `365` | The value `ext:expmcp:audit --prune` suggests when no `--older-than-days` is given. Nothing prunes automatically |
 
 ## [AdminSettings]
 

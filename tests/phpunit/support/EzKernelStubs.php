@@ -87,6 +87,14 @@ if (!class_exists('eZINI', false)) {
 if (!class_exists('eZSiteAccess', false)) {
     class eZSiteAccess
     {
+        /** What current() answers; null as without a loaded siteaccess. */
+        public static ?array $current = null;
+
+        public static function current()
+        {
+            return self::$current;
+        }
+
         public static function getIni($siteAccess, $file)
         {
             return eZINI::instance($file);

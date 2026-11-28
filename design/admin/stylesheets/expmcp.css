@@ -130,3 +130,9 @@
     .a4-mcp-page .a4-mcp-log li.is-audit,
     .a4-mcp-page .a4-mcp-probe li.is-fail { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+/* Tokens (mcp/tokens): the create form, the profile check boxes, the errors and the show-once answer */
+.a4-mcp-page .a4-mcp-token-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--a4-space-3) var(--a4-space-4); align-items: start; }
+.a4-mcp-page .a4-mcp-token-check { display: inline-flex; align-items: center; gap: var(--a4-space-1); margin: 0 var(--a4-space-3) var(--a4-space-1) 0; font-size: var(--a4-text-s); color: var(--a4-ink); }
+.a4-mcp-page .a4-mcp-token-errors { margin: 0; padding-inline-start: var(--a4-space-4); }
+.a4-mcp-page .a4-mcp-token-once .a4-mcp-command code { border: 1px dashed var(--a4-line-strong); }
