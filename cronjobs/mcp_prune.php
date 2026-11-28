@@ -4,7 +4,7 @@
  *
  * @description Remove self-test and state files the MCP admin module left behind, older than [AdminSettings] PruneAge, and dataset export runs older than [Dataset] KeepPackagesHours (every siteaccess's var directory)
  *
- * @copyright Copyright (C) 2026 the expmcp contributors.
+ * @copyright Copyright CJW Network and Exponential Foundation. All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
  * @package expmcp
  */
