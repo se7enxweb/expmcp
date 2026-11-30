@@ -22,7 +22,10 @@ final class ExpMcpRequestGuardTest extends TestCase
 {
     protected function tearDown(): void
     {
-        expMcpRequestGuard::setShieldResolver(null);
+        // Skipped without a kernel: the class is not loadable then.
+        if (class_exists('expMcpRequestGuard')) {
+            expMcpRequestGuard::setShieldResolver(null);
+        }
     }
 
     private static function fake(?Throwable $throws = null): object
@@ -48,6 +51,7 @@ final class ExpMcpRequestGuardTest extends TestCase
     /** RG-01 */
     public function testConsumesTheBudgetOnceForARefusedToken(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $fake = self::fake();
         expMcpRequestGuard::setShieldResolver(static fn () => $fake);
 
@@ -60,6 +64,7 @@ final class ExpMcpRequestGuardTest extends TestCase
     /** RG-02 */
     public function testDoesNothingWithoutAGuard(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         expMcpRequestGuard::setShieldResolver(static fn () => null);
 
         expMcpRequestGuard::failedSignIn('unknown', 'abcd1234', 'http');
@@ -70,6 +75,7 @@ final class ExpMcpRequestGuardTest extends TestCase
     /** RG-03 */
     public function testDoesNothingForStdio(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $fake = self::fake();
         expMcpRequestGuard::setShieldResolver(static fn () => $fake);
 
@@ -81,6 +87,7 @@ final class ExpMcpRequestGuardTest extends TestCase
     /** RG-04 */
     public function testAGuardThatThrowsDoesNotBreakTheSignIn(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $fake = self::fake(new RuntimeException('store unavailable'));
         expMcpRequestGuard::setShieldResolver(static fn () => $fake);
 
@@ -92,6 +99,7 @@ final class ExpMcpRequestGuardTest extends TestCase
     /** RG-05 */
     public function testTheEndpointRegistersTheListener(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $source = (string)file_get_contents(dirname(__DIR__, 3) . '/modules/mcp/endpoint.php');
 
         self::assertStringContainsString('expMcpRequestGuard::failedSignIn', $source);

@@ -70,6 +70,7 @@ final class ExpMcpDatasetPublisherContractTest extends TestCase
 
     public function testKernelBodyIsParsed(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $steps = self::kernelPublishSteps();
         self::assertGreaterThan(15, count($steps));
         self::assertSame('begin-transaction', $steps[0]['name']);
@@ -78,6 +79,7 @@ final class ExpMcpDatasetPublisherContractTest extends TestCase
 
     public function testPublisherStepsMirrorTheKernelBodyInOrder(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $kernel = self::kernelPublishSteps();
         $mine = array_map(
             static fn (array $s): array => ['type' => $s['type'], 'name' => $s['name'], 'method' => $s['method']],
@@ -89,6 +91,7 @@ final class ExpMcpDatasetPublisherContractTest extends TestCase
 
     public function testPerformedStepsAreTheKernelListMinusTheDocumentedSkips(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $kernelNames = array_column(self::kernelPublishSteps(), 'name');
         $expected = array_values(array_diff($kernelNames, self::DOCUMENTED_SKIPS));
 
@@ -118,6 +121,7 @@ final class ExpMcpDatasetPublisherContractTest extends TestCase
 
     public function testEveryKernelMethodStillExists(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $collection = file_get_contents(self::root() . '/kernel/content/ezcontentoperationcollection.php');
         foreach (expMcpDatasetPublisher::STEPS as $step) {
             if ($step['method'] === null) {

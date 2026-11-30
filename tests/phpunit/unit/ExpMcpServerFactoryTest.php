@@ -388,7 +388,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     {
         [$logger, $factory] = $this->factoryWithProbe(['expmcp_audit'], 'true');
 
-        self::assertInstanceOf(Mcp\Server::class, $factory->build());
+        self::assertInstanceOf(Mcp\Server\Server::class, $factory->build());
         self::assertNotEmpty(self::linesAt($logger, 'error', 'audit store missing'));
         self::assertArrayHasKey('exp_trash_write', $factory->registry()->getTools()->references);
     }
@@ -414,7 +414,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     {
         [$logger, $factory] = $this->factoryWithProbe(null, 'true');
 
-        self::assertInstanceOf(Mcp\Server::class, $factory->build());
+        self::assertInstanceOf(Mcp\Server\Server::class, $factory->build());
         self::assertNotEmpty(self::linesAt($logger, 'warning', 'audit store not checked'));
         self::assertEmpty(self::linesAt($logger, 'error', 'audit store'));
     }
@@ -425,6 +425,6 @@ final class ExpMcpServerFactoryTest extends TestCase
         $factory = new expMcpServerFactory($ini, new Psr\Log\NullLogger(), new expMcpSecurity($ini, false, 'stdio'), 'sa', 'all',
             static function (): array { self::fail('the probe must not run on a read-only server'); });
 
-        self::assertInstanceOf(Mcp\Server::class, $factory->build());
+        self::assertInstanceOf(Mcp\Server\Server::class, $factory->build());
     }
 }

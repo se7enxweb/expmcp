@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Mcp\Capability\Registry;
+use Mcp\Server\Capability\Registry;
 use Mcp\Schema\Tool;
 use PHPUnit\Framework\TestCase;
 
@@ -22,7 +22,7 @@ final class ExpMcpPrincipalRegistryTest extends TestCase
             self::markTestSkipped('needs the eZINI stub of support/EzKernelStubs.php');
         }
         ExpMcpTestSupport::load();
-        if (!class_exists(\Mcp\Server::class)) {
+        if (!class_exists(\Mcp\Server\Server::class)) {
             self::markTestSkipped('mcp/sdk is not loadable here');
         }
         require_once dirname(__DIR__, 3) . '/classes/expmcpprincipal.php';
@@ -81,7 +81,7 @@ final class ExpMcpPrincipalRegistryTest extends TestCase
     public function testPublishesListChangesFollowsTheInnerRegistry(): void
     {
         foreach ([true, false] as $publishes) {
-            $inner = $this->createStub(\Mcp\Capability\RegistryInterface::class);
+            $inner = $this->createStub(\Mcp\Server\Capability\RegistryInterface::class);
             $inner->method('publishesListChanges')->willReturn($publishes);
             $registry = new expMcpPrincipalRegistry($inner, [], static fn(): bool => true);
 
@@ -95,7 +95,7 @@ final class ExpMcpPrincipalRegistryTest extends TestCase
         $this->setCurrent(self::scoped(['core']));
         $decorated = $this->decorated($inner, ['exp_role_write']);
 
-        $build = static fn(\Mcp\Capability\RegistryInterface $registry) => \Mcp\Server::builder()
+        $build = static fn(\Mcp\Server\Capability\RegistryInterface $registry) => \Mcp\Server\Server::builder()
             ->setServerInfo('t', '1')
             ->setRegistry($registry)
             ->build();
@@ -115,7 +115,7 @@ final class ExpMcpPrincipalRegistryTest extends TestCase
         );
         self::assertSame($answers[3]['error']['data'] ?? null, $answers[2]['error']['data'] ?? null);
         self::assertFalse($decorated->hasTool('exp_role_write'));
-        $this->expectException(\Mcp\Exception\ToolNotFoundException::class);
+        $this->expectException(\Mcp\Server\Exception\ToolNotFoundException::class);
         $decorated->getTool('exp_role_write');
     }
 
@@ -176,7 +176,7 @@ final class ExpMcpPrincipalRegistryTest extends TestCase
         self::assertSame($inner->getTools(10)->nextCursor, $own->nextCursor);
         self::assertSame($inner->getTools(10, $own->nextCursor)->nextCursor, $decorated->getTools(10, $own->nextCursor)->nextCursor);
         self::assertSame(self::names($inner->getTools(10, $own->nextCursor)->references), self::names($decorated->getTools(10, $own->nextCursor)->references));
-        $this->expectException(\Mcp\Exception\InvalidCursorException::class);
+        $this->expectException(\Mcp\Server\Exception\InvalidCursorException::class);
         $decorated->getTools(10, 'not-a-cursor');
     }
 
@@ -225,7 +225,7 @@ final class ExpMcpPrincipalRegistryTest extends TestCase
         try {
             $registry->getTool('exp_content_write');
             self::fail('the hidden write tool was returned');
-        } catch (\Mcp\Exception\ToolNotFoundException $e) {
+        } catch (\Mcp\Server\Exception\ToolNotFoundException $e) {
         }
         self::assertSame(['exp_content_write'], $hidden);
     }

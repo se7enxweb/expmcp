@@ -34,6 +34,9 @@ class expMcpServiceToolHandler implements ToolHandlerInterface
 
     public function execute( array $arguments, ClientGateway $gateway ): mixed
     {
+        // 0.10 passes nested JSON objects as \stdClass; the services read arrays.
+        $arguments = json_decode( json_encode( $arguments, JSON_THROW_ON_ERROR ), true, 512, JSON_THROW_ON_ERROR );
+
         $values = array();
         foreach ( $this->params as $param )
         {

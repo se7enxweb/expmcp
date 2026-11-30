@@ -151,6 +151,44 @@ handlers was needed for that. The catalogue is cached as JSON in
 `var/cache/expmcp-<uid>/`. Building it takes about 80 ms, reading it from the
 cache about 15 ms.
 
+With `mcp/sdk` 0.10 the server classes live in `Mcp\Server\Server`,
+`Mcp\Server\Capability\...` and `Mcp\Server\Exception\...`. Nested JSON
+objects can reach an untyped (or `mixed`) handler parameter as `\stdClass`;
+the tool closures therefore type their parameters as `array`, and a test
+guards that.
+`expMcpServiceToolHandler` converts the arguments it receives to plain arrays
+once, before a service reads them.
+
+## Registries in the extension point survey
+
+Since kernel 6.0.15 the extension point survey (Setup > RAD tools >
+Extension point survey, `setup/radsurvey/(show)/registries`) counts and
+checks what extensions declare in `[RegistrySettings] Registries[]` of a
+`rad.ini`. expmcp declares three registries in `settings/rad.ini.append.php`:
+
+- `expmcp_tools`: the native tools, read straight from
+  `expMcpToolTable::TOOLS` (`List=`); every class must extend
+  `expMcpToolBase` (`Implements=`). The generated service tools are not part
+  of it.
+- `expmcp_profiles`: the tool profiles, one entry per
+  `[ToolProfile_<name>]` block of the resolved `expmcp.ini`, named after the
+  block. **A profile is listed only if it has a `Description=` line**
+  (`Entries[Description]=name`); a profile without one does not appear, so
+  keep the line in every profile ([profiles.md](profiles.md)).
+- `expmcp_profile_tools`: every value of `Tools[]` in those blocks, checked
+  by `expMcpToolTable::profileToolNames()` (`in:`). That method returns the
+  native names plus every value that starts with the generated prefix
+  (`exp_svc_`), so a misspelt native name is reported as broken. Generated
+  tools are listed **unchecked**: whether one exists depends on the
+  expservices declarations, which the survey does not run the bridge to
+  find out. `InTotal=disabled` keeps these entries out of the total, because
+  `expmcp_tools` already counts the tools.
+
+Titles and descriptions are translated in the context `extension/mcp/rad`.
+The keys carry the `expmcp_` prefix so they cannot clash with the kernel's
+registries or another extension's. A kernel older than 6.0.15 does not know
+the survey and ignores the file.
+
 ## How an answer reaches the client
 
 Left to itself, the SDK turns a handler's return value into
@@ -202,6 +240,13 @@ implementation `php-http/discovery` finds; `guzzlehttp/psr7` here) and runs
     $server->run( new StreamableHttpTransport( $request, …, array( $gate ) ) )
 
 The sessions stay in the server's session store between requests. The
+transport sets the request attribute `StreamableHttpTransport::PRINCIPAL_ATTRIBUTE`
+to the caller key of the verified principal (`token:<id>` for an agent token,
+`shared` or `legacy` otherwise), so the SDK records the caller in a new session
+and answers any other caller, or a session without that record, as unknown
+(404). The gate verified the original request and does not verify the bound
+copy again (`adopt()`). The transport's own session table stays in front of
+this binding; see [security.md](security.md#the-http-transport). The
 middleware list is exactly `expMcpHttpGate`; it runs before the SDK reads
 the body or classifies the protocol era, and refuses with a JSON-RPC error
 body:
@@ -380,9 +425,9 @@ for what that means when the web server and a shell user both start it.
 
 ## Dependencies
 
-expmcp needs `php >= 8.1, < 8.6`, `ext-json`, `ext-mbstring`
+expmcp needs `php >= 8.2, < 8.6`, `ext-json`, `ext-mbstring`
 (the dataset export also `ext-zip`, and `ext-gd` for placeholder images),
-`mcp/sdk ~0.9.0` (which brings `opis/json-schema`, `symfony/uid`,
+`mcp/sdk ~0.10.0` (which brings `opis/json-schema`, `symfony/uid`,
 `php-http/discovery`, `phpdocumentor/reflection-docblock` and PSR
 interfaces), `guzzlehttp/psr7` for the HTTP transport, and `psr/log`. In an
 installation whose root `composer.json` requires `mcp/sdk`, they live in the

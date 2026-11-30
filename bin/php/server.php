@@ -48,7 +48,7 @@ require_once $composerAutoload;
 // instead of the root one -- but only one of the two is used. Loading both
 // would let the root copy win for every class it knows and the extension's
 // fill the gaps, a mix of two SDK versions that nothing reports.
-if ( !class_exists( \Mcp\Server::class )
+if ( !class_exists( \Mcp\Server\Server::class )
      && file_exists( $rootDir . '/extension/expmcp/vendor/autoload.php' ) )
 {
     require_once $rootDir . '/extension/expmcp/vendor/autoload.php';
@@ -330,7 +330,7 @@ catch ( Throwable $e )
  * HttpToken still works (read-only), and with neither sent a request passes
  * as legacy. Remote access still belongs behind a reverse proxy that terminates TLS. See README.md.
  */
-function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Log\LoggerInterface $logger, Mcp\Server $server )
+function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Log\LoggerInterface $logger, Mcp\Server\Server $server )
 {
     switch ( $name )
     {

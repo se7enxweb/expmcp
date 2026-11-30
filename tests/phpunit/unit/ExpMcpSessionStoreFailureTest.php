@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-use Mcp\Exception\SessionStoreException;
+use Mcp\Server\Exception\SessionStoreException;
+use Mcp\Server\Session\Session;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
 
@@ -57,5 +58,41 @@ final class ExpMcpSessionStoreFailureTest extends TestCase
     public function testReadStaysFalseWhenTheDatabaseFails(): void
     {
         self::assertFalse(self::store(false)->read(Uuid::v4()));
+    }
+
+    /**
+     * A session that is stored but whose data does not decode is read as
+     * empty, so it carries no principal and the SDK refuses it with 404; it
+     * is not "unreadable", which would be a 503.
+     */
+    public function testCorruptRowIsStoredButNotUnreadable(): void
+    {
+        $session = new Session(self::store([['data' => 'not json', 'found' => 1]]), Uuid::v4());
+
+        self::assertSame([], $session->all());
+        self::assertFalse($session->isUnreadable());
+    }
+
+    public function testRowWithEmptyDataIsStoredButNotUnreadable(): void
+    {
+        $session = new Session(self::store([['data' => '', 'found' => 1]]), Uuid::v4());
+
+        self::assertSame([], $session->all());
+        self::assertFalse($session->isUnreadable());
+    }
+
+    public function testFailingQueryMakesTheSessionCheckThrow(): void
+    {
+        $session = new Session(self::store(false), Uuid::v4());
+
+        $this->expectException(SessionStoreException::class);
+        $session->isUnreadable();
+    }
+
+    public function testUnknownSessionIsNotUnreadable(): void
+    {
+        $session = new Session(self::store([]), Uuid::v4());
+
+        self::assertFalse($session->isUnreadable());
     }
 }

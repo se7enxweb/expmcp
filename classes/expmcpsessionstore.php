@@ -12,7 +12,7 @@
  * @package expmcp
  */
 
-use Mcp\Exception\SessionStoreException;
+use Mcp\Server\Exception\SessionStoreException;
 use Mcp\Server\Session\SessionStoreInterface;
 use Symfony\Component\Uid\Uuid;
 

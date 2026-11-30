@@ -597,6 +597,7 @@ final class ExpMcpDatasetImportToolTest extends TestCase
 
     public function testInspectScansWithTheDenyListOfTheListedRuleFile(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         file_put_contents($this->dir . '/names.txt', "Mustermann\n# comment\nMaier\n");
         $rules = $this->ruleFile("[Seeds]\nNodeID[]=2\n[Anonymize]\nDenyList=names.txt");
         $this->package('demo.zip', ['rule_file' => ['name' => 'import.ini.append.php', 'checksum' => hash_file('sha256', $rules)]]);
@@ -608,6 +609,7 @@ final class ExpMcpDatasetImportToolTest extends TestCase
 
     public function testInspectSaysWhenTheRescanRanWithoutADenyList(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $this->package();
         $answer = $this->tool()->runInspect('demo.zip', false);
         self::assertStringContainsString('without a deny list', $answer['leak_scan']['deny_list']);

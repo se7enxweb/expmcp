@@ -70,10 +70,10 @@ php bin/php/console ext:expmcp:status -s <siteaccess> --json
 ```
 
 ```
-MCP server (exponential-expmcp 7.0.1), siteaccess exponential_admin
+MCP server (exponential-expmcp 8.0.0), siteaccess exponential_admin
 
 Server software
-  SDK                    mcp/sdk 0.9.0
+  SDK                    mcp/sdk 0.10.0
   Autoloader             vendor/autoload.php
   Entry point            extension/expmcp/bin/php/server.php
   PHP binary             /usr/bin/php
@@ -623,7 +623,7 @@ curl -s -X POST http://127.0.0.1:8099/mcp \
 ```
 
 ```
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"7.0.1"},"instructions":"..."}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"8.0.0"},"instructions":"..."}}
 ```
 
 The `instructions` name the siteaccess, the profile with its tool count and

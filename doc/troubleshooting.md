@@ -50,7 +50,7 @@ other PHP dependency. Require it in the root `composer.json` and install
 there:
 
 ```bash
-composer require mcp/sdk:~0.9.0
+composer require mcp/sdk:~0.10.0
 composer install
 ```
 
@@ -315,6 +315,21 @@ answers `503` instead of `404`, so the client retries with the same session
 instead of starting a new one. Check the database connection and that the
 table exists (`ext:expmcp:schema -s <siteaccess> --dry-run`).
 
+## 404 after the upgrade to 8.0.0
+
+Web sessions opened before the upgrade carry no recorded principal. The SDK
+serves such a session to no one, so the first request of an old session
+answers `404` ("Session not found or has expired."), also for the token that
+opened it. This happens once: the client initializes again and gets a new,
+bound session. Nothing needs to be repaired on the server.
+
+## 8.0.0 does not run on PHP 8.1
+
+expmcp 8.0.0 needs PHP 8.2 or newer (`mcp/sdk` 0.10 requires it). On an
+installation running PHP 8.1, `composer install` fails and the extension
+cannot be run; stay on 7.1.0 or move the installation to PHP 8.2 or newer
+first.
+
 ## Web endpoint: login redirect, 401 without a token, 404
 
 - **A redirect to the login page** (302) means the siteaccess has
@@ -438,5 +453,23 @@ root account by appending the parameter --allow-root-user.
 ```
 
 Prefer running as the installation's owner. If you must use root, append
-`--allow-root-user`, and be aware that files it creates in `var/` belong to
-root.
+`--allow-root-user`.
+
+What expmcp does for you: after a run as root it hands `var/mcp` and the state
+files written by `writeState()` to the owner and group of `var/`. A deploy user who owns
+`var/`, with the web server in its group, can therefore still write the state
+afterwards. Nothing is changed for a normal user, when `var/` itself belongs to
+root, or when `var/mcp` is a link. If the hand-over fails, the state is still
+written and one warning per process is logged.
+
+A `var/mcp` that is already owned by root (from an older release) is handed
+back on the next run as root. Files already inside stay root-owned until they
+are rewritten; to fix everything at once, run this by hand:
+
+```
+chown -R <owner>:<group> var/mcp
+```
+
+Everything else a root run creates in `var/` (caches, logs, storage) stays
+root-owned. Fixing that is the administrator's job; expmcp only looks after
+`var/mcp`.

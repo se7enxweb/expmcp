@@ -1,6 +1,6 @@
 <?php
 
-use Mcp\Server;
+use Mcp\Server\Server;
 use Mcp\Server\Transport\StreamableHttpTransport;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -150,19 +150,28 @@ class expMcpHttpTransport
                 // Not a UUID: it is in no entry and is refused below.
             }
             // Only sessions created through this transport exist; an id it
-            // does not know is never handed to the SDK.
-            if ( $key !== null && !isset( $this->sessions[$sessionId] ) )
+            // does not know is never handed to the SDK. Another caller's
+            // session reads as unknown too (404, as the SDK and the web
+            // endpoint answer), so a refusal does not confirm that it exists.
+            if ( $key !== null
+                 && ( !isset( $this->sessions[$sessionId] ) || $this->sessions[$sessionId][0] !== $key ) )
             {
                 return $this->plainError( 404, 'Session not found or has expired.' );
-            }
-            if ( $key !== null && $this->sessions[$sessionId][0] !== $key )
-            {
-                return $this->plainError( 403, 'This session belongs to another caller.' );
             }
             if ( $key !== null )
             {
                 $this->sessions[$sessionId][1] = time();
             }
+        }
+
+        if ( $principal !== null )
+        {
+            // A second line behind the table above: the SDK records the
+            // caller in a new session and answers any other as unknown (404).
+            $bound = $request->withAttribute( StreamableHttpTransport::PRINCIPAL_ATTRIBUTE, $key );
+            // The gate admitted $request; it must not verify the copy again.
+            $this->gate->adopt( $request, $bound );
+            $request = $bound;
         }
 
         $transport = new StreamableHttpTransport(
