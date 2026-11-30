@@ -968,6 +968,33 @@
     </message>
 </context>
 <context>
+    <name>extension/mcp/rad</name>
+    <message>
+        <source>MCP tools</source>
+        <translation>MCP tools</translation>
+    </message>
+    <message>
+        <source>The native tools of the MCP server (expMcpToolTable::TOOLS), each a class extending expMcpToolBase. The generated service tools are not listed.</source>
+        <translation>The native tools of the MCP server (expMcpToolTable::TOOLS), each a class extending expMcpToolBase. The generated service tools are not listed.</translation>
+    </message>
+    <message>
+        <source>MCP tool profiles</source>
+        <translation>MCP tool profiles</translation>
+    </message>
+    <message>
+        <source>The tool profiles a server can register (expmcp.ini [ToolProfile_&lt;name&gt;]), expmcp's own and every extension's.</source>
+        <translation>The tool profiles a server can register (expmcp.ini [ToolProfile_&lt;name&gt;]), expmcp's own and every extension's.</translation>
+    </message>
+    <message>
+        <source>Tools named by MCP tool profiles</source>
+        <translation>Tools named by MCP tool profiles</translation>
+    </message>
+    <message>
+        <source>Every tool a profile lists in Tools[], checked to be a native tool; generated service tools are listed unchecked. Refers to the tools, so not added again.</source>
+        <translation>Every tool a profile lists in Tools[], checked to be a native tool; generated service tools are listed unchecked. Refers to the tools, so not added again.</translation>
+    </message>
+</context>
+<context>
     <name>extension/mcp/selftest</name>
     <message>
         <source>Runs the protocol probe of the extension (tests/probe_stdio.php) against the live kernel: it starts the server read-only and checks it against the tool contract tests/acceptance-cases.json: the handshake, the registered tools, every case of the contract and that the write gate is closed. Tools the contract excludes from positive cases are listed as skipped, with the reason. It takes a few seconds and runs at low priority.</source>

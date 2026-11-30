@@ -1029,7 +1029,7 @@ if ( is_resource( $fresh ) )
     conformance(
         'ping before initialize is answered',
         is_array( $ping ) && isset( $ping['result'] ) && ( $ping['id'] ?? null ) === 1,
-        // mcp/sdk 0.8 refused without an id, 0.9 with the request's id
+        // mcp/sdk 0.8 refused without an id, 0.9 and 0.10 with the request's id
         is_array( $ping ) && ( $ping['error']['code'] ?? null ) === -32600,
         'refused with -32600 ("a valid session id is required")',
         (string)json_encode( $ping )

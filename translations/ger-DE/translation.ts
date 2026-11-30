@@ -988,6 +988,33 @@
     </message>
 </context>
 <context>
+    <name>extension/mcp/rad</name>
+    <message>
+        <source>MCP tools</source>
+        <translation>MCP-Werkzeuge</translation>
+    </message>
+    <message>
+        <source>The native tools of the MCP server (expMcpToolTable::TOOLS), each a class extending expMcpToolBase. The generated service tools are not listed.</source>
+        <translation>Die nativen Werkzeuge des MCP-Servers (expMcpToolTable::TOOLS), jeweils eine Klasse, die expMcpToolBase erweitert. Die erzeugten Dienstwerkzeuge sind nicht aufgeführt.</translation>
+    </message>
+    <message>
+        <source>MCP tool profiles</source>
+        <translation>MCP-Werkzeugprofile</translation>
+    </message>
+    <message>
+        <source>The tool profiles a server can register (expmcp.ini [ToolProfile_&lt;name&gt;]), expmcp's own and every extension's.</source>
+        <translation>Die Werkzeugprofile, die ein Server registrieren kann (expmcp.ini [ToolProfile_&lt;name&gt;]), die von expmcp selbst und die jeder Erweiterung.</translation>
+    </message>
+    <message>
+        <source>Tools named by MCP tool profiles</source>
+        <translation>Von MCP-Werkzeugprofilen genannte Werkzeuge</translation>
+    </message>
+    <message>
+        <source>Every tool a profile lists in Tools[], checked to be a native tool; generated service tools are listed unchecked. Refers to the tools, so not added again.</source>
+        <translation>Jedes Werkzeug, das ein Profil in Tools[] aufführt, geprüft als natives Werkzeug; erzeugte Dienstwerkzeuge werden ungeprüft aufgeführt. Verweist auf die Werkzeuge, wird deshalb nicht erneut mitgezählt.</translation>
+    </message>
+</context>
+<context>
     <name>extension/mcp/selftest</name>
     <message>
         <source>Runs the protocol probe of the extension (tests/probe_stdio.php) against the live kernel: it starts the server read-only and checks it against the tool contract tests/acceptance-cases.json: the handshake, the registered tools, every case of the contract and that the write gate is closed. Tools the contract excludes from positive cases are listed as skipped, with the reason. It takes a few seconds and runs at low priority.</source>

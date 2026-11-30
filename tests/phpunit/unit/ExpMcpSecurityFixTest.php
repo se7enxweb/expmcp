@@ -428,7 +428,7 @@ final class ExpMcpSecurityFixTest extends TestCase
 
     public function testAFailureMessageIsRedacted(): void
     {
-        if (!class_exists(\Mcp\Server::class)) {
+        if (!class_exists(\Mcp\Server\Server::class)) {
             self::markTestSkipped('mcp/sdk is not installed.');
         }
         $e = new RuntimeException('Connect failed: password=hunter22 for anna@example.org');
@@ -481,7 +481,7 @@ final class ExpMcpSecurityFixTest extends TestCase
     #[DataProvider('exceptions')]
     public function testClientMistakesAreToldFromServerFaults(Throwable $e, bool $client): void
     {
-        if (!class_exists(\Mcp\Server::class)) {
+        if (!class_exists(\Mcp\Server\Server::class)) {
             self::markTestSkipped('mcp/sdk is not installed.');
         }
         self::assertSame($client, expMcpReferenceHandler::isClientMistake($e));
@@ -489,16 +489,16 @@ final class ExpMcpSecurityFixTest extends TestCase
 
     public function testInvalidParamsOfTheSdkAreAClientMistake(): void
     {
-        if (!class_exists(\Mcp\Exception\RegistryException::class)) {
+        if (!class_exists(\Mcp\Server\Exception\RegistryException::class)) {
             self::markTestSkipped('mcp/sdk is not installed.');
         }
-        self::assertTrue(expMcpReferenceHandler::isClientMistake(\Mcp\Exception\RegistryException::invalidParams('x')));
-        self::assertFalse(expMcpReferenceHandler::isClientMistake(\Mcp\Exception\RegistryException::internalError('x')));
+        self::assertTrue(expMcpReferenceHandler::isClientMistake(\Mcp\Server\Exception\RegistryException::invalidParams('x')));
+        self::assertFalse(expMcpReferenceHandler::isClientMistake(\Mcp\Server\Exception\RegistryException::internalError('x')));
     }
 
     public function testAnUnknownToolIsLoggedAsWarning(): void
     {
-        if (!class_exists(\Mcp\Exception\ToolNotFoundException::class)) {
+        if (!class_exists(\Mcp\Server\Exception\ToolNotFoundException::class)) {
             self::markTestSkipped('mcp/sdk is not installed.');
         }
         $inner = new class extends AbstractLogger {
@@ -512,7 +512,7 @@ final class ExpMcpSecurityFixTest extends TestCase
         };
         $logger = new expMcpSdkLogger($inner);
 
-        $logger->error('Tool not found', ['name' => 'ez_old', 'exception' => new \Mcp\Exception\ToolNotFoundException('ez_old')]);
+        $logger->error('Tool not found', ['name' => 'ez_old', 'exception' => new \Mcp\Server\Exception\ToolNotFoundException('ez_old')]);
         $logger->error('Tool not found', ['name' => 'ez_old']);
         $logger->error('Unhandled error during tool execution', ['exception' => new RuntimeException('x')]);
         $logger->info('Received message');

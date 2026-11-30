@@ -15,7 +15,7 @@ final class ExpMcpTestSupport
         foreach (['expmcpsettings', 'expmcptoolselection', 'expmcptooltable', 'expmcpwriteguard', 'expmcpservicecatalog'] as $class) {
             require_once $dir . '/classes/' . $class . '.php';
         }
-        if (class_exists(\Mcp\Server::class)) {
+        if (class_exists(\Mcp\Server\Server::class)) {
             foreach (['expmcppresenter', 'expmcpreferencehandler', 'expmcpservicetoolhandler', 'expmcpsdklogger',
                       'expmcphttpgate', 'expmcphttptransport', 'expmcpprincipal', 'expmcpprincipalregistry', 'expmcpserverfactory'] as $class) {
                 require_once $dir . '/classes/' . $class . '.php';
@@ -31,7 +31,7 @@ final class ExpMcpTestSupport
      * @param array<int, array<string, mixed>> $messages
      * @return array<int|string, mixed>
      */
-    public static function exchange(\Mcp\Server $server, array $messages): array
+    public static function exchange(\Mcp\Server\Server $server, array $messages): array
     {
         $transport = new ExpMcpTestTransport(array_map(
             static fn(array $m): string => json_encode($m, JSON_THROW_ON_ERROR),

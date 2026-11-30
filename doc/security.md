@@ -362,6 +362,17 @@ closes this in three steps:
    token check is the point of the agent tokens: give every client its own
    and leave `HttpToken` empty only on a machine where that is acceptable.
 
+   **Sessions.** The listener keeps its own session table in front of the
+   SDK: a session id presented by another caller gets **404**, the same
+   answer as an id that never existed (since 8.0.0; before it was 403, which
+   confirmed that the session exists), a binding ends after
+   `[TransportSettings] HttpSessionTtlSeconds` of inactivity, and an id that
+   is not a UUID gets **404**. Behind it the SDK binds each session to the
+   caller as well (`StreamableHttpTransport::PRINCIPAL_ATTRIBUTE` is set to
+   `token:<id>`, `shared` or `legacy`) and answers another caller with
+   **404**; the SDK alone would answer **400** instead of the 404 for a
+   non-UUID id.
+
    The gate uses only public interfaces: the SDK's transport takes a list
    of PSR-15 middleware, and `expMcpHttpTransport::handle()` -- the only
    place a transport is made -- passes exactly the gate. Nothing of the SDK
@@ -429,7 +440,12 @@ and answers 404 until switched on, and also 404 on a siteaccess that is not on
 - **Sessions are bound to tokens.** MCP sessions live in the table
   `expmcp_session`, each row owned by the token that opened it; another token
   presenting the id gets "Session not found or has expired." (404), as does an
-  id that is not a UUID. A revoked token no longer passes verification, so its sessions are unusable. Expired rows are
+  id that is not a UUID. The SDK binds the session to the token: the endpoint
+  sets the request attribute `StreamableHttpTransport::PRINCIPAL_ATTRIBUTE` to
+  `token:<id>`, the SDK records it in a new session and serves the session to
+  that principal only. A session without a recorded principal (opened before
+  the binding existed) is served to no one and answers 404, so a client
+  initializes again. A revoked token no longer passes verification, so its sessions are unusable. Expired rows are
   removed by the cronjob part `mcp` (`cronjobs/mcp_prune.php`).
 - **Host and Origin** are checked with `[HttpEndpoint] AllowedHosts[]` and
   `AllowedOrigins[]`, not the listener's lists. An empty host list refuses every

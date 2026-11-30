@@ -375,7 +375,7 @@ class expMcpAdmin
             'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
             'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '7.0.1' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '8.0.0' ),
             'endpoint'  => self::endpointInfo(),
         );
     }
@@ -505,6 +505,96 @@ class expMcpAdmin
 
     // ── stored state ─────────────────────────────────────────────────────────
 
+    /** @var callable|null Replaces the "running as root" check. */
+    private static $isRootHook = null;
+
+    /** @var callable|null Replaces the change of owner and group. */
+    private static $changeOwnerHook = null;
+
+    /** @var callable|null Replaces the lookup of a path's owner and group. */
+    private static $ownerOfHook = null;
+
+    /** @var string|null Replaces the installation root for the state directory. */
+    private static $stateRoot = null;
+
+    /** @var string[] Warnings about ownership changes that failed in this process. */
+    private static $ownershipWarnings = array();
+
+    /**
+     * For tests: replaces the root check, the change of owner and the owner
+     * lookup, so ownership handling can be verified without running as root.
+     * A null argument restores its default. Also forgets the warnings
+     * recorded so far.
+     *
+     * @param callable|null $isRoot      fn(): bool
+     * @param callable|null $changeOwner fn( string $path, int $uid, int $gid ): bool
+     * @param callable|null $ownerOf     fn( string $path ): ?array  [uid, gid], null on failure
+     */
+    public static function setOwnershipHooks( ?callable $isRoot = null, ?callable $changeOwner = null, ?callable $ownerOf = null ): void
+    {
+        self::$isRootHook       = $isRoot;
+        self::$changeOwnerHook  = $changeOwner;
+        self::$ownerOfHook      = $ownerOf;
+        self::$ownershipWarnings = array();
+    }
+
+    /**
+     * For tests: keeps the state directory below another root. A null
+     * argument restores the installation root.
+     */
+    public static function setStateRoot( ?string $root ): void
+    {
+        self::$stateRoot = $root;
+    }
+
+    /**
+     * @return bool True when the process runs with the effective user id 0.
+     *              False where the posix extension is missing.
+     */
+    private static function isRoot(): bool
+    {
+        if ( self::$isRootHook !== null )
+        {
+            return (bool)( self::$isRootHook )();
+        }
+
+        return function_exists( 'posix_geteuid' ) && posix_geteuid() === 0;
+    }
+
+    /**
+     * Changes owner and group of a path itself, never of what a link points
+     * to.
+     *
+     * @return bool False when either change failed or is not possible here.
+     */
+    private static function changeOwner( string $path, int $uid, int $gid ): bool
+    {
+        if ( self::$changeOwnerHook !== null )
+        {
+            return (bool)( self::$changeOwnerHook )( $path, $uid, $gid );
+        }
+
+        return @lchown( $path, $uid ) && @lchgrp( $path, $gid );
+    }
+
+    /**
+     * @param bool $follow follow a link at $path (the owner of its target,
+     *                     as for a var/ that is a symlink into a shared
+     *                     directory); false reads the link itself
+     * @return array|null array( uid, gid ), null when it cannot be read.
+     */
+    private static function ownerOf( string $path, bool $follow = false ): ?array
+    {
+        if ( self::$ownerOfHook !== null )
+        {
+            return ( self::$ownerOfHook )( $path );
+        }
+
+        $stat = $follow ? @stat( $path ) : @lstat( $path );
+
+        return $stat === false ? null : array( $stat['uid'], $stat['gid'] );
+    }
+
     /**
      * One directory for the whole installation, not one per VarDir: the
      * admin of one siteaccess, the cron run of another and the console of a
@@ -514,7 +604,7 @@ class expMcpAdmin
      */
     public static function stateDir()
     {
-        $dir = self::rootDir() . '/' . self::STATE_DIR;
+        $dir = ( self::$stateRoot ?? self::rootDir() ) . '/' . self::STATE_DIR;
         self::prepareStateDir( $dir );
 
         return $dir;
@@ -559,21 +649,25 @@ class expMcpAdmin
         {
             return false;
         }
-
-        if ( self::runsAsRoot() )
+        // Only a real directory: mkdir() fails silently when a file already
+        // sits at this path, and a symlink must not be chowned.
+        if ( is_link( $dir ) || !self::isRoot() )
         {
-            $owner = self::siteOwner( $dir );
-            if ( $owner !== null )
+            return true;
+        }
+        $owner = self::siteOwner( $dir );
+        if ( $owner === null )
+        {
+            return true;
+        }
+        self::adoptOwner( $dir, $owner, self::dirPermissions() );
+        // the files root left here before (a CLI run, Velocity's workers)
+        foreach ( glob( $dir . '/*' ) ?: array() as $path )
+        {
+            $current = self::ownerOf( $path );
+            if ( $current !== null && (int)$current[0] === 0 && is_file( $path ) && !is_link( $path ) )
             {
-                self::adoptOwner( $dir, $owner, self::dirPermissions() );
-                foreach ( glob( $dir . '/*' ) ?: array() as $path )
-                {
-                    $stat = @lstat( $path );
-                    if ( is_array( $stat ) && (int)$stat['uid'] === 0 && is_file( $path ) && !is_link( $path ) )
-                    {
-                        self::adoptOwner( $path, $owner, self::filePermissions() );
-                    }
-                }
+                self::adoptOwner( $path, $owner, self::filePermissions() );
             }
         }
 
@@ -589,59 +683,62 @@ class expMcpAdmin
      */
     public static function siteOwner( $dir )
     {
-        $stat = @stat( dirname( rtrim( $dir, '/' ) ) );
-        if ( !is_array( $stat ) || (int)$stat['uid'] === 0 )
+        $owner = self::ownerOf( dirname( rtrim( $dir, '/' ) ), true );
+        if ( $owner === null || (int)$owner[0] === 0 )
         {
             return null;
         }
 
-        return array( (int)$stat['uid'], (int)$stat['gid'] );
+        return array( (int)$owner[0], (int)$owner[1] );
     }
 
     /**
      * Gives $path to $owner (array( uid, gid )) and adds the group bits of
      * $mode, when running as root and it belongs to someone else. A symlink
-     * is never followed.
+     * is never followed. A failed change of owner is warned about once per
+     * process (ownershipWarnings()).
      *
      * @return bool Whether every change that was needed succeeded.
      */
     public static function adoptOwner( $path, $owner, $mode )
     {
-        if ( !self::runsAsRoot() || !is_array( $owner ) || is_link( $path ) )
+        if ( !self::isRoot() || !is_array( $owner ) || is_link( $path ) )
         {
             return false;
         }
-        $stat = @lstat( $path );
-        if ( !is_array( $stat ) )
+        $current = self::ownerOf( $path );
+        if ( $current === null )
         {
             return false;
         }
         $ok = true;
-        if ( (int)$stat['uid'] !== $owner[0] )
+        if ( (int)$current[0] !== (int)$owner[0] || (int)$current[1] !== (int)$owner[1] )
         {
-            $ok = @chown( $path, $owner[0] ) && $ok;
+            $ok = self::changeOwner( $path, (int)$owner[0], (int)$owner[1] );
+            if ( !$ok && self::$ownershipWarnings === array() )
+            {
+                // Once per process: a cron run must not fill the log.
+                $message = "Could not hand {$path} to {$owner[0]}:{$owner[1]}";
+                self::$ownershipWarnings[] = $message;
+                if ( class_exists( 'eZDebug', false ) )
+                {
+                    eZDebug::writeWarning( $message, 'expMcpAdmin' );
+                }
+            }
         }
-        if ( (int)$stat['gid'] !== $owner[1] )
+        $stat = @lstat( $path );
+        if ( is_array( $stat ) )
         {
-            $ok = @chgrp( $path, $owner[1] ) && $ok;
-        }
-        $have = (int)$stat['mode'] & 0777;
-        $want = $have | ( $mode & 0070 );
-        if ( $have !== $want )
-        {
-            $ok = @chmod( $path, $want ) && $ok;
+            $have = (int)$stat['mode'] & 0777;
+            $want = $have | ( $mode & 0070 );
+            if ( $have !== $want )
+            {
+                $ok = @chmod( $path, $want ) && $ok;
+            }
         }
         clearstatcache( true, $path );
 
         return $ok;
-    }
-
-    /**
-     * Whether this process runs as root (a CLI run, Velocity's workers).
-     */
-    public static function runsAsRoot()
-    {
-        return function_exists( 'posix_geteuid' ) && posix_geteuid() === 0;
     }
 
     /**
@@ -658,6 +755,40 @@ class expMcpAdmin
         }
 
         return $perm | 0070;
+    }
+
+    /**
+     * After a run as root, gives a path in the state directory (or the
+     * directory itself) to the owner of the state directory's parent, so the
+     * web server and the deploy user can still write. Nothing happens for a
+     * normal user, for a link, when the parent belongs to root or cannot be
+     * read, or when the owner already matches.
+     */
+    private static function handOver( string $path, ?string $stateDir = null ): void
+    {
+        if ( !self::isRoot() || is_link( $path ) )
+        {
+            return;
+        }
+
+        // The parent of the state directory, not of $path: a file inside
+        // follows the same owner as the directory.
+        $owner = self::siteOwner( $stateDir ?? ( self::$stateRoot ?? self::rootDir() ) . '/' . self::STATE_DIR );
+        if ( $owner === null )
+        {
+            return;
+        }
+
+        self::adoptOwner( $path, $owner, is_dir( $path ) ? self::dirPermissions() : self::filePermissions() );
+    }
+
+    /**
+     * @return string[] The warning about a failed ownership change in this process
+     *                  (at most one).
+     */
+    public static function ownershipWarnings(): array
+    {
+        return self::$ownershipWarnings;
     }
 
     /**
@@ -706,13 +837,14 @@ class expMcpAdmin
             return false;
         }
         @chmod( $tmp, self::filePermissions() );
-        if ( self::runsAsRoot() )
+        // Before the rename, so the file never shows up root-owned. Only a
+        // file of its own in the state directory: tempnam() falls back to
+        // the system temp directory, and a hard link means the name was
+        // swapped for another file.
+        $stat = @lstat( $tmp );
+        if ( !is_link( $dir ) && realpath( dirname( $tmp ) ) === realpath( $dir ) && $stat !== false && $stat['nlink'] === 1 )
         {
-            $stat = @stat( $dir );
-            if ( is_array( $stat ) && (int)$stat['uid'] !== 0 )
-            {
-                self::adoptOwner( $tmp, array( (int)$stat['uid'], (int)$stat['gid'] ), self::filePermissions() );
-            }
+            self::handOver( $tmp, $dir );
         }
         if ( !@rename( $tmp, $file ) )
         {

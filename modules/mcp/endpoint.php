@@ -88,7 +88,7 @@ try
         static function ( string $bearer ): expMcpPrincipal {
             return ( new expMcpTokenService() )->verify( $bearer, 'http' );
         },
-        static function ( expMcpPrincipal $principal, Mcp\Server\Session\SessionStoreInterface $store ) use ( $ini, $logger, $security, $siteAccess, $profile ): Mcp\Server {
+        static function ( expMcpPrincipal $principal, Mcp\Server\Session\SessionStoreInterface $store ) use ( $ini, $logger, $security, $siteAccess, $profile ): Mcp\Server\Server {
             $factory = new expMcpServerFactory( $ini, $logger, $security, $siteAccess, $profile !== '' ? $profile : null );
             return $factory->setSessionStore( $store )->build();
         },

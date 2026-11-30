@@ -90,7 +90,7 @@ final class ExpMcpEndpointTest extends TestCase
      * An endpoint with a real server per handle() call, sharing only $rows.
      * Tokens A (id 3) and B (id 4) belong to the same user 7; the store is bound to the token id.
      */
-    private function realEndpoint(ArrayObject $rows, array $settings = []): expMcpEndpoint
+    private function realEndpoint(ArrayObject $rows, array $settings = [], ?callable $storeFor = null): expMcpEndpoint
     {
         $f = new HttpFactory();
         $verify = function (string $token): expMcpPrincipal {
@@ -98,13 +98,13 @@ final class ExpMcpEndpointTest extends TestCase
             $b = $token === self::TOKEN_B;
             return new expMcpPrincipal(expMcpPrincipal::KIND_TOKEN, 'http', 7, 'agent', $b ? 4 : 3, $b ? 'bbbbbbbb' : 'abcdefgh');
         };
-        $build = static function (expMcpPrincipal $principal, \Mcp\Server\Session\SessionStoreInterface $store): \Mcp\Server {
+        $build = static function (expMcpPrincipal $principal, \Mcp\Server\Session\SessionStoreInterface $store): \Mcp\Server\Server {
             $ini = ExpMcpTestSupport::ini(['Security' => ['AllowedSiteAccesses' => ['sa']]]);
             $factory = new expMcpServerFactory($ini, new Psr\Log\NullLogger(), new expMcpSecurity($ini, false, 'http'), 'sa', 'core');
 
             return $factory->setSessionStore($store)->build();
         };
-        $storeFor = function (int $tokenId) use ($rows): \Mcp\Server\Session\SessionStoreInterface {
+        $storeFor ??= function (int $tokenId) use ($rows): \Mcp\Server\Session\SessionStoreInterface {
             return new ExpMcpTokenBoundArrayStore($rows, $tokenId, $this->storeQueries);
         };
         $settings += ['register_listeners' => function (): void {
@@ -126,14 +126,23 @@ final class ExpMcpEndpointTest extends TestCase
         return new ServerRequest('POST', '/index.php/sa/mcp/endpoint', $headers, is_string($body) ? $body : json_encode($body, JSON_THROW_ON_ERROR));
     }
 
-    /** Opens a session with $token on its own handler; returns the session headers. */
-    private function openSession(ArrayObject $rows, string $token): array
+    /**
+     * One store for every token, so only the session's own record of who
+     * opened it can tell tokens apart.
+     */
+    private function sharedStore(ArrayObject $rows): callable
     {
-        $init = $this->realEndpoint($rows)->handle(self::mcp(ExpMcpTestSupport::initialize(1, '2025-11-25'), $token));
+        return fn (int $tokenId): \Mcp\Server\Session\SessionStoreInterface => new ExpMcpTokenBoundArrayStore($rows, 0, $this->storeQueries);
+    }
+
+    /** Opens a session with $token on its own handler; returns the session headers. */
+    private function openSession(ArrayObject $rows, string $token, ?callable $storeFor = null): array
+    {
+        $init = $this->realEndpoint($rows, [], $storeFor)->handle(self::mcp(ExpMcpTestSupport::initialize(1, '2025-11-25'), $token));
         self::assertSame(200, $init->getStatusCode(), (string)$init->getBody());
         $session = ['Mcp-Session-Id' => $init->getHeaderLine('Mcp-Session-Id'), 'MCP-Protocol-Version' => '2025-11-25'];
         self::assertNotSame('', $session['Mcp-Session-Id']);
-        $ack = $this->realEndpoint($rows)->handle(self::mcp(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], $token, $session));
+        $ack = $this->realEndpoint($rows, [], $storeFor)->handle(self::mcp(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], $token, $session));
         self::assertLessThan(300, $ack->getStatusCode(), (string)$ack->getBody());
 
         return $session;
@@ -294,6 +303,77 @@ final class ExpMcpEndpointTest extends TestCase
         self::assertCount(1, $rows, 'the session of token A stays');
     }
 
+    public function testSessionOfAnotherTokenIsUnknownEvenInOneSharedStore(): void
+    {
+        $rows    = new ArrayObject();
+        $shared  = $this->sharedStore($rows);
+        $session = $this->openSession($rows, self::TOKEN, $shared);
+
+        $call = $this->realEndpoint($rows, [], $shared)->handle(self::mcp(ExpMcpTestSupport::call(3, 'exp_system_info'), self::TOKEN_B, $session));
+        self::assertSame(404, $call->getStatusCode(), (string)$call->getBody());
+        $message = json_decode((string)$call->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertArrayHasKey('error', $message);
+        self::assertArrayNotHasKey('result', $message);
+        self::assertNoStore($call);
+        self::assertCount(1, $rows, 'the session of token A stays');
+    }
+
+    public function testSameTokenIsServedInOneSharedStore(): void
+    {
+        $rows    = new ArrayObject();
+        $shared  = $this->sharedStore($rows);
+        $session = $this->openSession($rows, self::TOKEN, $shared);
+
+        $list = $this->realEndpoint($rows, [], $shared)->handle(self::mcp(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], self::TOKEN, $session));
+        self::assertSame(200, $list->getStatusCode(), (string)$list->getBody());
+        self::assertContains('exp_system_info', array_column(json_decode((string)$list->getBody(), true, 512, JSON_THROW_ON_ERROR)['result']['tools'], 'name'));
+    }
+
+    public function testDeleteOfAnotherTokensSessionIsUnknownAndKeepsIt(): void
+    {
+        $rows    = new ArrayObject();
+        $shared  = $this->sharedStore($rows);
+        $session = $this->openSession($rows, self::TOKEN, $shared);
+
+        $request = self::mcp('', self::TOKEN_B, $session)->withMethod('DELETE');
+        $r = $this->realEndpoint($rows, [], $shared)->handle($request);
+        self::assertSame(404, $r->getStatusCode(), (string)$r->getBody());
+        self::assertCount(1, $rows, 'the session of token A stays');
+    }
+
+    /** A session written before sessions recorded who opened them is unknown, also to its own token. */
+    public function testSessionWithoutARecordedPrincipalIsUnknown(): void
+    {
+        $rows    = new ArrayObject();
+        $session = $this->openSession($rows, self::TOKEN);
+        $id      = $session['Mcp-Session-Id'];
+        $data    = json_decode($rows[$id][1], true, 512, JSON_THROW_ON_ERROR);
+        self::assertArrayHasKey('principal', $data['_mcp'] ?? []);
+        unset($data['_mcp']['principal']);
+        $rows[$id] = [$rows[$id][0], json_encode($data, JSON_THROW_ON_ERROR)];
+
+        $list = $this->realEndpoint($rows)->handle(self::mcp(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], self::TOKEN, $session));
+        self::assertSame(404, $list->getStatusCode(), (string)$list->getBody());
+        self::assertArrayNotHasKey('result', json_decode((string)$list->getBody(), true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    /** A session table that cannot be read is 503 (retry), not 404 (new session). */
+    public function testUnreadableSessionTableIs503(): void
+    {
+        require_once dirname(__DIR__, 3) . '/classes/expmcpsessionstore.php';
+        $db = new class {
+            public function arrayQuery(string $sql, array $params = []): array|false { return false; }
+            public function escapeString(string $s): string { return addslashes($s); }
+        };
+        $storeFor = static fn (int $tokenId): \Mcp\Server\Session\SessionStoreInterface => new expMcpDatabaseSessionStore($tokenId, 3600, $db, static fn (): int => 1000);
+
+        $r = $this->realEndpoint(new ArrayObject(), [], $storeFor)->handle(self::mcp(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], self::TOKEN,
+            ['Mcp-Session-Id' => '00000000-0000-4000-8000-000000000000', 'MCP-Protocol-Version' => '2025-11-25']));
+        self::assertSame(503, $r->getStatusCode(), (string)$r->getBody());
+        self::assertArrayNotHasKey('result', json_decode((string)$r->getBody(), true, 512, JSON_THROW_ON_ERROR));
+        self::assertNoStore($r);
+    }
+
     public function testMalformedSessionIdIsUnknown(): void
     {
         $rows = new ArrayObject();
@@ -351,7 +431,7 @@ final class ExpMcpEndpointTest extends TestCase
     {
         $f = new HttpFactory();
         $verify = static fn (string $token): expMcpPrincipal => new expMcpPrincipal(expMcpPrincipal::KIND_TOKEN, 'http', 7, 'agent', 3, 'abcdefgh');
-        $build = static function (expMcpPrincipal $principal, \Mcp\Server\Session\SessionStoreInterface $store) use ($security, &$principals): \Mcp\Server {
+        $build = static function (expMcpPrincipal $principal, \Mcp\Server\Session\SessionStoreInterface $store) use ($security, &$principals): \Mcp\Server\Server {
             $principals[] = $principal;
             $ini = ExpMcpTestSupport::ini(['Security' => $security + ['AllowedSiteAccesses' => ['sa']]]);
             $factory = new expMcpServerFactory($ini, new Psr\Log\NullLogger(), new expMcpSecurity($ini, false, 'http'), 'sa', 'core');

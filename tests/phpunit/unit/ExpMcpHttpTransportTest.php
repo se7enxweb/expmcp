@@ -278,7 +278,13 @@ final class ExpMcpHttpTransportTest extends TestCase
         return $this->post(self::initialize(), self::bearer($token));
     }
 
-    public function testSessionReusedWithAnotherTokenIs403(): void
+    private function unknownSession(): ResponseInterface
+    {
+        return $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+            self::bearer('expmcp_other') + ['Mcp-Session-Id' => '00000000-0000-4000-8000-000000000000', 'Mcp-Protocol-Version' => '2025-11-25']);
+    }
+
+    public function testSessionReusedWithAnotherTokenIs404(): void
     {
         $this->withVerifier('');
         $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
@@ -286,7 +292,8 @@ final class ExpMcpHttpTransportTest extends TestCase
 
         $headers = ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25'];
         $refused = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], self::bearer('expmcp_other') + $headers);
-        self::assertSame(403, $refused->getStatusCode());
+        self::assertSame(404, $refused->getStatusCode(), 'another caller\'s session reads as unknown');
+        self::assertSame($this->unknownSession()->getBody()->__toString(), (string) $refused->getBody(), 'same answer as an id that never existed');
         self::assertNull(expMcpPrincipal::current());
 
         $same = $this->post(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], self::bearer('expmcp_good') + $headers);
@@ -299,7 +306,7 @@ final class ExpMcpHttpTransportTest extends TestCase
         $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
         $refused = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
             self::bearer() + ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25']);
-        self::assertSame(403, $refused->getStatusCode());
+        self::assertSame(404, $refused->getStatusCode());
     }
 
     public function testWriteToolIsListedForATokenAndNotForTheSharedToken(): void
@@ -332,7 +339,7 @@ final class ExpMcpHttpTransportTest extends TestCase
         self::assertNotSame($session, $upper);
         $refused = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
             self::bearer('expmcp_other') + ['Mcp-Session-Id' => $upper, 'Mcp-Protocol-Version' => '2025-11-25']);
-        self::assertSame(403, $refused->getStatusCode());
+        self::assertSame(404, $refused->getStatusCode());
     }
 
     public function testUnknownSessionIdIsRefusedAndNeverRebound(): void
@@ -345,5 +352,38 @@ final class ExpMcpHttpTransportTest extends TestCase
         $same = $this->post(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'],
             self::bearer('expmcp_good') + ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25']);
         self::assertSame(202, $same->getStatusCode());
+    }
+
+    /**
+     * The SDK keeps its own record of who opened a session: with the
+     * transport's table pointed at another caller, that caller is still
+     * refused, as an unknown session.
+     */
+    public function testSdkRefusesAnotherCallerTheTransportTableWouldAdmit(): void
+    {
+        $this->withVerifier('');
+        $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
+        self::assertNotSame('', $session);
+
+        $table = new ReflectionProperty(expMcpHttpTransport::class, 'sessions');
+        $sessions = $table->getValue($this->transport);
+        $sessions[$session][0] = 'token:4';
+        $table->setValue($this->transport, $sessions);
+
+        $refused = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+            self::bearer('expmcp_other') + ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25']);
+        self::assertSame(404, $refused->getStatusCode(), (string) $refused->getBody());
+        self::assertArrayNotHasKey('result', json_decode((string) $refused->getBody(), true));
+    }
+
+    public function testSdkBindingVerifiesTheTokenOncePerRequest(): void
+    {
+        $this->withVerifier('');
+        $session = $this->initializeWith('expmcp_good')->getHeaderLine('Mcp-Session-Id');
+        $this->verifyCalls = 0;
+        $list = $this->post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+            self::bearer('expmcp_good') + ['Mcp-Session-Id' => $session, 'Mcp-Protocol-Version' => '2025-11-25']);
+        self::assertSame(200, $list->getStatusCode(), (string) $list->getBody());
+        self::assertSame(1, $this->verifyCalls);
     }
 }

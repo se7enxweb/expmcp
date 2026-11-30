@@ -48,7 +48,7 @@ class expMcpSdkLogger extends AbstractLogger
      */
     public static function isUnknownTool( $message, array $context )
     {
-        if ( isset( $context['exception'] ) && $context['exception'] instanceof Mcp\Exception\ToolNotFoundException )
+        if ( isset( $context['exception'] ) && $context['exception'] instanceof Mcp\Server\Exception\ToolNotFoundException )
         {
             return true;
         }

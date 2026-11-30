@@ -404,6 +404,7 @@ final class ExpMcpDatasetImportHardeningTest extends TestCase
 
     public function testTableNamesCannotSmuggleANewlineOrAKernelTable(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         self::assertFalse(expMcpDatasetTableImporter::isAllowedName("ezuser\n"));
         self::assertFalse(expMcpDatasetTableImporter::isAllowedName("project_log\n"));
         self::assertTrue(expMcpDatasetTableImporter::isAllowedName('project_log'));
@@ -502,6 +503,7 @@ final class ExpMcpDatasetImportHardeningTest extends TestCase
 
     public function testADatabaseErrorInsideAStepIsRolledBackAndReported(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $db = new expMcpDatasetHardeningDb();
         $this->steps[3] = new expMcpDatasetStepsFakeStep(3, [], null, function () use ($db): void {
             $db->begin();
@@ -676,6 +678,7 @@ final class ExpMcpDatasetImportHardeningTest extends TestCase
 
     public function testErrorHandlingIsRestoredEvenWhenTheCallThrows(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $db = new expMcpDatasetHardeningDb();
         try {
             expMcpDatasetImportGuard::withDbExceptions($db, function () use ($db): void {

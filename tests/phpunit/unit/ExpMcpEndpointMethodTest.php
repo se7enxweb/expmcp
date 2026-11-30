@@ -50,8 +50,8 @@ final class ExpMcpEndpointMethodTest extends TestCase
             $this->verified++;
             return new expMcpPrincipal(expMcpPrincipal::KIND_TOKEN, 'http', 7, 'agent', 3, 'abcdefgh');
         };
-        $build = function (expMcpPrincipal $principal, \Mcp\Server\Session\SessionStoreInterface $store): \Mcp\Server {
-            return \Mcp\Server::builder()
+        $build = function (expMcpPrincipal $principal, \Mcp\Server\Session\SessionStoreInterface $store): \Mcp\Server\Server {
+            return \Mcp\Server\Server::builder()
                 ->setServerInfo('t', '1')
                 ->setSession($store)
                 ->addTool(function (): string {
@@ -126,5 +126,17 @@ final class ExpMcpEndpointMethodTest extends TestCase
         self::assertSame($verifiedBefore + 1, $this->verified, 'the token was valid: the method decides, not the sign-in');
         self::assertSame(0, $this->toolRuns, 'no tool handler ran');
         self::assertStringContainsString('POST', $r->getHeaderLine('Allow'));
+    }
+
+    public function testDeleteOfAnUnknownSessionIs404(): void
+    {
+        $this->openSession();
+        $r = $this->endpoint()->handle(self::request('DELETE', [], [
+            'Mcp-Session-Id' => \Symfony\Component\Uid\Uuid::v4()->toRfc4122(),
+            'MCP-Protocol-Version' => '2025-11-25',
+        ]));
+
+        self::assertSame(404, $r->getStatusCode(), (string)$r->getBody());
+        self::assertSame(0, $this->toolRuns);
     }
 }

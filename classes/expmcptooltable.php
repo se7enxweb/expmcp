@@ -137,6 +137,39 @@ class expMcpToolTable
         return array_keys( self::TOOLS );
     }
 
+    /**
+     * Every native tool name plus every generated service tool name that a
+     * [ToolProfile_<name>] block of expmcp.ini lists in Tools[]. Generated
+     * tools (prefix expMcpServiceCatalog::PREFIX) exist only while the
+     * bridge runs, so a profile naming one is not broken; a misspelt native
+     * name still is.
+     *
+     * @param eZINI|null $ini expmcp.ini, default expMcpSettings::ini()
+     * @return string[] Unique, sorted.
+     */
+    public static function profileToolNames( ?eZINI $ini = null )
+    {
+        $selection = new expMcpToolSelection( $ini ?? expMcpSettings::ini() );
+        $names     = self::names();
+        $prefix    = expMcpServiceCatalog::PREFIX;
+
+        foreach ( $selection->profiles() as $profile )
+        {
+            foreach ( $profile['tools'] as $tool )
+            {
+                if ( is_string( $tool ) && str_starts_with( $tool, $prefix ) )
+                {
+                    $names[] = $tool;
+                }
+            }
+        }
+
+        $names = array_values( array_unique( $names ) );
+        sort( $names );
+
+        return $names;
+    }
+
     public static function has( $name )
     {
         return isset( self::TOOLS[(string)$name] );

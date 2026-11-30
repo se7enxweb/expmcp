@@ -1,9 +1,9 @@
 <?php
 
-use Mcp\Capability\Registry\ElementReference;
-use Mcp\Capability\Registry\ReferenceHandler;
-use Mcp\Capability\Registry\ReferenceHandlerInterface;
-use Mcp\Capability\Registry\ToolReference;
+use Mcp\Server\Capability\Registry\ElementReference;
+use Mcp\Server\Capability\Registry\ReferenceHandler;
+use Mcp\Server\Capability\Registry\ReferenceHandlerInterface;
+use Mcp\Server\Capability\Registry\ToolReference;
 use Mcp\Schema\Result\CallToolResult;
 
 /**
@@ -280,6 +280,6 @@ class expMcpReferenceHandler implements ReferenceHandlerInterface
             return true;
         }
 
-        return $e instanceof Mcp\Exception\RegistryException && $e->getCode() === -32602;
+        return $e instanceof Mcp\Server\Exception\RegistryException && $e->getCode() === -32602;
     }
 }

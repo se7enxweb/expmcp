@@ -11,6 +11,7 @@ final class ExpMcpSchemaFilesTest extends TestCase
 {
     public function testOracleTextHasNoDoubleSemicolonAndEveryBlockIsClosedWithASlash(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $text = expMcpSchema::sqlFileText('oracle');
         $this->assertNotSame('', $text);
         $this->assertStringNotContainsString(';;', $text);
@@ -20,6 +21,7 @@ final class ExpMcpSchemaFilesTest extends TestCase
 
     public function testEveryEngineTextEndsEachStatementOnce(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         foreach (['mysql', 'postgresql', 'sqlite'] as $engine) {
             $text = expMcpSchema::sqlFileText($engine);
             $this->assertStringContainsString('expmcp_token', $text, $engine);
