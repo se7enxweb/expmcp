@@ -31,6 +31,7 @@ final class ExpMcpIniResolveKernelTest extends TestCase
 
     public function testResetsAppendsHashKeysAndScalarsMergeAsTheKernelDoes(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $base = $this->write('settings/demo.ini', <<<'INI'
             #?ini charset="utf-8"?
             # a comment
@@ -81,6 +82,7 @@ final class ExpMcpIniResolveKernelTest extends TestCase
 
     public function testIncludesTheirOrderAndALoopMergeAsTheKernelDoes(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $base = $this->write('settings/demo.ini', "[Lists]\nList[]=before\n[Include demo.d/*.ini]\n[Lists]\nList[]=after\n");
         $b    = $this->write('settings/demo.d/b.ini', "[Lists]\nList[]=from-b\n[Include ../loop.ini]\n");
         $a    = $this->write('settings/demo.d/a.ini', "[Lists]\nList[]\nList[]=from-a\n");
@@ -104,6 +106,7 @@ final class ExpMcpIniResolveKernelTest extends TestCase
 
     public function testTheIncludeDepthLimitIsTheKernels(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         // a chain longer than the limit: chain0.ini includes chain1.ini, which
         // includes chain2.ini, ... and each of them appends one element
         $depth = expMcpIniResolveTool::INCLUDE_MAX_DEPTH + 3;
@@ -125,6 +128,7 @@ final class ExpMcpIniResolveKernelTest extends TestCase
 
     public function testAnUnreadableFileIsLeftOutByBoth(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             self::markTestSkipped('root reads every file.');
         }

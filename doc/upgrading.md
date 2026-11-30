@@ -1,5 +1,7 @@
 # Upgrading expmcp
 
+- [Upgrading from 7.1.0 to 8.0.0](#upgrading-from-710-to-800)
+- [Upgrading from 7.0.1 to 7.1.0](#upgrading-from-701-to-710)
 - [Upgrading from 6.3.0 to 7.0.1](#upgrading-from-630-to-701)
 - [Upgrading from 6.2.0 to 6.3.0](#upgrading-from-620-to-630)
 - [Upgrading from 6.1.0 to 6.2.0](#upgrading-from-610-to-620)
@@ -13,6 +15,46 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 7.1.0 to 8.0.0
+
+**PHP 8.2 is required.** An installation on PHP 8.1 stays on 7.1.0 (see
+[troubleshooting](troubleshooting.md#800-does-not-run-on-php-81)).
+
+Steps:
+
+1. Check `php -v` is 8.2 or newer.
+2. Install the new files and run `composer install` (the lock carries `mcp/sdk` 0.10.0).
+3. Regenerate the extension autoloads: `php bin/php/ezpgenerateautoloads.php -e`.
+4. Clear the caches: `rm -f var/cache/ini/*.php` and `php bin/php/ezcache.php --clear-all`.
+
+What changes:
+
+- **Sessions end once.** The SDK binds each web session to the principal of the token that opened it. Sessions opened
+  before the upgrade carry no principal, so their next request answers `404` and the client initializes again and gets
+  a bound session. Sessions opened under 8.0.0 end once more after a rollback and a second upgrade. Nothing needs to
+  be repaired on the server.
+- **Dependencies.** `mcp/sdk` 0.10.0; `symfony/uid` 8.2.0, `php-http/discovery` 1.21.0. Code of your own that imports
+  `Mcp\Exception\*` needs `Mcp\Server\Exception\*`.
+- **Built-in HTTP transport.** A session id presented by another caller is answered with `404` (`Session not found
+  or has expired.`) instead of `403`, as for an unknown id. A client that tells the two apart sees only `404` now.
+- Tools, policies, tokens, tables and INI settings do not change.
+
+Rollback: restore the 7.1.0 files and the previous `composer.lock`, run `composer install`, then clear the caches as
+above. Clients reconnect after the `404`.
+
+## Upgrading from 7.0.1 to 7.1.0
+
+Nothing to do; no setting, table or dependency changes.
+
+What changes:
+
+- **State after a root run.** `var/mcp` and its state files are handed to the owner and group of `var/` after a run as
+  root. A `var/mcp` that a root run of an older release left behind is handed back on the next root run; files already
+  inside stay root-owned until they are rewritten. To fix them at once, run once, by hand:
+  `chown -R <owner>:<group> var/mcp`.
+- **Extension point survey.** The new `settings/rad.ini.append.php` adds three registries to the survey of the kernel.
+  Clear the caches (`rm -f var/cache/ini/*.php` and `php bin/php/ezcache.php --clear-all`) so the file is read.
 
 ## Upgrading from 6.3.0 to 7.0.1
 

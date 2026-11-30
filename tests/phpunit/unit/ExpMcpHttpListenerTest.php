@@ -156,6 +156,7 @@ PHP);
 
     public function testAHandlerThatThrowsGets500WithoutDetails(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $this->startListener();
 
         $answer = $this->request('Bearer ' . self::TOKEN);
@@ -169,6 +170,7 @@ PHP);
 
     public function testTheLoopServesTheNextConnectionAfterAFailure(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $this->startListener();
 
         self::assertStringStartsWith('HTTP/1.1 500 ', $this->request('Bearer ' . self::TOKEN));
@@ -179,6 +181,7 @@ PHP);
 
     public function testSigtermEndsTheLoopCleanly(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $this->startListener();
         self::assertStringStartsWith('HTTP/1.1 500 ', $this->request('Bearer ' . self::TOKEN));
 

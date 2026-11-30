@@ -48,6 +48,7 @@ final class ExpMcpTransactionWithExceptionsTest extends TestCase
 
     public function testErrorHandlingIsExceptionsDuringAndRestoredAfter(): void
     {
+        ExpMcpInstallation::requireKernel($this);
         $db = new expMcpTxProbeDb();
         $seen = null;
         expMcpDatasetImportGuard::transactionWithExceptions($db, function () use ($db, &$seen): void {

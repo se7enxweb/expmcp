@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Mcp\Capability\Registry\ReferenceHandlerInterface;
-use Mcp\Capability\Registry\ToolReference;
+use Mcp\Server\Capability\Registry\ReferenceHandlerInterface;
+use Mcp\Server\Capability\Registry\ToolReference;
 use Mcp\Schema\Tool;
 use PHPUnit\Framework\TestCase;
 
@@ -46,7 +46,7 @@ final class ExpMcpReferenceHandlerPrincipalTest extends TestCase
         $state->seen = null;
         $inner = new class($state) implements ReferenceHandlerInterface {
             public function __construct(private object $state) {}
-            public function handle(\Mcp\Capability\Registry\ElementReference $reference, array $arguments): mixed
+            public function handle(\Mcp\Server\Capability\Registry\ElementReference $reference, array $arguments): mixed
             {
                 $this->state->runs++;
                 $this->state->seen = expMcpPrincipal::current();

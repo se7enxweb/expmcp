@@ -1,10 +1,10 @@
 <?php
 
-use Mcp\Capability\Registry;
+use Mcp\Server\Capability\Registry;
 use Mcp\Schema\ServerCapabilities;
 use Mcp\Schema\Tool;
 use Mcp\Schema\ToolAnnotations;
-use Mcp\Server;
+use Mcp\Server\Server;
 use Mcp\Server\Session\InMemorySessionStore;
 
 /**
@@ -152,7 +152,7 @@ class expMcpServerFactory
 
         $builder = Server::builder()
             ->setServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                             $this->setting( 'ServerSettings', 'Version', '7.0.1' ) )
+                             $this->setting( 'ServerSettings', 'Version', '8.0.0' ) )
             ->setCapabilities( new ServerCapabilities(
                 tools: true,
                 toolsListChanged: false,
@@ -809,7 +809,7 @@ class expMcpServerFactory
                 ?string $action = null,
                 ?string $domain = null,
                 ?string $method = null,
-                $args = null,
+                ?array $args = null,
                 ?int $limit = null,
                 ?int $offset = null
             ) use ( $serviceTool, $answer ) {
@@ -1359,7 +1359,7 @@ class expMcpServerFactory
             static fn( Closure $answer ) => static function (
                 string $domain,
                 string $method,
-                $args = null,
+                ?array $args = null,
                 ?array $post = null
             ) use ( $serviceWrite, $answer ) {
                 return $answer( $serviceWrite->runWrite( $domain, $method, $args, $post ) );

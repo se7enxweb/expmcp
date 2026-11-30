@@ -15,7 +15,7 @@ final class ExpMcpSdkPresenceTest extends TestCase
 {
     public function testTheSdkServerIsInstalled(): void
     {
-        self::assertTrue(class_exists(\Mcp\Server::class), 'mcp/sdk is missing from vendor/: composer install');
+        self::assertTrue(class_exists(\Mcp\Server\Server::class), 'mcp/sdk is missing from vendor/: composer install');
         self::assertTrue(class_exists(\Mcp\Server\Transport\StreamableHttpTransport::class));
     }
 

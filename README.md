@@ -4,7 +4,7 @@ An MCP server that exposes the running Exponential kernel as tools for an AI
 agent. It reports **runtime state** — resolved configuration, actual content,
 index contents — which is not derivable from reading the source tree.
 
-Built on [`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk) 0.9,
+Built on [`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk) 0.10,
 the official PHP SDK of the Model Context Protocol (Apache-2.0). It negotiates
 the MCP protocol versions `2024-11-05`, `2025-03-26`, `2025-06-18` and
 `2025-11-25` through `initialize` (a client gets the version it asks for, an
@@ -15,7 +15,7 @@ transport serve the same read tools; writes over HTTP are open only to per-agent
 
 ## Status
 
-Version 7.0.1. **56 native tools** (40 read tools, two of them with side
+Version 8.0.0. **56 native tools** (40 read tools, two of them with side
 effects and off by default; 16 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
@@ -77,17 +77,17 @@ GPL-2.0 as declared in `extension.xml` rather than inheriting eep's GPL-3.
 
 ## Installation
 
-Requires PHP 8.1 to 8.5 with `json` and `mbstring`. All commands run from the
+Requires PHP 8.2 to 8.5 with `json` and `mbstring`. All commands run from the
 **installation root**. [INSTALL.md](INSTALL.md) has the long form.
 
 **1. Install the dependency** into the root `vendor/`, where the
 installation's PHP dependencies live:
 
 ```bash
-composer require mcp/sdk:~0.9.0     # or composer install, when the root composer.json already requires it
+composer require mcp/sdk:~0.10.0     # or composer install, when the root composer.json already requires it
 ```
 
-This pulls `mcp/sdk` 0.9 with `opis/json-schema`, `symfony/uid`,
+This pulls `mcp/sdk` 0.10 with `opis/json-schema`, `symfony/uid`,
 `php-http/discovery` and the PSR interfaces. The HTTP transport also needs a
 PSR-7/PSR-17 implementation; `guzzlehttp/psr7` (already there wherever
 `guzzlehttp/guzzle` is) is found automatically. `expmcp` has no dependency on

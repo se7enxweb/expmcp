@@ -16,13 +16,13 @@
  * @package expmcp
  */
 
-use Mcp\Capability\Registry\PromptReference;
-use Mcp\Capability\Registry\ResourceReference;
-use Mcp\Capability\Registry\ResourceTemplateReference;
-use Mcp\Capability\Registry\ToolReference;
-use Mcp\Capability\RegistryInterface;
-use Mcp\Exception\InvalidCursorException;
-use Mcp\Exception\ToolNotFoundException;
+use Mcp\Server\Capability\Registry\PromptReference;
+use Mcp\Server\Capability\Registry\ResourceReference;
+use Mcp\Server\Capability\Registry\ResourceTemplateReference;
+use Mcp\Server\Capability\Registry\ToolReference;
+use Mcp\Server\Capability\RegistryInterface;
+use Mcp\Server\Exception\InvalidCursorException;
+use Mcp\Server\Exception\ToolNotFoundException;
 use Mcp\Schema\Page;
 use Mcp\Schema\Prompt;
 use Mcp\Schema\ResourceDefinition;

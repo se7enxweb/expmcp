@@ -17,7 +17,9 @@
  *      StreamableHttpTransport, with the gate as its middleware (it reuses
  *      its decision, so the token is verified once) and the body limit
  *      max_body_bytes (larger: 413). A session id that is not a UUID is
- *      answered as an unknown session before any store sees it. The write
+ *      answered as an unknown session before any store sees it. The request
+ *      carries "token:<id>" as the SDK's principal attribute, so a session
+ *      serves only the token that opened it (any other: 404). The write
  *      guard is session-free meanwhile (expMcpWriteGuard::sessionFree());
  *   5. every answer carries "Cache-Control: no-store" and no Set-Cookie.
  * The callable settings['register_listeners'], when given, runs once per
@@ -44,7 +46,7 @@ final class expMcpEndpoint
     private string $siteAccess;
     /** @var callable string token -> expMcpPrincipal, throws expMcpAuthException */
     private $verify;
-    /** @var callable (expMcpPrincipal, SessionStoreInterface) -> Mcp\Server */
+    /** @var callable (expMcpPrincipal, SessionStoreInterface) -> Mcp\Server\Server */
     private $buildServer;
     /** @var callable (int tokenId) -> SessionStoreInterface */
     private $storeFor;
@@ -145,6 +147,16 @@ final class expMcpEndpoint
         {
             return $this->error( 404, 'Session not found or has expired.' );
         }
+
+        // The SDK records this principal in a new session and answers any
+        // other principal, or a session without the record, as unknown (404).
+        $bound = $request->withAttribute( StreamableHttpTransport::PRINCIPAL_ATTRIBUTE, $principal->callerKey() );
+        if ( $this->gate !== null )
+        {
+            // The gate verified $request; it must not verify the copy again.
+            $this->gate->adopt( $request, $bound );
+        }
+        $request = $bound;
 
         $server = ( $this->buildServer )( $principal, ( $this->storeFor )( $principal->tokenId() ) );
         $limit  = max( 1, (int)( $this->settings['max_body_bytes'] ?? StreamableHttpTransport::DEFAULT_MAX_BODY_BYTES ) );
