@@ -1,8 +1,8 @@
 {
-    "name": "ekked/expmcp",
+    "name": "se7enxweb/expmcp",
     "description": "MCP server exposing the Exponential kernel as agent tools",
     "license": "GPL-2.0-or-later",
-    "type": "library",
+    "type": "exponential-extension",
     "require": {
         "php": ">=8.1 <8.6",
         "ext-json": "*",
