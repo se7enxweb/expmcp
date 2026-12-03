@@ -41,7 +41,7 @@ final class ExpMcpAdminDesignRulesTest extends PHPUnit\Framework\TestCase
 
     protected function setUp(): void
     {
-        $this->root = dirname( __DIR__, 5 );
+        $this->root = ExpMcpInstallation::root() ?? dirname( __DIR__, 5 );
         $this->ext = dirname( __DIR__, 3 );
         if ( !is_dir( $this->ext . '/design' ) )
         {

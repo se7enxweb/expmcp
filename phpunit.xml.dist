@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The expmcp unit tests, against the extension's own dependencies: run from this directory after
+  composer install, so vendor/autoload.php of the extension (mcp/sdk, PHPUnit) is loaded, never an
+  installation's root vendor/.
+
+    composer install
+    vendor/bin/phpunit
+
+  The tests that read kernel or other extension files find the installation through EXPMCP_KERNEL_ROOT
+  (default: the installation this checkout sits in, extension/expmcp). Without one they are skipped
+  with that reason. The database suite (tests/phpunit/database) needs a database; see doc/testing.md.
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/phpunit/bootstrap.php"
+         cacheDirectory="var/phpunit-cache"
+         colors="false"
+         failOnWarning="true"
+         failOnRisky="true">
+    <testsuites>
+        <testsuite name="unit">
+            <directory suffix="Test.php">tests/phpunit/unit</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

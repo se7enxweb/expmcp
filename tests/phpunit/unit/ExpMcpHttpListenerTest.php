@@ -78,7 +78,7 @@ final class ExpMcpHttpListenerTest extends TestCase
         $this->port   = self::freePort();
         $this->script = (string)tempnam(sys_get_temp_dir(), 'expmcp-listener-') . '.php';
 
-        $root    = var_export(dirname(__DIR__, 5), true);
+        $root    = var_export((string) ExpMcpInstallation::root(), true);
         $support = var_export(__DIR__ . '/ExpMcpTestSupport.php', true);
         $boot    = var_export(dirname(__DIR__) . '/bootstrap.php', true);
         $detail  = var_export(self::DETAIL, true);

@@ -205,7 +205,7 @@ final class ExpMcpIniResolveKernelTest extends TestCase
 
     private function kernelRoot(): string
     {
-        foreach ([(string) getcwd(), dirname(__DIR__, 5)] as $candidate) {
+        foreach ([(string) getenv('EXPMCP_KERNEL_ROOT'), (string) getcwd(), dirname(__DIR__, 5)] as $candidate) {
             if (is_file($candidate . '/lib/ezutils/classes/ezini.php')) {
                 return $candidate;
             }

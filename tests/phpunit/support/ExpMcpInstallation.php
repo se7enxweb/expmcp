@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 final class ExpMcpInstallation
 {
-    public const SKIP_REASON = 'needs an Exponential kernel: run the suite from the installation root this extension sits in';
+    public const SKIP_REASON = 'needs an Exponential kernel: run the suite from the installation root this extension sits in, or set EXPMCP_KERNEL_ROOT';
 
     /**
      * The installation root (working directory or the directory two levels
@@ -25,7 +25,7 @@ final class ExpMcpInstallation
      */
     public static function root(): ?string
     {
-        foreach ([(string) getcwd(), dirname(__DIR__, 5)] as $candidate) {
+        foreach ([(string) getenv('EXPMCP_KERNEL_ROOT'), (string) getcwd(), dirname(__DIR__, 5)] as $candidate) {
             if (is_file($candidate . '/autoload.php')
                 && is_file($candidate . '/lib/ezutils/classes/ezini.php')
                 && is_dir($candidate . '/kernel/classes')
