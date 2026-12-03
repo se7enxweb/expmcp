@@ -19,40 +19,64 @@ your administration siteaccess.
   refused without it); `zip` (and `gd` for placeholder images) for the
   dataset export and import ([doc/dataset.md](doc/dataset.md)).
 
-## 2. Put the extension in place
+## 2. Install the extension with your license key
 
-The extension lives in `extension/expmcp/`, for example as a Git checkout:
+expmcp is a paid extension. It is not on Packagist: the Exponential package
+registries deliver it to buyers, at
+[packages.exponential.earth](https://packages.exponential.earth) and
+[packages.se7enx.com](https://packages.se7enx.com) (either one; the examples
+use packages.exponential.earth). The license key comes with the purchase: the
+return page after the payment shows it once, the receipt mail carries it, and the
+store's account page ("Your apps") lists the license; the key starts with `exp_`.
+
+Bought in the App Store tab of your administration, press **Install** there: the
+App Store adds the registry to `composer.json` and gives Composer the key for that
+run only (Setup > Secrets, `appstore_license_se7enxweb_expmcp`). By hand, in the
+installation root:
 
 ```bash
-git clone https://github.com/cjw-network/expmcp.git extension/expmcp
+# once per installation: the registry as a Composer repository
+composer config repositories.exponential-packages composer https://packages.exponential.earth
+
+# the license key, as http-basic with the user name "token" (kept in auth.json,
+# which never belongs in version control)
+composer config --auth http-basic.packages.exponential.earth token exp_your_license_key
+
+composer require se7enxweb/expmcp:^8.0
 ```
 
-## 3. Install the dependencies (in the installation root)
-
-PHP dependencies live **once**, in the installation's root `vendor/`. Add
-the MCP SDK to the root project:
+Composer places the package in `extension/expmcp/` (its type is
+`exponential-extension`, installed by `se7enxweb/exponential-legacy-installer`
+2.2.6 or later, which every Composer based Exponential installation has) and
+installs its dependencies, `mcp/sdk` 0.10 among them, into the root
+`vendor/`. To keep the key out of `auth.json`, give it for one run instead:
 
 ```bash
-composer require mcp/sdk:~0.10.0
+COMPOSER_AUTH='{"http-basic":{"packages.exponential.earth":{"username":"token","password":"exp_your_license_key"}}}' \
+    composer require se7enxweb/expmcp:^8.0
 ```
 
-This installs `mcp/sdk` 0.10 (the official PHP SDK of the Model Context
-Protocol) with `opis/json-schema`, `symfony/uid`, `php-http/discovery` and
-the PSR interfaces into the root `vendor/`. The HTTP transport needs a
-PSR-7/PSR-17 implementation besides; `guzzlehttp/psr7` is found
-automatically (it comes with `guzzlehttp/guzzle`; otherwise `composer require
-guzzlehttp/psr7`). An installation whose root `composer.json` already
-requires `mcp/sdk` needs only `composer install`. The server loads the root
-`vendor/autoload.php` and finds the SDK there. Upgrading from expmcp 0.3.x,
-which used `php-mcp/server`: see [doc/upgrading.md](doc/upgrading.md).
+Without a key the registry answers `401` and Composer reports that it cannot
+find the package; a key that does not cover expmcp, or one that is revoked or
+expired, is refused with `403`. Updates come the same way
+(`composer update se7enxweb/expmcp`) for as long as the license is valid.
 
-**Standalone variant.** The extension's own `composer.json` (type `library`:
-PHP `>=8.2 <8.6`, `ext-json`, `ext-mbstring`, `mcp/sdk` `~0.10.0`,
-`guzzlehttp/psr7`, `psr/log`) exists for an installation whose root project cannot take the
-dependency. Then run `composer install` inside `extension/expmcp`; the
-dependencies land in `extension/expmcp/vendor/` (not committed). The server
-loads that autoloader only when the root one does not provide the SDK, so
-the two copies are never mixed. Use one place, not both.
+## 3. The dependencies
+
+The `composer require` of step 2 installs them: `mcp/sdk` 0.10 (the official
+PHP SDK of the Model Context Protocol) with `opis/json-schema`, `symfony/uid`,
+`php-http/discovery` and the PSR interfaces, and `guzzlehttp/psr7`, the
+PSR-7/PSR-17 implementation of the HTTP transport, all in the root `vendor/`.
+The server loads the root `vendor/autoload.php` and finds the SDK there.
+Upgrading from expmcp 0.3.x, which used `php-mcp/server`: see
+[doc/upgrading.md](doc/upgrading.md).
+
+**Standalone variant.** An installation whose root project cannot take the
+dependencies runs `composer install` inside `extension/expmcp` instead; they
+land in `extension/expmcp/vendor/` (not committed). The server loads that
+autoloader only when the root one does not provide the SDK, so the two copies
+are never mixed. Use one place, not both. The same `vendor/` runs the unit
+tests of the extension (`vendor/bin/phpunit` in `extension/expmcp`).
 
 ## 4. Activate the extension
 
@@ -308,7 +332,7 @@ Use a siteaccess where expmcp is active. Details in
 
 ## Updating
 
-After pulling a new version:
+After `composer update se7enxweb/expmcp` (or an update from the App Store):
 
 ```bash
 composer install            # in the root; standalone variant: inside extension/expmcp

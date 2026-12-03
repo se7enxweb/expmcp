@@ -1,5 +1,6 @@
 # Upgrading expmcp
 
+- [Upgrading from 8.0.0 to 8.0.1](#upgrading-from-800-to-801)
 - [Upgrading from 7.1.0 to 8.0.0](#upgrading-from-710-to-800)
 - [Upgrading from 7.0.1 to 7.1.0](#upgrading-from-701-to-710)
 - [Upgrading from 6.3.0 to 7.0.1](#upgrading-from-630-to-701)
@@ -15,6 +16,13 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 8.0.0 to 8.0.1
+
+The package is `se7enxweb/expmcp` from the Exponential package registries, with a license key
+([INSTALL.md](../INSTALL.md), step 2). An installation that took 8.0.0 as a checkout of the upstream repository
+switches to the package: move `extension/expmcp` aside, `composer require se7enxweb/expmcp:^8.0` with the key, then
+regenerate the autoloads and clear the caches as in [INSTALL.md](../INSTALL.md) step 6. There is no schema change.
 
 ## Upgrading from 7.1.0 to 8.0.0
 
@@ -586,8 +594,8 @@ through it. `php bin/php/console ext:ezmcp:ezmcp_server` keeps working the same 
 
    ```bash
    mv extension/ezmcp var/tmp/ezmcp-0.2.0            # keep it until the upgrade is verified
-   git clone https://github.com/cjw-network/expmcp.git extension/expmcp
-   cd extension/expmcp && composer install --no-dev && cd -
+   composer require se7enxweb/expmcp:^8.0           # with the license key, see INSTALL.md step 2
+   # standalone variant only: cd extension/expmcp && composer install --no-dev && cd -
    ```
 
    (or copy the vendor directory over from the old copy). The `composer install`
