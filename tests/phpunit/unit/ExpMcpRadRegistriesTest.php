@@ -47,6 +47,11 @@ final class ExpMcpRadRegistriesTest extends TestCase
                 continue;
             }
             $this->assertNotNull($current, "Setting outside a block: $line");
+            // "Name[]" on its own empties the array, as eZINI reads it
+            if (preg_match('/^(\w+)\[\]$/', $line, $m)) {
+                $sections[$current][$m[1]] = [];
+                continue;
+            }
             $pos = strpos($line, '=');
             $this->assertNotFalse($pos, "Not a setting: $line");
             $name  = substr($line, 0, $pos);
@@ -81,7 +86,9 @@ final class ExpMcpRadRegistriesTest extends TestCase
             $this->assertNotSame('', $block['Title'] ?? '', "Title of $key");
             $this->assertNotSame('', $block['Description'] ?? '', "Description of $key");
             $this->assertSame('extension/mcp/rad', $block['TranslationContext'] ?? null, "Context of $key");
-            $this->assertFileExists(dirname(__DIR__, 5) . '/' . $block['Doc'], "Doc of $key");
+            // extension/expmcp/<path> is a file of this extension, wherever the checkout lives
+            $doc = (string) preg_replace('#^extension/expmcp/#', '', (string) $block['Doc']);
+            $this->assertFileExists(dirname(__DIR__, 3) . '/' . $doc, "Doc of $key");
         }
     }
 
