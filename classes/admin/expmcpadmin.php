@@ -74,7 +74,7 @@ class expMcpAdmin
      * for: those that read the database of the current siteaccess. The
      * allowlist is the server's gate for an AI client started by hand; the
      * console of one installation must not reach another installation that
-     * happens to share the tree and the allowlist.
+     * happens to share the tree and the allowlist (admin review 16.10.2026).
      *
      * @return string[]
      */

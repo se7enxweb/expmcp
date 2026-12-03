@@ -708,7 +708,7 @@ final class ExpMcpIndexToolTest extends TestCase
 
     public function testCoreNameAndGuidShape(): void
     {
-        self::assertSame('lernapp', expMcpIndexTool::coreName('https://u:p@host:8983/solr/lernapp/'));
+        self::assertSame('site', expMcpIndexTool::coreName('https://u:p@host:8983/solr/site/'));
         self::assertTrue(expMcpIndexTool::isGuid(md5('x')));
         self::assertFalse(expMcpIndexTool::isGuid(md5('x') . '_chunk_0'));
     }

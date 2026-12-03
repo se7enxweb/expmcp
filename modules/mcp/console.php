@@ -14,7 +14,7 @@ $tpl     = eZTemplate::factory();
 $http    = eZHTTPTool::instance();
 // Only the allowlisted siteaccesses on this administration's database: on a
 // host that serves several installations from one tree, the console must not
-// read another installation.
+// read another installation (admin review 16.10.2026).
 $allowed = expMcpAdmin::consoleSiteAccesses();
 $current = expMcpAdmin::currentSiteAccess();
 $names   = expMcpToolCatalog::readOnlyNames();

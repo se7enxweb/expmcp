@@ -409,7 +409,7 @@ defaults and tool boundaries move. The full list is in the
 
 An installation that serves MCP over HTTP sets, in
 `settings/override/expmcp.ini.append.php` (the token preferably in
-`site_secret` or another file outside the repository):
+an extension or file kept outside the repository):
 
 ```ini
 [TransportSettings]

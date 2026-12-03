@@ -40,7 +40,7 @@
     </message>
     <message>
         <source>Dashboard</source>
-        <translation>Übersicht</translation>
+        <translation>Dashboard</translation>
     </message>
     <message>
         <source>Tools</source>
@@ -92,7 +92,7 @@
     </message>
     <message>
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
-        <translation>Die Formular-Token-Erweiterung (ezformtoken) ist nicht aktiv, daher wird nichts ausgeführt.</translation>
+        <translation>Die Formular-Token-Extension (ezformtoken) ist nicht aktiv, daher wird nichts ausgeführt.</translation>
     </message>
     <message>
         <source>Dataset export</source>
@@ -350,7 +350,7 @@
     </message>
     <message>
         <source>Overview</source>
-        <translation>Überblick</translation>
+        <translation>Übersicht</translation>
     </message>
     <message>
         <source>Missing</source>
@@ -506,7 +506,7 @@
     </message>
     <message>
         <source>The extension is active on %active of %total siteaccesses. The server only runs for a siteaccess on the allowlist ([Security] AllowedSiteAccesses), even for read-only tools.</source>
-        <translation>Die Erweiterung ist auf %active von %total Siteaccesses aktiv. Der Server läuft nur für einen Siteaccess auf der Freigabeliste ([Security] AllowedSiteAccesses), auch für lesende Werkzeuge.</translation>
+        <translation>Die Extension ist auf %active von %total Siteaccesses aktiv. Der Server läuft nur für einen Siteaccess auf der Freigabeliste ([Security] AllowedSiteAccesses), auch für lesende Werkzeuge.</translation>
     </message>
     <message>
         <source>Siteaccess</source>
@@ -514,7 +514,7 @@
     </message>
     <message>
         <source>Extension</source>
-        <translation>Erweiterung</translation>
+        <translation>Extension</translation>
     </message>
     <message>
         <source>Allowlist</source>
@@ -530,7 +530,7 @@
     </message>
     <message>
         <source>Access extension</source>
-        <translation>Access-Erweiterung</translation>
+        <translation>Access-Extension</translation>
     </message>
     <message>
         <source>Inactive</source>
@@ -546,7 +546,7 @@
     </message>
     <message>
         <source>Siteaccesses where the extension is inactive and that are not allowed are not listed.</source>
-        <translation>Siteaccesses, auf denen die Erweiterung inaktiv und die nicht freigegeben sind, werden nicht aufgeführt.</translation>
+        <translation>Siteaccesses, auf denen die Extension inaktiv und die nicht freigegeben sind, werden nicht aufgeführt.</translation>
     </message>
     <message>
         <source>Can be opened with --allow-write</source>
@@ -1631,7 +1631,7 @@
     </message>
     <message>
         <source>The extension expservices is not active, so there are no generated tools.</source>
-        <translation>Die Erweiterung expservices ist nicht aktiv, daher gibt es keine generierten Werkzeuge.</translation>
+        <translation>Die Extension expservices ist nicht aktiv, daher gibt es keine generierten Werkzeuge.</translation>
     </message>
     <message>
         <source>Write</source>

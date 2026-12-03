@@ -1141,6 +1141,11 @@ class expMcpContentWriteTool extends expMcpToolBase
                 return array( 'rejected' => $rejected );
             }
             ( new expMcpDatasetPublisher( $context ) )->publish( (int)$objectId, 1 );
+            // The publisher skips auto-review-hold (right for a dataset import, which reproduces its source); content
+            // written here is new, so the kernel's auto-hold for the classes of content.ini [ReviewHoldSettings] applies
+            // (a kernel without the review hold has no such step).
+            if ( method_exists( 'eZContentOperationCollection', 'autoReviewHold' ) )
+                eZContentOperationCollection::autoReviewHold( (int)$objectId, 1 );
             if ( $db->commit() === false )
             {
                 throw new RuntimeException( 'The database refused the transaction; nothing was created.' );

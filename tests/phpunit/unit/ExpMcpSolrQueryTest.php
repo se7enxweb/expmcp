@@ -53,7 +53,7 @@ final class ExpMcpSolrQueryTest extends TestCase
 
     public function testTransformersAndLocalParamsAreRefused(): void
     {
-        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['[subquery fromIndex=exponential_kp]']));
+        self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['[subquery fromIndex=other_core]']));
         self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['other:[subquery]']));
         self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['[child]']));
         self::assertNotSame([], expMcpSolrQueryTool::refusedFieldEntries(['id,[docid]']));

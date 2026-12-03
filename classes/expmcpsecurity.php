@@ -218,7 +218,7 @@ class expMcpSecurity
      * current one. The administration's console, self-test and settings view
      * run tools as the signed-in administrator of ONE installation; a
      * development host that serves several installations from one tree would
-     * otherwise let it read the others.
+     * otherwise let it read the others (admin review 16.10.2026).
      *
      * @param string[] $siteAccesses
      * @param array    $current      [DatabaseSettings] of the current siteaccess

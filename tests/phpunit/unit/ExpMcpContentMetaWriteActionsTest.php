@@ -180,14 +180,19 @@ final class ExpMcpContentMetaWriteActionsTest extends TestCase
 
     public function testInheritedAndObjectNeedAKernelWithSectionScopes(): void
     {
-        // the unit suite has no kernel, so eZSection::SCOPE_* is not defined: what an older kernel looks like
-        self::assertFalse(defined('eZSection::SCOPE_OBJECT'));
+        // Standalone, the suite has no kernel and eZSection::SCOPE_* is undefined (an older kernel); inside an
+        // installation whose kernel has the scopes, the same call passes the scope check and stops at the node check.
+        $hasScopes = defined('eZSection::SCOPE_OBJECT');
         foreach (['inherited', 'object'] as $scope) {
             try {
                 $this->call($this->tool(), 'setSection', null, 1, null, null, $scope);
                 self::fail("no refusal for {$scope}");
             } catch (RuntimeException $e) {
-                self::assertStringContainsString("section_scope '{$scope}' needs a kernel", $e->getMessage());
+                if ($hasScopes) {
+                    self::assertStringContainsString('set_section needs "node_id"', $e->getMessage());
+                } else {
+                    self::assertStringContainsString("section_scope '{$scope}' needs a kernel", $e->getMessage());
+                }
             }
         }
         // subtree, the default, goes on to the node check as before

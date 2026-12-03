@@ -17,8 +17,11 @@ final class ExpMcpDatasetPublisherContractTest extends TestCase
 {
     /** Steps the publisher leaves out on purpose (optional ones included). */
     private const DOCUMENTED_SKIPS = [
+        'check-review-hold',
         'send-to-publishing-queue',
         'pre_publish',
+        'check-review-hold-after-workflow',
+        'auto-review-hold',
         'publish-object-extension-handler',
         'clear-object-view-cache',
         'generate-object-view-cache',
