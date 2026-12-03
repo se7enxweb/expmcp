@@ -1,5 +1,6 @@
 # Upgrading expmcp
 
+- [Upgrading from 8.0.1 to 8.0.2](#upgrading-from-801-to-802)
 - [Upgrading from 8.0.0 to 8.0.1](#upgrading-from-800-to-801)
 - [Upgrading from 7.1.0 to 8.0.0](#upgrading-from-710-to-800)
 - [Upgrading from 7.0.1 to 7.1.0](#upgrading-from-701-to-710)
@@ -16,6 +17,11 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 8.0.1 to 8.0.2
+
+Nothing to do beyond installing the new files (`composer update se7enxweb/expmcp`) and clearing the INI cache: only the
+version and the copyright line of `ezinfo.php` and `extension.xml` change.
 
 ## Upgrading from 8.0.0 to 8.0.1
 
