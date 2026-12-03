@@ -619,10 +619,13 @@ class expMcpAdmin
      * The web server (PHP-FPM as the site user) and a CLI run or Velocity's
      * workers as root write here alike. A directory or file that root
      * creates belongs to root, and the web server could no longer write it.
-     * Run as root, this method therefore hands the directory and every file
-     * in it that root owns to the site's owner and group, as expLogRotator
-     * does with a rotated log; anyone else cannot change an owner and relies
-     * on the shared group and mode.
+     * Run as root, this method therefore hands the directory to the site's
+     * owner and group; writeStateFile() does the same with each file it
+     * writes. Files already in the directory keep their owner: a group member
+     * could have placed a hard link there, and chowning it would hand over
+     * the file it points to (a rename replaces a file whatever its owner).
+     * Anyone else cannot change an owner and relies on the shared group and
+     * mode.
      *
      * @return bool Whether $dir is a directory afterwards.
      */
@@ -661,15 +664,6 @@ class expMcpAdmin
             return true;
         }
         self::adoptOwner( $dir, $owner, self::dirPermissions() );
-        // the files root left here before (a CLI run, Velocity's workers)
-        foreach ( glob( $dir . '/*' ) ?: array() as $path )
-        {
-            $current = self::ownerOf( $path );
-            if ( $current !== null && (int)$current[0] === 0 && is_file( $path ) && !is_link( $path ) )
-            {
-                self::adoptOwner( $path, $owner, self::filePermissions() );
-            }
-        }
 
         return true;
     }

@@ -6,9 +6,10 @@
  *
  * - The directory and its files are group-writable, whatever [FileSettings] StorageDirPermissions and
  *   StorageFilePermissions narrow them to.
- * - Run as root: the directory expMcpAdmin::prepareStateDir() creates, the files writeStateFile() writes and the files
- *   root owned there before belong to the owner and group of the directory that holds it (var/, the site's), with the
- *   group bits set; a symlink in it is never followed.
+ * - Run as root: the directory expMcpAdmin::prepareStateDir() creates and the files writeStateFile() writes
+ *   belong to the owner and group of the directory that holds it (var/, the site's), with the group bits set; a symlink
+ *   in it is never followed. Files root left there before keep their owner: chowning them would follow a hard link a
+ *   group member placed there (ExpMcpAdminStateOwnerTest::testOtherFilesKeepTheirOwner).
  *
  * The root cases are skipped when the test does not run as root. The scratch directories go below EXPMCP_TEST_TMP
  * (default: the system's temporary directory) and are removed afterwards.
@@ -96,33 +97,6 @@ final class ExpMcpStateDirOwnershipTest extends PHPUnit\Framework\TestCase
         $this->assertSame( self::SITE_GID, filegroup( $file ) );
         $this->assertSame( 0660, fileperms( $file ) & 0777 );
         $this->assertSame( array(), glob( $dir . '/state-*' ) ?: array(), 'no temporary file left' );
-    }
-
-    public function testRootHandsBackWhatItOwnedBefore(): void
-    {
-        $this->requireRoot();
-        $var = $this->base . '/var';
-        $dir = $var . '/mcp';
-        mkdir( $dir, 0700, true );
-        $this->assertTrue( chown( $var, self::SITE_UID ) && chgrp( $var, self::SITE_GID ) );
-        file_put_contents( $dir . '/settings-admin.json', '{}' );
-        chmod( $dir . '/settings-admin.json', 0600 );
-        // a file outside, linked from inside: never changed through the link
-        $outside = $this->base . '/outside.txt';
-        file_put_contents( $outside, 'x' );
-        chmod( $outside, 0600 );
-        symlink( $outside, $dir . '/link.json' );
-
-        $this->assertTrue( expMcpAdmin::prepareStateDir( $dir ) );
-        clearstatcache();
-        $this->assertSame( self::SITE_UID, fileowner( $dir ) );
-        $this->assertSame( 0070, fileperms( $dir ) & 0070 );
-        $this->assertSame( self::SITE_UID, fileowner( $dir . '/settings-admin.json' ) );
-        $this->assertSame( self::SITE_GID, filegroup( $dir . '/settings-admin.json' ) );
-        $this->assertSame( 0660, fileperms( $dir . '/settings-admin.json' ) & 0777 );
-        $this->assertSame( 0, fileowner( $outside ), 'the link target stays as it was' );
-        $this->assertSame( 0600, fileperms( $outside ) & 0777 );
-        $this->assertSame( 0, lstat( $dir . '/link.json' )['uid'], 'the link itself is left alone' );
     }
 
     public function testNothingIsHandedToRoot(): void
