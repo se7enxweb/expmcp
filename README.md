@@ -917,3 +917,5 @@ the admin module and expired dataset export runs, and runs the self-test. Option
 | [doc/troubleshooting.md](doc/troubleshooting.md) | Common problems and their fixes |
 | [doc/upgrading.md](doc/upgrading.md) | Upgrading between versions, from ezmcp 0.2.0 on: what changed and the steps |
 | [doc/changelog/](doc/changelog/) | Changes per version |
+
+**Official status:** Officially Supported for Exponential 6.
