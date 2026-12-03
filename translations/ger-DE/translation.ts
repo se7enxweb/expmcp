@@ -102,6 +102,94 @@
         <source>Tokens</source>
         <translation>Token</translation>
     </message>
+    <message>
+        <source>Audit</source>
+        <translation>Prüfprotokoll</translation>
+    </message>
+    <message>
+        <source>Every write call of the MCP server, recorded before it changes anything, with its outcome; refused calls and refused sign-ins as well.</source>
+        <translation>Jeder schreibende Aufruf des MCP-Servers, aufgezeichnet, bevor er etwas ändert, mit seinem Ergebnis; ebenso abgelehnte Aufrufe und abgelehnte Anmeldungen.</translation>
+    </message>
+    <message>
+        <source>The audit table expmcp_audit does not exist. Install the schema of expmcp; until then every write call is refused.</source>
+        <translation>Die Prüftabelle expmcp_audit existiert nicht. Installieren Sie das Schema von expmcp; bis dahin wird jeder schreibende Aufruf abgelehnt.</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>Phase</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>User ID</source>
+        <translation>Benutzer-ID</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Werkzeug</translation>
+    </message>
+    <message>
+        <source>Transport</source>
+        <translation>Transport</translation>
+    </message>
+    <message>
+        <source>From (UTC)</source>
+        <translation>Von (UTC)</translation>
+    </message>
+    <message>
+        <source>To (UTC)</source>
+        <translation>Bis (UTC)</translation>
+    </message>
+    <message>
+        <source>Unfinished</source>
+        <translation>Unvollendet</translation>
+    </message>
+    <message>
+        <source>Only writes without an outcome</source>
+        <translation>Nur Schreibvorgänge ohne Ergebnis</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Anzeigen</translation>
+    </message>
+    <message>
+        <source>Entries %first to %last of %total, newest first</source>
+        <translation>Einträge %first bis %last von %total, die neuesten zuerst</translation>
+    </message>
+    <message>
+        <source>No entry matches.</source>
+        <translation>Kein Eintrag passt.</translation>
+    </message>
+    <message>
+        <source>Newer</source>
+        <translation>Neuere</translation>
+    </message>
+    <message>
+        <source>Older</source>
+        <translation>Ältere</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Zeit</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Arguments</source>
+        <translation>Argumente</translation>
+    </message>
+    <message>
+        <source>Outcome</source>
+        <translation>Ergebnis</translation>
+    </message>
+    <message>
+        <source>Token</source>
+        <translation>Token</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -679,6 +767,46 @@
     <message>
         <source>yes</source>
         <translation>ja</translation>
+    </message>
+    <message>
+        <source>Write tools are registered only when the gate of the transport is open. Otherwise they do not exist for the client.</source>
+        <translation>Schreibende Werkzeuge werden nur registriert, wenn die Sperre des Transports offen ist. Sonst gibt es sie für den Client nicht.</translation>
+    </message>
+    <message>
+        <source>stdio: the --allow-write flag on the command line</source>
+        <translation>stdio: der Schalter --allow-write auf der Kommandozeile</translation>
+    </message>
+    <message>
+        <source>http: [Security] AllowHttpWrite=true in expmcp.ini, for per-agent token callers only</source>
+        <translation>http: [Security] AllowHttpWrite=true in expmcp.ini, nur für Aufrufer mit eigenem Agenten-Token</translation>
+    </message>
+    <message>
+        <source>open</source>
+        <translation>offen</translation>
+    </message>
+    <message>
+        <source>closed</source>
+        <translation>geschlossen</translation>
+    </message>
+    <message>
+        <source>Audit store</source>
+        <translation>Prüfprotokoll-Speicher</translation>
+    </message>
+    <message>
+        <source>present</source>
+        <translation>vorhanden</translation>
+    </message>
+    <message>
+        <source>audit store missing: writes are refused</source>
+        <translation>Prüfprotokoll-Speicher fehlt: Schreibvorgänge werden abgelehnt</translation>
+    </message>
+    <message>
+        <source>audit store missing: writes may run unrecorded</source>
+        <translation>Prüfprotokoll-Speicher fehlt: Schreibvorgänge können unaufgezeichnet laufen</translation>
+    </message>
+    <message>
+        <source>unknown (database not reachable)</source>
+        <translation>unbekannt (Datenbank nicht erreichbar)</translation>
     </message>
 </context>
 <context>
