@@ -46,4 +46,24 @@ final class ExpMcpInstallation
             $case->markTestSkipped(self::SKIP_REASON);
         }
     }
+
+    public const EZFIND_SKIP_REASON = 'needs an ezfind with the search fixes of expmcp (eZSolr::searchError() keeps Solr\'s message, the collapse filter takes collapse=disabled); this installation\'s ezfind has not got them';
+
+    /**
+     * Skips the calling test unless the installation's ezfind carries the
+     * changes exp_search relies on: eZSolr::search() reports Solr's own error
+     * through searchError(), and the child document collapse filter can be
+     * switched off. An ezfind without them (an older release) is not an
+     * error of this extension.
+     */
+    public static function requireEzfindSearchFixes(TestCase $case): void
+    {
+        self::requireKernel($case);
+        $ezfind = self::root() . '/extension/ezfind';
+        $solr   = (string) @file_get_contents($ezfind . '/search/plugins/ezsolr/ezsolr.php');
+        $filter = (string) @file_get_contents($ezfind . '/classes/extendedattributefilters/ezfindcollapsechilddocsextendedattributefilter.php');
+        if (!str_contains($solr, 'function searchError(') || !str_contains($filter, "'collapse'")) {
+            $case->markTestSkipped(self::EZFIND_SKIP_REASON);
+        }
+    }
 }

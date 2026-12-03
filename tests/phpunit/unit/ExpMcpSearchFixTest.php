@@ -124,7 +124,7 @@ final class ExpMcpSearchFixTest extends TestCase
     /** eZSolr::search() keeps Solr's own message (a kernel fix carried over into this tree). */
     public function testEzSolrSearchErrorKeepsSolrsMessage(): void
     {
-        ExpMcpInstallation::requireKernel($this);
+        ExpMcpInstallation::requireEzfindSearchFixes($this);
         $searchError = self::ezSolrSearchError();
 
         self::assertSame(
@@ -143,7 +143,7 @@ final class ExpMcpSearchFixTest extends TestCase
 
     public function testEzSolrSearchUsesTheHelper(): void
     {
-        ExpMcpInstallation::requireKernel($this);
+        ExpMcpInstallation::requireEzfindSearchFixes($this);
         $src   = self::ezSolrSource();
         $start = strpos($src, 'function search(');
         $end   = strpos($src, 'function moreLikeThis(');
@@ -185,7 +185,7 @@ final class ExpMcpSearchFixTest extends TestCase
 
     public function testCollapseOffKeepsTheFilterForThePageTextField(): void
     {
-        ExpMcpInstallation::requireKernel($this);
+        ExpMcpInstallation::requireEzfindSearchFixes($this);
         $params = expMcpSearchTool::solrParams([], true, true, false, null);
 
         self::assertSame(['id' => 'ezfindcollapse', 'params' => ['collapse' => 'disabled']], $params['ExtendedAttributeFilter']);
@@ -345,7 +345,7 @@ final class ExpMcpSearchFixTest extends TestCase
 
     public function testSolrDetailNeverReachesTheVisitorFacingError(): void
     {
-        ExpMcpInstallation::requireKernel($this);
+        ExpMcpInstallation::requireEzfindSearchFixes($this);
         $src = self::ezSolrSource();
         foreach (['function search(', 'function moreLikeThis('] as $method) {
             $start = strpos($src, $method);
