@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -343,6 +345,12 @@ final class ExpMcpWritePermissionTest extends TestCase
         self::assertSame('AUDIT content.edit', $logger->records[0][0]);
     }
 
+    /**
+     * In its own process: an earlier test of the suite may already have autoloaded the kernel expAudit,
+     * and then the recording stub can no longer be defined.
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testKernelEventCarriesTheCorrelationOfTheCall(): void
     {
         self::defineAuditStub();

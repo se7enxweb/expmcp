@@ -39,6 +39,15 @@ final class ExpMcpPrincipalScopeTest extends TestCase
         self::assertFalse(self::allows($p, 'exp_role_write'));
     }
 
+    public function testWorkflowInstanceWriteToolFollowsTheProfiles(): void
+    {
+        $tool = 'exp_workflow_instance_write';
+        self::assertFalse(self::allows(self::principal(['core']), $tool, true));
+        self::assertFalse(self::allows(self::principal(['system']), $tool, true));
+        self::assertTrue(self::allows(self::principal(['content']), $tool, true));
+        self::assertFalse(self::allows(self::principal(['content']), $tool, true, false), 'the write rule still applies');
+    }
+
     public function testScopeAllIsBoundedOnlyByTheRegisteredTools(): void
     {
         // the profile "all" matches every name; the registry decides what exists

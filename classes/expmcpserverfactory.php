@@ -152,7 +152,7 @@ class expMcpServerFactory
 
         $builder = Server::builder()
             ->setServerInfo( $this->setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-                             $this->setting( 'ServerSettings', 'Version', '8.0.0' ) )
+                             $this->setting( 'ServerSettings', 'Version', '8.2.0' ) )
             ->setCapabilities( new ServerCapabilities(
                 tools: true,
                 toolsListChanged: false,
@@ -993,6 +993,23 @@ class expMcpServerFactory
             name: 'exp_workflow'
         );
 
+        $workflowInstanceTool = new expMcpWorkflowInstanceTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                ?string $action = null,
+                ?string $identifier = null,
+                ?int $object_id = null,
+                ?int $node_id = null,
+                ?string $instance = null,
+                ?int $limit = null,
+                ?int $offset = null
+            ) use ( $workflowInstanceTool, $answer ) {
+                return $answer( $workflowInstanceTool->run( $action, $identifier, $object_id, $node_id, $instance, $limit, $offset ) );
+            },
+            name: 'exp_workflow_instance'
+        );
+
         $cronjobTool = new expMcpCronjobTool( ...$args );
         $this->addTool(
             $builder,
@@ -1575,6 +1592,23 @@ class expMcpServerFactory
                                                        $limit, $offset, $document_id, $confirm_count, $confirm ) );
             },
             name: 'exp_index_write'
+        );
+
+        // Fire or vote on a workflow transition (extension expworkflow).
+        $workflowInstanceWrite = new expMcpWorkflowInstanceWriteTool( ...$args );
+        $this->addTool(
+            $builder,
+            static fn( Closure $answer ) => static function (
+                string $action,
+                string $instance,
+                string $transition,
+                string $stage,
+                int $seen_modified,
+                ?string $comment = null
+            ) use ( $workflowInstanceWrite, $answer ) {
+                return $answer( $workflowInstanceWrite->run( $action, $instance, $transition, $stage, $seen_modified, $comment ) );
+            },
+            name: 'exp_workflow_instance_write'
         );
     }
 

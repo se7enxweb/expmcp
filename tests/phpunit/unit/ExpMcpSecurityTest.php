@@ -197,7 +197,8 @@ final class ExpMcpSecurityTest extends TestCase
                                  array $allowedOrigins, string $method): void
     {
         $this->requireSdk();
-        $refusal = expMcpHttpGate::refusal($host, $origin, $authorization, ['localhost', '127.0.0.1', '[::1]'], $token, $allowedOrigins, $method);
+        // Host and Origin are the subject here, so a caller without a token is admitted (AllowAnonymousHttp=true).
+        $refusal = expMcpHttpGate::refusal($host, $origin, $authorization, ['localhost', '127.0.0.1', '[::1]'], $token, $allowedOrigins, $method, null, true);
         self::assertSame($status, $refusal['status'] ?? null);
     }
 
@@ -217,7 +218,7 @@ final class ExpMcpSecurityTest extends TestCase
         yield 'no policy' => ['Bearer expmcp_nopolicy', '', 403, false];
         yield 'shared token still passes' => ['Bearer s3cr3t', 's3cr3t', null, false];
         yield 'other bearer, no shared token' => ['Bearer whatever', '', 401, true];
-        yield 'no bearer, no shared token (legacy)' => [null, '', null, false];
+        yield 'no bearer, no shared token: refused by default' => [null, '', 401, true];
         yield 'no bearer, shared token set' => [null, 's3cr3t', 401, true];
     }
 
@@ -244,9 +245,24 @@ final class ExpMcpSecurityTest extends TestCase
         $req = new \GuzzleHttp\Psr7\ServerRequest('POST', 'http://localhost/mcp', ['Host' => 'localhost', 'Authorization' => 'Bearer s3cr3t']);
         self::assertNull($gate->check($req));
         self::assertSame(expMcpPrincipal::KIND_SHARED, $gate->principal()->kind());
-        $open = new expMcpHttpGate(['localhost'], '', [], '/mcp', $f, $f, new Psr\Log\NullLogger());
+        $open = new expMcpHttpGate(['localhost'], '', [], '/mcp', $f, $f, new Psr\Log\NullLogger(), null, [], true);
         self::assertNull($open->check(new \GuzzleHttp\Psr7\ServerRequest('POST', 'http://localhost/mcp', ['Host' => 'localhost'])));
         self::assertSame(expMcpPrincipal::KIND_LEGACY, $open->principal()->kind());
+    }
+
+    public function testAnonymousCallerIsAdmittedOnlyWhenAllowed(): void
+    {
+        $this->requireSdk();
+        $f = new \GuzzleHttp\Psr7\HttpFactory();
+        $req = new \GuzzleHttp\Psr7\ServerRequest('POST', 'http://localhost/mcp', ['Host' => 'localhost']);
+
+        $closed = new expMcpHttpGate(['localhost'], '', [], '/mcp', $f, $f, new Psr\Log\NullLogger());
+        $response = $closed->check($req);
+        self::assertNotNull($response);
+        self::assertSame(401, $response->getStatusCode());
+        self::assertNull($closed->principal());
+
+        self::assertNull(expMcpHttpGate::refusal('localhost:8080', null, null, ['localhost'], '', [], 'POST', null, true));
     }
 
     public function testAgentTokenWithoutVerifierIsRefused(): void

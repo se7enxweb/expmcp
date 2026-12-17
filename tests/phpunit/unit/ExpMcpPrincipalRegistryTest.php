@@ -119,6 +119,20 @@ final class ExpMcpPrincipalRegistryTest extends TestCase
         $decorated->getTool('exp_role_write');
     }
 
+    public function testWorkflowWriteToolIsUnregisteredForATokenOutsideItsProfile(): void
+    {
+        $names = ['exp_workflow_instance', 'exp_workflow_instance_write'];
+        $decorated = $this->decorated(self::innerRegistry($names), ['exp_workflow_instance_write']);
+
+        $this->setCurrent(self::scoped(['core']));
+        self::assertFalse($decorated->hasTool('exp_workflow_instance_write'));
+        self::assertFalse($decorated->hasTool('exp_workflow_instance'));
+
+        $this->setCurrent(self::scoped(['content']));
+        self::assertTrue($decorated->hasTool('exp_workflow_instance_write'));
+        self::assertTrue($decorated->hasTool('exp_workflow_instance'));
+    }
+
     public function testListIsFilteredForAScopeAndCompleteForLegacy(): void
     {
         $names = ['exp_system_info', 'exp_ini_resolve', 'exp_role_write', 'exp_trash_write'];

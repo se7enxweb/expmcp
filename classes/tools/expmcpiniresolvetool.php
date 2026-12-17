@@ -23,6 +23,9 @@
  */
 class expMcpIniResolveTool extends expMcpToolBase
 {
+    /** A bare INI file name; the first character excludes "." so "..ini" and hidden files do not pass. */
+    const FILE_NAME_PATTERN = '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.ini$';
+
     /** Include nesting limit of the replay, as eZINI::INCLUDE_MAX_DEPTH. */
     const INCLUDE_MAX_DEPTH = 16;
 
@@ -52,7 +55,9 @@ class expMcpIniResolveTool extends expMcpToolBase
                 'file' => array(
                     'type'        => 'string',
                     'description' => 'INI file name, e.g. "site.ini", "override.ini", "ezfind.ini". '
-                                   . 'Files provided by an extension resolve as well as those under settings/.',
+                                   . 'Files provided by an extension resolve as well as those under settings/. '
+                                   . 'A bare name only: no directory, no path.',
+                    'pattern'     => self::FILE_NAME_PATTERN,
                 ),
                 'block' => array(
                     'type'        => 'string',
@@ -81,6 +86,16 @@ class expMcpIniResolveTool extends expMcpToolBase
         $target = ( $siteAccess === null || $siteAccess === '' ) ? $this->siteAccess : (string)$siteAccess;
 
         return $this->guard( function () use ( $file, $block, $setting, $target ) {
+            // The kernel joins the name to settings/ and every extension's settings/, so a path in it
+            // would read any INI-shaped file outside the installation's settings ("../.git/config").
+            if ( !is_string( $file ) || preg_match( '/' . self::FILE_NAME_PATTERN . '/D', $file ) !== 1 )
+            {
+                return array(
+                    'error' => 'The file argument is not an INI file name: give a bare name such as "site.ini", '
+                             . 'without a directory.',
+                );
+            }
+
             $unknown = $this->rejectUnknownSiteAccess( $target );
             if ( $unknown !== null )
             {

@@ -175,5 +175,7 @@ return array(
     'expMcpUrlTool'                   => 'extension/expmcp/classes/tools/expmcpurltool.php',
     'expMcpUrlWriteTool'              => 'extension/expmcp/classes/tools/expmcpurlwritetool.php',
     'expMcpUserTool'                  => 'extension/expmcp/classes/tools/expmcpusertool.php',
+    'expMcpWorkflowInstanceTool'      => 'extension/expmcp/classes/tools/expmcpworkflowinstancetool.php',
+    'expMcpWorkflowInstanceWriteTool' => 'extension/expmcp/classes/tools/expmcpworkflowinstancewritetool.php',
     'expMcpWorkflowTool'              => 'extension/expmcp/classes/tools/expmcpworkflowtool.php',
 );

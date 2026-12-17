@@ -348,9 +348,12 @@ closes this in three steps:
      `[TransportSettings] HttpToken` (compared in constant time). With it set,
      a request without a bearer header is refused too. The shared token
      identifies no user and never writes;
-   - with no `HttpToken` set, a request without any token is admitted as a
-     read-only legacy caller. A malformed `Authorization` header is always
-     refused.
+   - a request without any token is refused with **401**, unless
+     `[TransportSettings] AllowAnonymousHttp=true` (default `false`) admits
+     it as a read-only legacy caller while `HttpToken` is empty. With that
+     switch on, every process on the machine can call the read tools, so it
+     is for a single-user workstation only. A malformed `Authorization`
+     header is always refused.
 
    A CORS preflight (`OPTIONS`) is answered by
    the gate itself, with **204**, only for a listed origin and without the
@@ -427,8 +430,8 @@ and answers 404 until switched on, and also 404 on a siteaccess that is not on
 - **A per-agent token is always required.** A request without a bearer token,
   with a malformed one or with an unknown one is refused with 401 and
   `WWW-Authenticate: Bearer`; refused tokens go to the audit trail. The
-  legacy caller of the listener (no token while `HttpToken` is empty) does not
-  exist here.
+  legacy caller of the listener (`AllowAnonymousHttp=true`) does not exist
+  here.
 - **No shared token.** `[TransportSettings] HttpToken` is never accepted; a
   bearer that does not start with `expmcp_` is refused. The token is read from
   the `Authorization` header only, never from the query string.
@@ -509,7 +512,9 @@ for the MCP paths, and a ban for a client that keeps running into a budget.
 - **`exp_system_info`** reports the absolute installation root and the
   database name (not credentials).
 - **`exp_ini_resolve`** can read any INI setting of the siteaccess, which
-  includes the database settings. Keep secrets out of INI files where you
+  includes the database settings. It takes a bare file name only
+  (`site.ini`, never a path): before 8.2.0 a name such as `../.git/config`
+  read INI-shaped files outside the settings directories. Keep secrets out of INI files where you
   can (environment or a file outside the settings tree), and remember that
   anything an agent reads goes into its context.
 
@@ -598,6 +603,34 @@ for the MCP paths, and a ban for a client that keeps running into a budget.
   own events (content.node.move, access.role.assign, content.job.create ...).
 - **Not offered**: role removal, section or state group administration, schema or INI changes. Use the
   administration interface for those.
+
+## Workflow instance tools
+
+`exp_workflow_instance` reads and `exp_workflow_instance_write` fires or votes on the transitions of the extension
+expworkflow. The write tool exists only in the profiles `content` and `all`, behind [the write gate](#the-write-gate),
+and needs the policy `expworkflow/transition` for the acting user (the write account over stdio, the token's user over HTTP).
+
+**Separation of duties is the policy's job.** Over stdio every agent acts as the single write account, so all of
+them are one voter: a quorum of two cannot be reached by two agents, and the engine's "already voted" refusal
+applies to that one account. The tool adds no rule of its own. Where a workflow needs two different people, give the
+acting user a policy that does not cover that transition, or let the people vote in the administration interface;
+do not rely on several agents standing for several people. Over HTTP the token's user is the voter (see
+[Writes over HTTP](#writes-over-http)).
+
+**Stale reads are refused strictly.** The write call carries the `stage` and the `seen_modified` value of the last
+read. Any change to the instance since then refuses the call with `outdated`, so a second voter has to read the
+status again before voting.
+
+**The read identity.** The user-dependent reads (status, history, transitions) run as the read identity: the token's
+user, else `[Services] ServiceUserLogin`, else the anonymous user, with which transitions is empty and status mostly
+answers not found. Whether the content object may be read is decided with the same identity. An instance of content that
+identity may not read is answered exactly like an id that does not exist, so the tool is no way to find out which
+ids are in use. The write tool applies the same rule with the acting user. Users in the history are ids, never
+logins, names or addresses.
+
+**Comments.** History comments are redacted (including e-mail addresses) and cut at 500 characters. The comment of
+a write call is stored redacted in the started (or refused) audit entry, never in the completed one. Every answer names the
+siteaccess it was read on and says that no other one was looked at (`siteaccess`, `not_looked_at`).
 
 ## Read identity
 

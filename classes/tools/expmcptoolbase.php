@@ -659,6 +659,7 @@ abstract class expMcpToolBase
         'accessreport'      => array( 'class' => 'expContentAccessReport', 'extension' => null, 'label' => 'the kernel class expContentAccessReport' ),
         'fileconsistency'   => array( 'class' => 'expFileConsistencyReport', 'extension' => null, 'label' => 'the kernel class expFileConsistencyReport' ),
         'schemaconsistency' => array( 'class' => 'expSchemaConsistencyReport', 'extension' => null, 'label' => 'the kernel class expSchemaConsistencyReport' ),
+        'expworkflow'       => array( 'class' => 'expWorkflowEngine', 'extension' => 'expworkflow', 'label' => 'the extension expworkflow' ),
     );
 
     /**

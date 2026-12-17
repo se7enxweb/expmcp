@@ -50,6 +50,39 @@ final class ExpMcpToolSelectionTest extends TestCase
         self::assertTrue($selection->isActive('exp_svc_node_children'));
     }
 
+    public function testWorkflowInstanceToolsAreInTheTable(): void
+    {
+        self::assertTrue(expMcpToolTable::has('exp_workflow_instance'));
+        self::assertTrue(expMcpToolTable::has('exp_workflow_instance_write'));
+        self::assertFalse(expMcpToolTable::isWrite('exp_workflow_instance'));
+        self::assertTrue(expMcpToolTable::isWrite('exp_workflow_instance_write'));
+        foreach (['exp_workflow_instance', 'exp_workflow_instance_write'] as $name) {
+            self::assertSame('expworkflow', expMcpToolTable::entry($name)['feature']);
+        }
+        $annotations = expMcpToolTable::annotations('exp_workflow_instance_write');
+        self::assertFalse($annotations['readOnlyHint']);
+        self::assertFalse($annotations['destructiveHint']);
+        self::assertFalse($annotations['idempotentHint']);
+        self::assertTrue(expMcpToolTable::annotations('exp_workflow_instance')['readOnlyHint']);
+    }
+
+    public function testContentProfileCarriesTheWorkflowInstanceTools(): void
+    {
+        $tools = ['exp_workflow_instance', 'exp_workflow_instance_write'];
+        foreach (['content', 'all'] as $profile) {
+            $selection = new expMcpToolSelection(ExpMcpTestSupport::ini(), $profile);
+            foreach ($tools as $tool) {
+                self::assertTrue($selection->isActive($tool), "{$profile} selects {$tool}");
+            }
+        }
+        foreach (['core', 'system', 'users', 'shop', 'services'] as $profile) {
+            $selection = new expMcpToolSelection(ExpMcpTestSupport::ini(), $profile);
+            foreach ($tools as $tool) {
+                self::assertFalse($selection->isActive($tool), "{$profile} does not select {$tool}");
+            }
+        }
+    }
+
     public function testDisabledWinsOverProfileAndEnabled(): void
     {
         $ini = ExpMcpTestSupport::ini(['Tools' => ['Enabled' => ['exp_render', 'exp_cronjob'], 'Disabled' => ['exp_render', 'exp_url*']]]);

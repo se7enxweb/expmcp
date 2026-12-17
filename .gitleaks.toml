@@ -1,0 +1,14 @@
+# Default rules, plus one allowlist: the redaction tests plant fake secrets on purpose,
+# to prove that expmcp removes them from answers and logs. None of them is a real credential.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake secrets planted by the redaction tests"
+paths = [
+  '''^tests/phpunit/unit/ExpMcpLoggerRedactionTest\.php$''',
+  '''^tests/phpunit/unit/ExpMcpRedactionCoverageTest\.php$''',
+  '''^tests/phpunit/unit/ExpMcpRedactorTest\.php$''',
+  '''^tests/phpunit/unit/ExpMcpStdioTokenTest\.php$''',
+  '''^tests/phpunit/unit/ExpMcpToolRedactionTest\.php$''',
+]
