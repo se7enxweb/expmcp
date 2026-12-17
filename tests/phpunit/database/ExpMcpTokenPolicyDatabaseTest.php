@@ -147,6 +147,22 @@ class ExpMcpTokenPolicyDatabaseTest extends expMcpDatabaseTestCase
         self::assertSame( array(), $this->failures );
     }
 
+    public function testTokenOutsideTheProfileDoesNotReachTheWorkflowWriteTool(): void
+    {
+        $decide = expMcpPrincipal::profileDecider( eZINI::instance( 'expmcp.ini' ) );
+        $tool = 'exp_workflow_instance_write';
+
+        $this->assignRole( 'core only', array( array( 'Profile' => array( 'core' ) ) ) );
+        $outside = $this->service()->verify( $this->agentToken(), 'stdio' );
+        self::assertFalse( $outside->allowsTool( $tool, true, true, $decide ) );
+
+        $this->assignRole( 'content', array( array( 'Profile' => array( 'content' ) ) ) );
+        $this->forgetAccess();
+        // Both roles are assigned now: the policies are united, so the profile content opens the tool.
+        $inside = $this->service()->verify( $this->agentToken(), 'stdio' );
+        self::assertTrue( $inside->allowsTool( $tool, true, true, $decide ) );
+    }
+
     public function testSeveralLimitedPoliciesAreUnited(): void
     {
         $this->assignRole( 'two policies', array(

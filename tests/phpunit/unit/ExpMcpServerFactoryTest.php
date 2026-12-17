@@ -101,6 +101,55 @@ final class ExpMcpServerFactoryTest extends TestCase
         }
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function testWorkflowInstanceToolsAreNotRegisteredWithoutExpworkflow(): void
+    {
+        // The extension is not active for this siteaccess (this process only).
+        if (!class_exists('eZExtension', false)) {
+            eval('class eZExtension { public static function activeExtensions() { return array(); } }');
+        }
+        $open = ['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w']];
+        [$factory, $tools] = $this->build($open, true, 'all');
+        foreach (['exp_workflow_instance', 'exp_workflow_instance_write'] as $name) {
+            self::assertArrayNotHasKey($name, $tools);
+            $missing = expMcpToolTable::missingFeature($name);
+            self::assertNotNull($missing);
+            self::assertStringContainsString('the extension expworkflow', $missing);
+            self::assertSame($missing, $factory->toolReport()['not_registered'][$name]);
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function testWorkflowInstanceWriteToolNeedsTheGate(): void
+    {
+        // The part is provided here, in this process only.
+        if (!class_exists('expWorkflowEngine')) {
+            eval('class expWorkflowEngine {}');
+        }
+        [$factory, $tools] = $this->build([], false, 'all');
+
+        self::assertArrayHasKey('exp_workflow_instance', $tools);
+        self::assertArrayNotHasKey('exp_workflow_instance_write', $tools);
+        self::assertStringStartsWith('write gate closed', $factory->toolReport()['not_registered']['exp_workflow_instance_write'] ?? '');
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function testWorkflowInstanceWriteToolIsInTheAuditedWriteSet(): void
+    {
+        if (!class_exists('expWorkflowEngine')) {
+            eval('class expWorkflowEngine {}');
+        }
+        $open = ['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w']];
+        [$factory, $tools] = $this->build($open, true, 'all');
+
+        self::assertArrayHasKey('exp_workflow_instance_write', $tools);
+        self::assertContains('exp_workflow_instance_write', $factory->writeToolNames());
+        self::assertNotContains('exp_workflow_instance', $factory->writeToolNames());
+    }
+
     public function testLegacyAliasesOfWriteToolsAreInTheWriteSet(): void
     {
         $open = ['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w'],

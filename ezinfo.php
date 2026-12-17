@@ -10,7 +10,7 @@ class expmcpInfo
     {
         return array(
             'Name'      => 'expmcp: MCP server for Exponential',
-            'Version'   => "8.0.0",
+            'Version'   => "8.2.0",
             'Copyright' => "Copyright CJW Network - Coolscreen.de, JAC Systeme GmbH, Webmanufaktur and Exponential Foundation. All rights reserved.",
             'License'   => "GNU General Public License v2.0 (or any later version)",
             'Info_url'  => 'https://github.com/cjw-network/expmcp',

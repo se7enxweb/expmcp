@@ -36,6 +36,7 @@
         "exp_cache_info": { "mode": "read_only", "required": [] },
         "exp_search": { "mode": "read_only", "required": ["text"] },
         "exp_workflow": { "mode": "read_only", "required": [] },
+        "exp_workflow_instance": { "mode": "read_only", "required": [] },
         "exp_cronjob": { "mode": "read_only", "required": [] },
         "exp_catalog": { "mode": "read_only", "required": [] },
         "exp_template_inspect": { "mode": "read_only", "required": [] },
@@ -60,7 +61,8 @@
         "exp_section_write": { "mode": "write", "required": ["action"] },
         "exp_state_write": { "mode": "write", "required": ["action"] },
         "exp_index_check": { "mode": "read_only", "required": ["action"] },
-        "exp_index_write": { "mode": "write", "required": ["action"] }
+        "exp_index_write": { "mode": "write", "required": ["action"] },
+        "exp_workflow_instance_write": { "mode": "write", "required": ["action", "instance", "transition", "stage", "seen_modified"] }
     },
 
     "exclusions": {
@@ -78,7 +80,8 @@
         "exp_dataset_export": "Off by default ([Tools] Disabled[]), and with it registered every successful call reads a whole rule-file selection and writes a package file. Only the refusal while [Dataset] AllowExport is off is tested.",
         "exp_dataset_import": "Every successful call creates content, classes, roles and accounts in the database the probe runs against, and the tool is off unless [Dataset] AllowImport=true. Only refusals are tested.",
         "exp_section_write": "Every successful call creates, changes or deletes a section, and with it which Section-limited policies apply. Only refusals are tested.",
-        "exp_state_write": "Every successful call creates, changes or deletes an object state or state group. Only refusals are tested."
+        "exp_state_write": "Every successful call creates, changes or deletes an object state or state group. Only refusals are tested.",
+        "exp_workflow_instance_write": "Every successful call fires or votes on a workflow transition of a content object. Not exercised by the probe; refusals are covered by the unit and database tests."
     },
 
     "generated": {
@@ -1098,6 +1101,33 @@
                 "action": "workflow"
             },
             "error_contains": "needs workflow_id"
+        },
+        {
+            "name": "workflow instance tool lists the published definitions",
+            "tool": "exp_workflow_instance",
+            "arguments": {
+                "action": "definitions"
+            },
+            "expect_present": [
+                "definitions",
+                "siteaccess"
+            ]
+        },
+        {
+            "name": "workflow instance status needs object_id or node_id",
+            "tool": "exp_workflow_instance",
+            "arguments": {
+                "action": "status"
+            },
+            "error_contains": "needs object_id or node_id"
+        },
+        {
+            "name": "workflow instance history needs instance",
+            "tool": "exp_workflow_instance",
+            "arguments": {
+                "action": "history"
+            },
+            "error_contains": "needs instance"
         },
         {
             "name": "cronjob parts are listed",

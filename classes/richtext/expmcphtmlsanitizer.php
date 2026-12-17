@@ -263,6 +263,10 @@ class expMcpHtmlSanitizer
             return $out;
         }, $html );
 
+        // A "&" that starts no complete reference is literal text. libxml 2.9.13 keeps "&copy 2020" as written,
+        // later versions decode it, so the result would depend on the server's libxml.
+        $html = (string)preg_replace( '/&(?!#[0-9]+;|[A-Za-z][A-Za-z0-9]{1,31};)/', '&amp;', $html );
+
         $html = preg_replace( '/[\x{FDD0}-\x{FDEF}\x{FFFE}\x{FFFF}\x{1FFFE}\x{1FFFF}\x{2FFFE}\x{2FFFF}\x{3FFFE}\x{3FFFF}'
                             . '\x{4FFFE}\x{4FFFF}\x{5FFFE}\x{5FFFF}\x{6FFFE}\x{6FFFF}\x{7FFFE}\x{7FFFF}\x{8FFFE}\x{8FFFF}'
                             . '\x{9FFFE}\x{9FFFF}\x{AFFFE}\x{AFFFF}\x{BFFFE}\x{BFFFF}\x{CFFFE}\x{CFFFF}\x{DFFFE}\x{DFFFF}'

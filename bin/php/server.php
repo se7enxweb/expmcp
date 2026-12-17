@@ -384,16 +384,17 @@ function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Lo
             }
             $allowedOrigins = expMcpSettings::listSetting( $ini, 'TransportSettings', 'AllowedOrigins' );
             $token = trim( (string)expMcpSettings::value( $ini, 'TransportSettings', 'HttpToken', '' ) );
+            $allowAnonymous = expMcpSettings::value( $ini, 'TransportSettings', 'AllowAnonymousHttp', 'false' ) === 'true';
 
             $logger->info( 'HTTP transport', array(
                 'host' => $host, 'port' => $port, 'path' => $path,
                 'allowed_hosts' => implode( ', ', $allowedHosts ), 'allowed_origins' => implode( ', ', $allowedOrigins ),
                 'token' => $token !== '',
             ) );
-            if ( $token === '' )
+            if ( $token === '' && $allowAnonymous )
             {
-                $logger->warning( 'HTTP transport without [TransportSettings] HttpToken: requests without any token are still admitted as legacy callers, so every local process can call the tools' );
-                fwrite( STDERR, "expmcp: warning: HTTP transport without [TransportSettings] HttpToken; requests without a token are still admitted (legacy), so every local process can call the tools.\n" );
+                $logger->warning( 'HTTP transport with [TransportSettings] AllowAnonymousHttp=true: requests without any token are admitted as legacy callers, so every local process can call the tools' );
+                fwrite( STDERR, "expmcp: warning: [TransportSettings] AllowAnonymousHttp=true; requests without a token are admitted (legacy), so every local process can call the tools.\n" );
             }
             else
             {
@@ -414,7 +415,7 @@ function expmcp_make_transport( string $name, array $options, eZINI $ini, Psr\Lo
             {
                 return ( new expMcpTokenService() )->verify( $bearer, 'http' );
             };
-            $gate = new expMcpHttpGate( $allowedHosts, $token, $allowedOrigins, $path, $responseFactory, $streamFactory, $logger, $verify );
+            $gate = new expMcpHttpGate( $allowedHosts, $token, $allowedOrigins, $path, $responseFactory, $streamFactory, $logger, $verify, array(), $allowAnonymous );
 
             return new expMcpHttpTransport( $server, $gate, $host, $port, $path, $requestFactory, $responseFactory, $streamFactory, $logger, expMcpHttpTransport::READ_DEADLINE, (int)expMcpSettings::value( $ini, 'TransportSettings', 'HttpSessionTtlSeconds', '3600' ) );
 

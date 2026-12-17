@@ -1,5 +1,7 @@
 # Upgrading expmcp
 
+- [Upgrading from 8.1.0 to 8.2.0](#upgrading-from-810-to-820)
+- [Upgrading from 8.0.0 to 8.1.0](#upgrading-from-800-to-810)
 - [Upgrading from 7.1.0 to 8.0.0](#upgrading-from-710-to-800)
 - [Upgrading from 7.0.1 to 7.1.0](#upgrading-from-701-to-710)
 - [Upgrading from 6.3.0 to 7.0.1](#upgrading-from-630-to-701)
@@ -15,6 +17,35 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 8.1.0 to 8.2.0
+
+A security release. No schema change, no cronjob, no new dependency.
+
+1. Install the new files (they come with the CMS).
+2. Clear the caches: `rm -f var/cache/ini/*.php` and `php bin/php/ezcache.php --clear-all`.
+
+Two changes in behaviour:
+
+- `exp_ini_resolve` accepts a bare INI file name only (`site.ini`, `ezfind.ini`). A name with a directory or `..`
+  in it is refused. A client that passed a path (`override/site.ini`) passes the bare name instead; the tool still
+  resolves the file from every settings directory.
+- The HTTP listener refuses a request without any token (401). Before, with `[TransportSettings] HttpToken`
+  empty, such a request was admitted as a read-only legacy caller. Use a per-agent token
+  ([security.md](security.md#agent-tokens)); on a single-user workstation `[TransportSettings]
+  AllowAnonymousHttp=true` restores the old behaviour. stdio and the web endpoint are not affected.
+
+## Upgrading from 8.0.0 to 8.1.0
+
+Nothing to migrate: no schema change, no cronjob, no INI secret, no new dependency.
+
+1. Install the new files (they come with the CMS).
+2. Clear the caches: `rm -f var/cache/ini/*.php` and `php bin/php/ezcache.php --clear-all`.
+
+The two workflow instance tools appear in the profiles `content` and `all` where the extension expworkflow is
+active. A server with another profile, or without expworkflow, registers nothing new. A custom profile that should
+offer them lists `exp_workflow_instance` and `exp_workflow_instance_write` itself. To let the acting user (the write account over stdio) fire
+transitions, give it a policy on the module `expworkflow`, function `transition`.
 
 ## Upgrading from 7.1.0 to 8.0.0
 

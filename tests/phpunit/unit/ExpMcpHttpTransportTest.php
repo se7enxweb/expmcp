@@ -133,8 +133,8 @@ final class ExpMcpHttpTransportTest extends TestCase
         $this->withVerifier('');
         $response = $this->post(self::initialize(), [], '/mcp?token=expmcp_good');
         self::assertSame(0, $this->verifyCalls);
-        // No bearer and no shared token: legacy, as before; the query changed nothing.
-        self::assertSame(200, $response->getStatusCode());
+        // No bearer and no shared token: refused like any anonymous caller; the query changed nothing.
+        self::assertSame(401, $response->getStatusCode());
 
         $this->withVerifier(self::TOKEN);
         self::assertSame(401, $this->post(self::initialize(), [], '/mcp?token=' . self::TOKEN)->getStatusCode());

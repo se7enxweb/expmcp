@@ -15,15 +15,16 @@ transport serve the same read tools; writes over HTTP are open only to per-agent
 
 ## Status
 
-Version 8.0.0. **56 native tools** (40 read tools, two of them with side
-effects and off by default; 16 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
+Version 8.2.0. **58 native tools** (41 read tools, two of them with side
+effects and off by default; 17 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
 a client with a tool cap sees a fitting selection: `core` (the default, 28
 tools on a plain installation with the write gate open), `content`, `users`,
 `system`, `shop`, `services`, `all`. A tool whose optional part the
 installation lacks (`exp_access_check`, `exp_audit`, `exp_content_job`,
-`exp_content_job_write`, `exp_service`, `exp_service_write`) is not registered
+`exp_content_job_write`, `exp_service`, `exp_service_write`, `exp_index_check`, `exp_index_write`,
+`exp_workflow_instance`, `exp_workflow_instance_write`) is not registered
 at all; `exp_system_info` names it under `tools.not_registered` with the reason.
 Both transports verified end to end against a live kernel.
 
@@ -271,6 +272,9 @@ client takes the header depends on the client:
 
 ## Security
 
+Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md); the full model is in
+[doc/security.md](doc/security.md).
+
 ### The HTTP transport: off by default, gated when on
 
 The SDK's streamable HTTP transport by itself authenticates nobody, and its
@@ -293,9 +297,11 @@ expmcp therefore:
   every request needs `Authorization: Bearer <token>`, else **401**: an
   agent token (`expmcp_...`, verified against the token table and the
   user's `mcp/use` policy on every call) or, deprecated and read-only, the
-  shared `[TransportSettings] HttpToken` (compared in constant time). With
-  no `HttpToken` set, a request without any token is still admitted as a
-  read-only legacy caller, and the server warns on stderr and in the log.
+  shared `[TransportSettings] HttpToken` (compared in constant time). A
+  request without any token is refused too, unless
+  `[TransportSettings] AllowAnonymousHttp=true` admits it as a read-only
+  legacy caller (single-user workstations only; the server then warns on
+  stderr and in the log).
   The gate runs before the SDK reads the request, for both protocol eras;
 - answers with `Access-Control-Allow-Origin` set to the checked origin, not
   `*`;
@@ -528,6 +534,7 @@ need; `exp_render` and `exp_dataset_export` are switched off by the shipped
 | `exp_cache_info` | Caches with size on disk, OPcache and APCu state |
 | `exp_search` | The site search through `eZSearch::search()` as `content/search` runs it (no vector re-ranking), as the service account sees it; child documents searched and folded into their object (`collapse`), a `language` parameter, plain text normalised and capped at 10 words |
 | `exp_workflow` | Workflows, triggers, processes, pending actions, the publishing queue |
+| `exp_workflow_instance` | Workflow instances of the extension expworkflow: published definitions, the instances of a content object, their history and the transitions the read identity may fire (*needs* expworkflow; [example](doc/examples/workflow-instance.md)) |
 | `exp_cronjob` | Cronjob parts, last runs, stale content jobs |
 | `exp_catalog` | Datatypes, template operators and functions, workflow event types, image aliases, limitations |
 | `exp_template_inspect` | Overrides, a syntax check, the templates of a design |
@@ -618,6 +625,7 @@ Notes on behaviour that is easy to get wrong:
 | `exp_content_job_write` | `cancel` a content job (*needs* `expContentJob`) |
 | `exp_section_write` | Create (optionally with a free id), change and delete sections |
 | `exp_state_write` | Create (optionally with free ids), change and delete object state groups and states |
+| `exp_workflow_instance_write` | `transition`: fire or vote on a transition of a workflow instance, as the write account over stdio and the token's user over HTTP; policy `expworkflow/transition` (*needs* expworkflow); [example](doc/examples/workflow-instance.md) |
 | `exp_index_write` | `reindex` objects or a subtree, `remove_orphans` of a batch (dry run, then the confirmed count), `remove_document` by Solr id; policy `mcp/index` (*needs* ezfind) |
 | `exp_dataset_import` | Imports a dataset package in eight steps, only with `[Dataset] AllowImport=true` and a `*/*` write account |
 
@@ -765,7 +773,11 @@ php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --allow-writ
 php extension/expmcp/tests/probe_stdio.php --siteaccess=exponential --profile=all
 ```
 
-`--fail-on-skipped` is what the project's CI runs with. The unit suite has no
+In a checkout of expmcp on its own (`composer install`, then `vendor/bin/phpunit --no-coverage --bootstrap
+tests/phpunit/bootstrap.php tests/phpunit/unit`) the tests that need a kernel or the extension expworkflow are
+skipped; that is what this repository's CI runs.
+
+`--fail-on-skipped` is what the Exponential CI runs with. The unit suite has no
 skipped tests; a broken `vendor/` (missing `mcp/sdk` or a PSR-17
 implementation) would otherwise turn the SDK tests into silent skips and the
 run would still be green.
@@ -917,3 +929,7 @@ the admin module and expired dataset export runs, and runs the self-test. Option
 | [doc/troubleshooting.md](doc/troubleshooting.md) | Common problems and their fixes |
 | [doc/upgrading.md](doc/upgrading.md) | Upgrading between versions, from ezmcp 0.2.0 on: what changed and the steps |
 | [doc/changelog/](doc/changelog/) | Changes per version |
+
+## License
+
+GNU General Public License, version 2 or (at your option) any later version; see [LICENSE](LICENSE).

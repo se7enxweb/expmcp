@@ -1,7 +1,7 @@
 # Tool reference
 
-expmcp 8.0.0 has **56 native tools**: 40 read tools (two of them, `exp_render` and
-`exp_dataset_export`, with side effects and off by default) and 16 write tools that exist only
+expmcp 8.2.0 has **58 native tools**: 41 read tools (two of them, `exp_render` and
+`exp_dataset_export`, with side effects and off by default) and 17 write tools that exist only
 when the write gate is open (see [security.md](security.md#the-write-gate)). Where the extension expservices
 is active and `[Services] Enabled=true`, it adds **one generated tool per remote
 service** (`exp_svc_<domain>_<method>`; 838 read and 305 write services on a full
@@ -204,6 +204,7 @@ call them with `{}`.
 | [`exp_cache_info`](#exp_cache_info) | Cache information | The caches, their size on disk, OPcache and APCu state |
 | [`exp_search`](#exp_search) | Search content | The site search, as [Services] ServiceUserLogin sees it |
 | [`exp_workflow`](#exp_workflow) | Workflows and processes | Workflows, triggers, processes, pending actions, collaboration, the publishing queue |
+| [`exp_workflow_instance`](#exp_workflow_instance) | Workflow instances and history | The workflows of the extension expworkflow, the instances of a content object, their history and the transitions the read identity may fire (needs expworkflow; firing is [`exp_workflow_instance_write`](#exp_workflow_instance_write)) |
 | [`exp_cronjob`](#exp_cronjob) | Cronjob parts | Cronjob parts and their scripts, the last runs, stale content jobs |
 | [`exp_catalog`](#exp_catalog) | Datatypes, operators and functions | Datatypes, template operators and functions, workflow event types, image aliases, policy limitations |
 | [`exp_template_inspect`](#exp_template_inspect) | Inspect templates and overrides | Template overrides, a syntax check of a template, the templates of a design |
@@ -1119,6 +1120,41 @@ Output:
 
 Errors: `workflow` without `workflow_id`, an unknown workflow, an unknown action (with `available`).
 
+### exp_workflow_instance
+
+The workflow instances of the extension expworkflow: which stage a content object is in, who voted, what the
+next transitions are. Registered only where expworkflow is active for the siteaccess, in the profiles `content`
+and `all`. The kernel's own workflow processes and the publishing queue are [`exp_workflow`](#exp_workflow).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `action` | string | no | `definitions`, `status` (default), `history`, `transitions` |
+| `identifier` | string | no | `definitions`: only this workflow |
+| `object_id`, `node_id` | integer | no | `status`: the content object, or the node of it |
+| `instance` | string | no | `history`, `transitions`: the instance (uuid) |
+| `limit`, `offset` | integer | no | `history`: paging; `limit` defaults to 25 and is capped at 200 (`[ToolSettings] DefaultLimit`, `MaxLimit`), a capped value is reported in the answer |
+
+Output (every answer, errors included, carries `siteaccess` and `not_looked_at`: only this siteaccess's
+instances were read, no other siteaccess or database):
+
+- `definitions`: per workflow its `identifier`, `name`, newest published `version`, `stages` and the transitions
+  fired by a person (`id`, `name`, `from`, `to`, `comment_required`, `vote`: `{min}` for a quorum or `veto`).
+  Action parameters and hooks of a definition are not returned.
+- `status`: `found`, `object_id` and the `instances` of the object (the running ones and the newest ended ones)
+  with `stage`, `status`, the votes cast and needed per transition, reviewer ids and the `modified` value that
+  [`exp_workflow_instance_write`](#exp_workflow_instance_write) takes as `seen_modified`. An object without an
+  instance answers `found: true` with a message.
+- `history`: a page of entries (`kind`, `from`, `to`, `transition`, `user_id`, `comment`, `time`). Users appear as
+  ids only, never as login, name or address. Comments are redacted and cut at 500 characters.
+- `transitions`: the transitions the read identity may fire now, from the engine's own check with that
+  identity's access, roles and facts of the object.
+
+An unknown instance or object and one the read identity may not read give the same answer, so the tool does not
+confirm that an id exists ([security.md](security.md#workflow-instance-tools)). Errors: `status` without an id,
+`history` and `transitions` without `instance`, an unknown action (with `available`).
+
+A worked session with both tools is in [examples/workflow-instance.md](examples/workflow-instance.md).
+
 ### exp_cronjob
 
 Cronjob parts as `cronjob.ini` defines them. Runs nothing.
@@ -1563,6 +1599,7 @@ from itself or its groups (`exp_role_write`).
 | [`exp_state_write`](#exp_state_write) | Create, change or delete object states | yes | no | `create_group` / `create_state` / `update` / `delete` object state groups and states |
 | [`exp_dataset_import`](#exp_dataset_import) | Import a dataset package | yes | yes | Imports a dataset package in eight steps; off unless `[Dataset] AllowImport=true` |
 | [`exp_index_write`](#exp_index_write) | Reindex objects or remove orphan index documents | yes | no | `reindex` objects or a subtree, `remove_orphans` of a batch (dry run, then confirmed count), `remove_document` by Solr id; policy `mcp/index` (needs ezfind) |
+| [`exp_workflow_instance_write`](#exp_workflow_instance_write) | Fire or vote on a workflow transition | no | no | `transition` on one instance of expworkflow, as the write account over stdio and the token's user over HTTP; policy `expworkflow/transition` (needs expworkflow) |
 | [`exp_service_write`](#exp_service_write) | Remote services (write) | yes | no | One allowlisted write service of expservices (not registered without expservices) |
 
 "Destructive" and "Idempotent" are the MCP annotations `destructiveHint` and
@@ -2590,6 +2627,40 @@ in-process bridge; both refuse there.
 
 The tool never writes into another core: the core is the one of `[SolrBase] SearchServerURI` for the
 siteaccess the server runs under.
+
+### exp_workflow_instance_write
+
+Fires or votes on one transition of a workflow instance of expworkflow, as the acting user: the write account over
+stdio, the token's user over HTTP. Registered behind the
+write gate and only where expworkflow is active, in the profiles `content` and `all`. Needs the policy
+**`expworkflow/transition`** for the acting user. Read the instance with
+[`exp_workflow_instance`](#exp_workflow_instance) first: `status` gives the stage and the `modified` value,
+`transitions` the choices.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `action` | string | yes | `transition` |
+| `instance` | string | yes | The instance (uuid) |
+| `transition` | string | yes | The transition id |
+| `stage` | string | yes | The stage the instance is in, as read |
+| `seen_modified` | integer | yes | The `modified` value of the instance, as read |
+| `comment` | string | no | At most 2000 characters; some transitions require one |
+
+The tool checks, in this order: the write gate, the policy, read access of the acting user to the content, then
+that `stage` and `seen_modified` are still current (strictly: any change since the read refuses, so a second voter
+reads the status again), and then the engine decides permission limitations, comment, quorum and veto. The engine
+acts for the acting user, never for a user the caller names.
+
+The answer is `performed: true` with `outcome` `fired` (the new `stage` and `modified`) or `voted` (`votes`,
+`needed`). A refusal is `performed: false` with a `code` (`invalid`, `write_account`, `no_policy`, `not_found`,
+`outdated`, or the engine's reason such as `comment_required`, `permission`, `already_voted`) and a sentence. An
+unknown `action` is not a refusal with a code but an error answer, `Unknown action '<action>'.`, with `available`
+listing the valid actions (`transition`). Every answer carries `siteaccess` and `not_looked_at`.
+
+Every call writes a started audit entry before it runs; the comment is stored redacted in the started (or refused) entry, never in the completed one. The completed entry names the
+instance, transition, stage and outcome. Over stdio every agent acts as the one write account and
+so counts as one voter; [security.md](security.md#workflow-instance-tools) says what that means for a vote by
+several people.
 
 ## Generated service tools
 

@@ -81,7 +81,9 @@ final class ExpMcpRadRegistriesTest extends TestCase
             $this->assertNotSame('', $block['Title'] ?? '', "Title of $key");
             $this->assertNotSame('', $block['Description'] ?? '', "Description of $key");
             $this->assertSame('extension/mcp/rad', $block['TranslationContext'] ?? null, "Context of $key");
-            $this->assertFileExists(dirname(__DIR__, 5) . '/' . $block['Doc'], "Doc of $key");
+            // Doc is relative to the installation root; resolve it in the package so the test also runs outside one.
+            $doc = preg_replace('#^extension/expmcp/#', '', (string) ($block['Doc'] ?? ''));
+            $this->assertFileExists(dirname(__DIR__, 3) . '/' . $doc, "Doc of $key");
         }
     }
 

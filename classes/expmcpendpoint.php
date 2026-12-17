@@ -106,7 +106,9 @@ final class expMcpEndpoint
             $this->streams,
             $this->logger,
             $this->verify,
-            array( 'entry' => 'endpoint' )
+            array( 'entry' => 'endpoint' ),
+            // The endpoint refuses a caller without an agent token itself, after the gate (step 3).
+            true
         );
         $this->gate = $gate;
 

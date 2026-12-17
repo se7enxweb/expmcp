@@ -3,7 +3,7 @@
 [ServerSettings]
 # Reported to the MCP client during the initialize handshake.
 Name=exponential-expmcp
-Version=8.0.0
+Version=8.2.0
 
 # How long an idle session of the stdio transport lives, in seconds.
 # Default 30 days.
@@ -51,6 +51,10 @@ AllowedOrigins[]
 # and open writes over HTTP. Empty: no shared token is asked for. If set, put
 # it in settings/override or a secrets extension, not here.
 HttpToken=
+# A request that sends no token at all, while HttpToken is empty, is refused
+# (401). true admits it as a legacy caller with the read tools: then every
+# process on the machine can call them. Only for a single-user workstation.
+AllowAnonymousHttp=false
 
 # The MCP specification prohibits binding 0.0.0.0.
 # For remote access, keep this on loopback and put a reverse proxy in front
@@ -279,7 +283,7 @@ Tools[]=exp_index_check
 Patterns[]
 
 [ToolProfile_content]
-Description=Content work: the native content, location, URL and metadata tools with their write tools, the search index check and repair, and the generated services of the domains node, object, version, urlalias, location, relation and translation.
+Description=Content work: the native content, location, URL and metadata tools with their write tools, the search index check and repair, the workflow instance tools (read, and firing or voting on a transition), and the generated services of the domains node, object, version, urlalias, location, relation and translation.
 Tools[]
 Tools[]=exp_system_info
 Tools[]=exp_class_list
@@ -304,6 +308,8 @@ Tools[]=exp_content_meta_write
 Tools[]=exp_url_write
 Tools[]=exp_index_check
 Tools[]=exp_index_write
+Tools[]=exp_workflow_instance
+Tools[]=exp_workflow_instance_write
 Patterns[]
 Patterns[]=exp_svc_node_*
 Patterns[]=exp_svc_object_*

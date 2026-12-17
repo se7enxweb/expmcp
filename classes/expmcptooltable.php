@@ -65,6 +65,8 @@ class expMcpToolTable
         'exp_cache_info'        => array( 'class' => 'expMcpCacheInfoTool', 'title' => 'Cache information' ),
         'exp_search'            => array( 'class' => 'expMcpSearchTool', 'title' => 'Search content' ),
         'exp_workflow'          => array( 'class' => 'expMcpWorkflowTool', 'title' => 'Workflows and processes' ),
+        'exp_workflow_instance' => array( 'class' => 'expMcpWorkflowInstanceTool', 'title' => 'Workflow instances and history',
+                                          'feature' => 'expworkflow' ),
         'exp_cronjob'           => array( 'class' => 'expMcpCronjobTool', 'title' => 'Cronjob parts' ),
         'exp_catalog'           => array( 'class' => 'expMcpCatalogTool', 'title' => 'Datatypes, operators and functions' ),
         'exp_template_inspect'  => array( 'class' => 'expMcpTemplateInspectTool', 'title' => 'Inspect templates and overrides' ),
@@ -127,6 +129,9 @@ class expMcpToolTable
         'exp_index_write'        => array( 'class' => 'expMcpIndexTool', 'description' => 'writeDescription', 'schema' => 'writeInputSchema',
                                            'title' => 'Reindex objects or remove orphan index documents', 'write' => true,
                                            'destructive' => true, 'idempotent' => false, 'feature' => 'solr' ),
+        'exp_workflow_instance_write'
+                                 => array( 'class' => 'expMcpWorkflowInstanceWriteTool', 'title' => 'Fire or vote on a workflow transition',
+                                           'write' => true, 'destructive' => false, 'idempotent' => false, 'feature' => 'expworkflow' ),
     );
 
     /**

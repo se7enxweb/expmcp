@@ -83,6 +83,60 @@ final class ExpMcpWriteAheadTest extends TestCase
         self::assertSame($store->rows[0]['correlation'], $store->rows[1]['correlation']);
     }
 
+    public function testWorkflowInstanceWriteToolIsAudited(): void
+    {
+        self::assertContains('exp_workflow_instance_write', expMcpToolTable::writeNames());
+        self::assertNotContains('exp_workflow_instance', expMcpToolTable::writeNames());
+
+        $store = self::store();
+        $state = new stdClass();
+        $state->runs = 0;
+        $state->rowsSeenByTool = null;
+        $inner = new class($state, $store) implements ReferenceHandlerInterface {
+            public function __construct(private object $state, private ExpMcpWriteAheadStore $store) {}
+            public function handle(ElementReference $reference, array $arguments): mixed
+            {
+                $this->state->runs++;
+                $this->state->rowsSeenByTool = $this->store->rows;
+                $this->store->noteAction('workflow.transition', ['instance' => 'u1', 'transition' => 't1', 'stage' => 's1']);
+                return ['ok' => true];
+            }
+        };
+        $handler = new expMcpReferenceHandler(new ExpMcpWriteAheadLogger(), $inner, null, null, $store, expMcpToolTable::writeNames(), true);
+
+        $result = $handler->handle(self::reference('exp_workflow_instance_write'), ['action' => 'transition']);
+
+        self::assertFalse($result->isError);
+        self::assertCount(1, $state->rowsSeenByTool, 'the started row exists before the tool runs');
+        self::assertSame('exp_workflow_instance_write', $state->rowsSeenByTool[0]['tool']);
+        self::assertSame(expMcpAuditStore::PHASE_STARTED, $state->rowsSeenByTool[0]['phase']);
+        self::assertSame('workflow.transition', $store->rows[1]['action']);
+        self::assertSame(expMcpAuditStore::PHASE_DONE, $store->rows[1]['phase']);
+    }
+
+    public function testWorkflowInstanceWriteToolDoesNotRunWithoutAnAuditEntry(): void
+    {
+        $store = self::store();
+        $store->failPhases = [expMcpAuditStore::PHASE_STARTED];
+        $state = new stdClass();
+        $state->runs = 0;
+        $inner = new class($state) implements ReferenceHandlerInterface {
+            public function __construct(private object $state) {}
+            public function handle(ElementReference $reference, array $arguments): mixed
+            {
+                $this->state->runs++;
+                return ['ok' => true];
+            }
+        };
+        $handler = new expMcpReferenceHandler(new ExpMcpWriteAheadLogger(), $inner, null, null, $store, expMcpToolTable::writeNames(), true);
+
+        $result = $handler->handle(self::reference('exp_workflow_instance_write'), ['action' => 'transition']);
+
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('audit entry could not be written', $result->content[0]->text);
+        self::assertSame(0, $state->runs, 'the engine is never reached');
+    }
+
     public function testLegacyAliasOfAWriteToolIsRecorded(): void
     {
         $store = self::store();

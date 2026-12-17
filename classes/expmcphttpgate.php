@@ -79,6 +79,9 @@ class expMcpHttpGate implements MiddlewareInterface
     /** @var array added to every log line and failure report (e.g. which entry point refused) */
     private $context;
 
+    /** @var bool admit a request that sends no token while no shared token is set */
+    private $allowAnonymous;
+
     /**
      * @param string[] $allowedHosts   host names; IPv6 in brackets
      * @param string   $token          '' when no token is required
@@ -89,9 +92,11 @@ class expMcpHttpGate implements MiddlewareInterface
      */
     public function __construct( array $allowedHosts, string $token, array $allowedOrigins, string $path,
                                  ResponseFactoryInterface $responseFactory, StreamFactoryInterface $streamFactory,
-                                 Psr\Log\LoggerInterface $logger, ?callable $verify = null, array $context = array() )
+                                 Psr\Log\LoggerInterface $logger, ?callable $verify = null, array $context = array(),
+                                 bool $allowAnonymous = false )
     {
         $this->context         = $context;
+        $this->allowAnonymous  = $allowAnonymous;
         $this->verify          = $verify;
         $this->allowedHosts = array_values( array_filter( array_map(
             static function ( $h ) { return strtolower( trim( (string)$h ) ); }, $allowedHosts ), 'strlen' ) );
@@ -118,9 +123,10 @@ class expMcpHttpGate implements MiddlewareInterface
      * @return array|null status (int), message (string), challenge (bool: send WWW-Authenticate)
      */
     public static function refusal( ?string $hostHeader, ?string $originHeader, ?string $authorization, array $allowedHosts, string $token,
-                                    array $allowedOrigins = array(), string $method = 'POST', ?callable $verify = null ): ?array
+                                    array $allowedOrigins = array(), string $method = 'POST', ?callable $verify = null,
+                                    bool $allowAnonymous = false ): ?array
     {
-        return self::evaluate( $hostHeader, $originHeader, $authorization, $allowedHosts, $token, $allowedOrigins, $method, $verify, array() )['refusal'];
+        return self::evaluate( $hostHeader, $originHeader, $authorization, $allowedHosts, $token, $allowedOrigins, $method, $verify, array(), $allowAnonymous )['refusal'];
     }
 
     /**
@@ -130,7 +136,8 @@ class expMcpHttpGate implements MiddlewareInterface
      *               reason (string, the token refusal reason or '')
      */
     private static function evaluate( ?string $hostHeader, ?string $originHeader, ?string $authorization, array $allowedHosts, string $token,
-                                      array $allowedOrigins, string $method, ?callable $verify, array $context ): array
+                                      array $allowedOrigins, string $method, ?callable $verify, array $context,
+                                      bool $allowAnonymous = false ): array
     {
         $refuse = static function ( int $status, string $message, bool $challenge = false, string $reason = '' ): array {
             return array( 'refusal' => array( 'status' => $status, 'message' => $message, 'challenge' => $challenge ),
@@ -203,6 +210,14 @@ class expMcpHttpGate implements MiddlewareInterface
         }
         if ( $given === '' && $token === '' )
         {
+            // Without a token any local process could call the tools; that is opt-in, not the default.
+            if ( !$allowAnonymous )
+            {
+                expMcpTokenService::reportFailure( 'anonymous', '', 'http', $context );
+
+                return $refuse( 401, 'A bearer token is required.', true, 'anonymous' );
+            }
+
             return array( 'refusal' => null, 'reason' => '',
                           'principal' => new expMcpPrincipal( expMcpPrincipal::KIND_LEGACY, 'http' ) );
         }
@@ -291,7 +306,8 @@ class expMcpHttpGate implements MiddlewareInterface
             $this->allowedOrigins,
             $method,
             $this->verify,
-            $this->context
+            $this->context,
+            $this->allowAnonymous
         );
         $refusal = $decision['refusal'];
         if ( $refusal === null )
