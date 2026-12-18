@@ -128,7 +128,7 @@ final class ExpMcpSolrQueryTest extends TestCase
 
     public function testScoresAreWithheldWhileRedacting(): void
     {
-        ExpMcpInstallation::requireKernel($this);
+        ExpMcpInstallation::requireEzfind($this);
         self::assertSame(['score', '[explain]'], expMcpSolrQueryTool::scoreFieldEntries(['id,score', '[explain]', 'meta_*']));
         self::assertTrue(expMcpSolrQueryTool::plainSort('meta_modified_dt desc, meta_id_si asc'));
         self::assertFalse(expMcpSolrQueryTool::plainSort('score desc'));
@@ -156,7 +156,7 @@ final class ExpMcpSolrQueryTest extends TestCase
 
     public function testJoinIsRefusedThroughRunWhileRedacting(): void
     {
-        ExpMcpInstallation::requireKernel($this);
+        ExpMcpInstallation::requireEzfind($this);
         $out = $this->tool()->run('*:*', ['{!join from=a to=b}attr_user_account_email_s:a*']);
         self::assertStringContainsString('Refused local params: fq[0]', $out['error'] ?? '');
     }
