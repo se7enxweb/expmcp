@@ -227,8 +227,9 @@ class expMcpHtmlSanitizer
      * controls, noncharacters and values above U+10FFFF are removed and
      * reported; a missing ";" is added), named references libxml does not
      * know (the ones HTML5 added, &check; &colon; &NewLine; ...) become
-     * numeric references. Noncharacters written literally are removed and
-     * reported as well.
+     * numeric references, and a "&" that starts no complete reference is
+     * escaped. Noncharacters written literally are removed and reported as
+     * well.
      */
     private function normalizeReferences( string $html ): string
     {
@@ -262,6 +263,13 @@ class expMcpHtmlSanitizer
             }
             return $out;
         }, $html );
+
+        // A "&" that starts no complete reference (no ";", as in "&copy 2020" or
+        // "AT&T") is written as "&amp;". libxml 2.12 and older keep such text as
+        // it is; 2.13 and later follow HTML5 and decode the legacy names among
+        // them ("&copy" becomes the copyright sign), which the text baseline
+        // would count as lost text. Escaping keeps the text the same everywhere.
+        $html = preg_replace( '/&(?!(?:[A-Za-z][A-Za-z0-9]{0,31}|#[0-9]{1,10}|#[xX][0-9a-fA-F]{1,8});)/', '&amp;', $html );
 
         $html = preg_replace( '/[\x{FDD0}-\x{FDEF}\x{FFFE}\x{FFFF}\x{1FFFE}\x{1FFFF}\x{2FFFE}\x{2FFFF}\x{3FFFE}\x{3FFFF}'
                             . '\x{4FFFE}\x{4FFFF}\x{5FFFE}\x{5FFFF}\x{6FFFE}\x{6FFFF}\x{7FFFE}\x{7FFFF}\x{8FFFE}\x{8FFFF}'

@@ -15,7 +15,7 @@ transport serve the same read tools; writes over HTTP are open only to per-agent
 
 ## Status
 
-Version 8.0.2. **56 native tools** (40 read tools, two of them with side
+Version 8.0.4. **56 native tools** (40 read tools, two of them with side
 effects and off by default; 16 write tools behind a three-way gate) and, where the extension expservices is active, **one generated
 tool per remote service** (`exp_svc_<domain>_<method>`, over a thousand on a full
 Exponential 6 installation). Tool **profiles** choose what a server registers, so
@@ -77,7 +77,7 @@ GPL-2.0 as declared in `extension.xml` rather than inheriting eep's GPL-3.
 
 ## Installation
 
-Requires PHP 8.2 to 8.5 with `json` and `mbstring`. All commands run from the
+Requires PHP 8.2 to 8.6 with `json` and `mbstring`. All commands run from the
 **installation root**. [INSTALL.md](INSTALL.md) has the long form.
 
 **1. Install the dependency** into the root `vendor/`, where the
