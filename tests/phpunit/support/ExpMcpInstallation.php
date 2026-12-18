@@ -46,4 +46,16 @@ final class ExpMcpInstallation
             $case->markTestSkipped(self::SKIP_REASON);
         }
     }
+
+    /**
+     * Skips the calling test when the installation has no eZ Find: expmcp's
+     * search tools are optional and the kernel does not ship the extension.
+     */
+    public static function requireEzfind(TestCase $case): void
+    {
+        self::requireKernel($case);
+        if (!is_file(self::root() . '/extension/ezfind/search/plugins/ezsolr/ezsolr.php')) {
+            $case->markTestSkipped('needs the eZ Find extension (se7enxweb/ezfind) in this installation');
+        }
+    }
 }
