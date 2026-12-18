@@ -52,6 +52,12 @@ jobs:
           tools: composer
       - name: mcp/sdk 0.9 is refused
         run: |
-          composer config allow-plugins.php-http/discovery true
-          if composer require --no-interaction --no-install "mcp/sdk:0.9.0"; then echo "mcp/sdk 0.9.0 was accepted" >&2; exit 1; fi
-          echo "refused, as it should be"
+          mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          cat > composer.json <<JSON
+          {"repositories":[{"type":"path","url":"$GITHUB_WORKSPACE","options":{"symlink":false,"versions":{"se7enxweb/expmcp":"8.0.99"}}}],
+           "config":{"allow-plugins":{"php-http/discovery":true,"se7enxweb/exponential-legacy-installer":true}}}
+          JSON
+          composer require --no-interaction --no-install "se7enxweb/expmcp:8.0.99" "mcp/sdk:^0.10"
+          echo "expmcp with mcp/sdk 0.10: accepted"
+          if composer require --no-interaction --no-install "mcp/sdk:0.9.0"; then echo "mcp/sdk 0.9.0 was accepted next to expmcp" >&2; exit 1; fi
+          echo "expmcp with mcp/sdk 0.9.0: refused, as it should be"
