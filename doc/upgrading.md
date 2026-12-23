@@ -1,5 +1,6 @@
 # Upgrading expmcp
 
+- [Upgrading from 8.2.1 to 8.2.2](#upgrading-from-821-to-822)
 - [Upgrading from 8.2.0 to 8.2.1](#upgrading-from-820-to-821)
 - [Upgrading from 8.1.0 to 8.2.0](#upgrading-from-810-to-820)
 - [Upgrading from 8.0.0 to 8.1.0](#upgrading-from-800-to-810)
@@ -20,6 +21,15 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 8.2.1 to 8.2.2
+
+Nothing to migrate: no schema change, no cronjob, no new dependency, and the extension's code is unchanged; only
+the tests changed ([changelog/8.2.2.md](changelog/8.2.2.md)).
+
+1. Install the new files.
+2. Clear the INI cache so the server reports 8.2.2: `rm -f var/cache/ini/*.php` and
+   `php bin/php/ezcache.php --clear-tag=ini`.
 
 ## Upgrading from 8.2.0 to 8.2.1
 
