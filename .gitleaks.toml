@@ -11,4 +11,9 @@ paths = [
   '''^tests/phpunit/unit/ExpMcpRedactorTest\.php$''',
   '''^tests/phpunit/unit/ExpMcpStdioTokenTest\.php$''',
   '''^tests/phpunit/unit/ExpMcpToolRedactionTest\.php$''',
+  # the same tests under their names before the rename to expmcp (history merged from se7enxweb/expmcp)
+  '''^tests/phpunit/unit/EzmcpLoggerRedactionTest\.php$''',
+  '''^tests/phpunit/unit/EzmcpRedactionCoverageTest\.php$''',
+  '''^tests/phpunit/unit/EzmcpRedactorTest\.php$''',
+  '''^tests/phpunit/unit/EzmcpToolRedactionTest\.php$''',
 ]
