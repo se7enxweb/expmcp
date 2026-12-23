@@ -35,6 +35,7 @@ require_once $ezmcp . '/classes/expmcppolicy.php';
 require_once $ezmcp . '/classes/expmcptokenservice.php';
 require_once $ezmcp . '/classes/expmcpauditunavailableexception.php';
 require_once $ezmcp . '/classes/expmcpauditstore.php';
+require_once $ezmcp . '/classes/expmcprequestguard.php';
 require_once $ezmcp . '/classes/tools/expmcptoolbase.php';
 
 foreach (glob($ezmcp . '/classes/tools/*.php') ?: [] as $tool) {

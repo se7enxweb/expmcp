@@ -64,19 +64,22 @@ final class ExpMcpTokenAdminFilesTest extends TestCase
 
     public function testTabGuarded(): void
     {
+        // The tabs are one list in the header (key, label, the mcp function that guards the tab, '' for none) and one
+        // loop that shows a tab only when the function is '' or the user has access to it.
         $text = (string) file_get_contents(self::extensionDir() . '/design/admin/templates/mcp/parts/header.tpl');
-        $audit = strpos($text, "'/mcp/audit'");
-        $tokens = strpos($text, "'/mcp/tokens'");
+        $audit = strpos($text, "hash( 'key', 'audit',");
+        $tokens = strpos($text, "hash( 'key', 'tokens',");
         $this->assertNotFalse($audit);
         $this->assertNotFalse($tokens);
         $this->assertGreaterThan($audit, $tokens);
 
-        $guard = "{if fetch( 'user', 'has_access_to', hash( 'module', 'mcp', 'function', 'tokens' ) )}";
-        $guardPos = strrpos(substr($text, 0, $tokens), $guard);
-        $this->assertNotFalse($guardPos, 'the tokens tab is not behind has_access_to mcp/tokens');
-        $between = substr($text, $guardPos, $tokens - $guardPos);
-        $this->assertStringNotContainsString('{/if}', $between);
-        $this->assertGreaterThan($audit, $guardPos);
+        $this->assertMatchesRegularExpression("/hash\\( 'key', 'audit', [^\\n]*'function', 'audit' \\)/", $text, 'the audit tab is not behind mcp/audit');
+        $this->assertMatchesRegularExpression("/hash\\( 'key', 'tokens', [^\\n]*'function', 'tokens' \\)/", $text, 'the tokens tab is not behind mcp/tokens');
+        $this->assertStringContainsString(
+            "{if or( eq( \$mcp_tab.function, '' ), fetch( 'user', 'has_access_to', hash( 'module', 'mcp', 'function', \$mcp_tab.function ) ) )}",
+            $text,
+            'the tab loop does not check the guarding function'
+        );
     }
 
     public function testViewOrder(): void

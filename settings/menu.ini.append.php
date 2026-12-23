@@ -1,13 +1,8 @@
 <?php /* #?ini charset="utf-8"?
 
 # Setup > MCP: the dashboard of the MCP server, shown only to a user with the
-# policy mcp/dashboard (the Administrator role holds every policy).
-#
-# admin4 draws the Setup menu in groups ([Leftmenu_setup] Groups[] of the
-# kernel's settings/menu.ini); a link in no group shows under "More". The
-# kernel's group "ai" holds the links of extensions, and an extension adds its
-# own with GroupLinks_<group>[]=<key>, so the MCP link stands there. A kernel
-# or design without groups does not read the setting.
+# policy mcp/dashboard (the Administrator role holds every policy). In admin4's
+# grouped Setup menu it stands in the group "AI" (Groups[]=ai), not under "More".
 [Leftmenu_setup]
 Links[mcp]=mcp/dashboard
 LinkNames[mcp]=MCP

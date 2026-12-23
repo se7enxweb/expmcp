@@ -302,6 +302,31 @@ class expMcpToolCatalog
         return $names;
     }
 
+    /**
+     * The native tools the server registers, as name => tool class, read from
+     * the tool table (expMcpToolTable::TOOLS) the factory registers from: no
+     * tool class is loaded and no generated service tool is listed (those are
+     * the services of expservices, counted there). The registry
+     * "expmcp_tools" of settings/rad.ini.append.php (Setup > RAD tools >
+     * Extension point survey) reads this list.
+     *
+     * @return array name => class
+     */
+    public static function nativeClasses()
+    {
+        $classes = array();
+        if ( class_exists( 'expMcpToolTable' ) )
+        {
+            foreach ( expMcpToolTable::TOOLS as $name => $row )
+            {
+                $classes[(string)$name] = (string)$row['class'];
+            }
+        }
+        ksort( $classes );
+
+        return $classes;
+    }
+
     public static function isReadOnly( $name )
     {
         return in_array( (string)$name, self::readOnlyNames(), true );

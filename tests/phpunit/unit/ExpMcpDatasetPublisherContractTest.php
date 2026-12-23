@@ -33,7 +33,7 @@ final class ExpMcpDatasetPublisherContractTest extends TestCase
 
     private static function root(): string
     {
-        return dirname(__DIR__, 5);
+        return (string) ExpMcpInstallation::root();
     }
 
     /**

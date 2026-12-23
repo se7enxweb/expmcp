@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
-<TS version="2.0" language="he_IL">
+<!-- Hebrew (עברית, heb-IL) translation of the Exponential administration interface, written right to left.
+     Machine-assisted; a review by a native speaker is welcome. -->
+<TS version="2.0" language="heb-IL">
 <context>
     <name>design/admin/parts/setup/menu</name>
     <message>
@@ -52,11 +54,11 @@
     </message>
     <message>
         <source>The siteaccess %siteaccess is not on the allowlist of expmcp.ini.</source>
-        <translation>גישת האתר (siteaccess) %siteaccess אינה ברשימת ההיתרים של expmcp.ini.</translation>
+        <translation>גישת האתר %siteaccess אינה ברשימת ההיתרים של expmcp.ini.</translation>
     </message>
     <message>
         <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
-        <translation>גישת האתר (siteaccess) %siteaccess משתמשת במסד נתונים אחר מזה של ממשק ניהול זה; המסוף והבדיקה העצמית שלה פועלים בממשק הניהול שלה.</translation>
+        <translation>גישת האתר %siteaccess משתמשת במסד נתונים אחר מזה של ממשק ניהול זה; המסוף והבדיקה העצמית שלה פועלים בממשק הניהול שלה.</translation>
     </message>
     <message>
         <source>The server process could not be started.</source>
@@ -64,7 +66,7 @@
     </message>
     <message>
         <source>No PHP command line binary was found. Set [AdminSettings] PhpBinary in expmcp.ini.</source>
-        <translation>לא נמצא קובץ הפעלה של PHP לשורת הפקודה. יש להגדיר [AdminSettings] PhpBinary ב־expmcp.ini.</translation>
+        <translation>לא נמצא קובץ הרצה של PHP לשורת הפקודה. יש להגדיר את [AdminSettings] PhpBinary ב־expmcp.ini.</translation>
     </message>
     <message>
         <source>The server script is missing.</source>
@@ -76,7 +78,7 @@
     </message>
     <message>
         <source>No answer to %method within %seconds seconds.</source>
-        <translation>לא התקבלה תשובה ל־%method תוך %seconds שניות.</translation>
+        <translation>אין תשובה ל־%method בתוך %seconds שניות.</translation>
     </message>
     <message>
         <source>The server ended before it answered %method.</source>
@@ -88,7 +90,7 @@
     </message>
     <message>
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
-        <translation>הרחבת אסימוני הטפסים (ezformtoken) אינה פעילה, ולכן דבר אינו מופעל.</translation>
+        <translation>הרחבת אסימוני הטפסים (ezformtoken) אינה פעילה, ולכן שום דבר אינו מורץ.</translation>
     </message>
     <message>
         <source>Dataset export</source>
@@ -99,7 +101,7 @@
     <name>extension/mcp/console</name>
     <message>
         <source>Run a read-only tool exactly as an AI client would: the server is started for the chosen siteaccess, answers the handshake and one tools/call, and stops again. Write tools are not available here; the server is started without --allow-write.</source>
-        <translation>הפעלת כלי לקריאה בלבד בדיוק כפי שלקוח AI היה מפעיל אותו: השרת מופעל עבור גישת האתר שנבחרה, עונה ללחיצת היד ולקריאת tools/call אחת, ונעצר שוב. כלי כתיבה אינם זמינים כאן; השרת מופעל ללא --allow-write.</translation>
+        <translation>הרצת כלי לקריאה בלבד בדיוק כפי שלקוח בינה מלאכותית היה מריץ אותו: השרת מופעל עבור גישת האתר שנבחרה, עונה ללחיצת היד ולקריאת tools/call אחת, ונעצר שוב. כלי כתיבה אינם זמינים כאן; השרת מופעל ללא --allow-write.</translation>
     </message>
     <message>
         <source>The allowlist is empty, so the server refuses every siteaccess.</source>
@@ -139,11 +141,11 @@
     </message>
     <message>
         <source>Run %tool</source>
-        <translation>הפעלת %tool</translation>
+        <translation>הרצת %tool</translation>
     </message>
     <message>
         <source>Stops after %seconds seconds.</source>
-        <translation>נעצר לאחר %seconds שניות.</translation>
+        <translation>נעצר אחרי %seconds שניות.</translation>
     </message>
     <message>
         <source>Result</source>
@@ -163,11 +165,11 @@
     </message>
     <message>
         <source>tools/call</source>
-        <translation>tools/call</translation>
+        <translation>קריאת tools/call</translation>
     </message>
     <message>
         <source>Start to stop</source>
-        <translation>מהתחלה ועד עצירה</translation>
+        <translation>מההפעלה ועד העצירה</translation>
     </message>
     <message>
         <source>Answer</source>
@@ -219,7 +221,7 @@
     </message>
     <message>
         <source>%tool is a write tool. The console runs read-only tools only, and the server it starts has no write tools.</source>
-        <translation>%tool הוא כלי כתיבה. המסוף מפעיל כלים לקריאה בלבד, ולשרת שהוא מפעיל אין כלי כתיבה.</translation>
+        <translation>%tool הוא כלי כתיבה. המסוף מריץ כלים לקריאה בלבד, ולשרת שהוא מפעיל אין כלי כתיבה.</translation>
     </message>
     <message>
         <source>The arguments are not a JSON object.</source>
@@ -227,26 +229,26 @@
     </message>
     <message>
         <source>Some arguments are not valid.</source>
-        <translation>חלק מהארגומנטים אינם תקינים.</translation>
+        <translation>חלק מהארגומנטים אינם חוקיים.</translation>
     </message>
 </context>
 <context>
     <name>extension/mcp/dashboard</name>
     <message>
         <source>HTTP transport</source>
-        <translation>תעבורת HTTP</translation>
+        <translation>העברת HTTP</translation>
     </message>
     <message>
         <source>On, with bearer token and Host/Origin check</source>
-        <translation>פעיל, עם אסימון bearer ובדיקת Host/Origin</translation>
+        <translation>מופעלת, עם טוקן bearer ובדיקת Host/Origin</translation>
     </message>
     <message>
         <source>On without a bearer token</source>
-        <translation>פעיל ללא אסימון bearer</translation>
+        <translation>מופעלת ללא טוקן bearer</translation>
     </message>
     <message>
         <source>Off ([TransportSettings] AllowHttp=false)</source>
-        <translation>כבוי ([TransportSettings] AllowHttp=false)</translation>
+        <translation>כבויה ([TransportSettings] AllowHttp=false)</translation>
     </message>
     <message>
         <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
@@ -254,7 +256,7 @@
     </message>
     <message>
         <source>Overview</source>
-        <translation>סקירה כללית</translation>
+        <translation>סקירה</translation>
     </message>
     <message>
         <source>Missing</source>
@@ -266,7 +268,7 @@
     </message>
     <message>
         <source>Write tools (gated)</source>
-        <translation>כלי כתיבה (מוגנים)</translation>
+        <translation>כלי כתיבה (מוגנים בשער)</translation>
     </message>
     <message>
         <source>Allowed siteaccesses</source>
@@ -282,7 +284,7 @@
     </message>
     <message>
         <source>Write gate conditions met</source>
-        <translation>תנאי שער הכתיבה שמתקיימים</translation>
+        <translation>תנאי שער הכתיבה שהתקיימו</translation>
     </message>
     <message>
         <source>Write gate</source>
@@ -298,7 +300,7 @@
     </message>
     <message>
         <source>Last self-test</source>
-        <translation>בדיקה עצמית אחרונה</translation>
+        <translation>הבדיקה העצמית האחרונה</translation>
     </message>
     <message>
         <source>Server software</source>
@@ -306,15 +308,15 @@
     </message>
     <message>
         <source>Installed</source>
-        <translation>מותקן</translation>
+        <translation>מותקנת</translation>
     </message>
     <message>
         <source>Not installed</source>
-        <translation>לא מותקן</translation>
+        <translation>לא מותקנת</translation>
     </message>
     <message>
         <source>SDK</source>
-        <translation>SDK</translation>
+        <translation>ערכת SDK</translation>
     </message>
     <message>
         <source>Autoloader</source>
@@ -338,7 +340,7 @@
     </message>
     <message>
         <source>PHP binary</source>
-        <translation>קובץ הפעלה של PHP</translation>
+        <translation>קובץ הרצה של PHP</translation>
     </message>
     <message>
         <source>None found</source>
@@ -346,7 +348,7 @@
     </message>
     <message>
         <source>Transport</source>
-        <translation>העברה</translation>
+        <translation>שיטת שליחה</translation>
     </message>
     <message>
         <source>Default</source>
@@ -354,11 +356,11 @@
     </message>
     <message>
         <source>the client starts the server and talks to it over stdin and stdout; no network port is opened.</source>
-        <translation>הלקוח מפעיל את השרת ומתקשר איתו דרך stdin ו־stdout; לא נפתחת שום יציאת רשת.</translation>
+        <translation>הלקוח מפעיל את השרת ומתקשר איתו דרך stdin ו־stdout; לא נפתח פורט רשת.</translation>
     </message>
     <message>
         <source>streamable HTTP; keep it behind a reverse proxy that checks credentials.</source>
-        <translation>HTTP מוזרם; יש להציבו מאחורי reverse proxy שבודק פרטי גישה.</translation>
+        <translation>HTTP בהזרמה; יש להציב אותו מאחורי reverse proxy שבודק פרטי גישה.</translation>
     </message>
     <message>
         <source>HTTP host</source>
@@ -366,7 +368,7 @@
     </message>
     <message>
         <source>HTTP port</source>
-        <translation>יציאת HTTP</translation>
+        <translation>פורט HTTP</translation>
     </message>
     <message>
         <source>HTTP path</source>
@@ -382,7 +384,7 @@
     </message>
     <message>
         <source>with sessions</source>
-        <translation>עם הפעלות (sessions)</translation>
+        <translation>עם הפעלות</translation>
     </message>
     <message>
         <source>Siteaccesses</source>
@@ -406,11 +408,11 @@
     </message>
     <message>
         <source>this page</source>
-        <translation>דף זה</translation>
+        <translation>עמוד זה</translation>
     </message>
     <message>
         <source>Active everywhere</source>
-        <translation>פעיל בכל מקום</translation>
+        <translation>פעילה בכל מקום</translation>
     </message>
     <message>
         <source>Access extension</source>
@@ -426,19 +428,19 @@
     </message>
     <message>
         <source>Not allowed</source>
-        <translation>אסור</translation>
+        <translation>אין הרשאה</translation>
     </message>
     <message>
         <source>Siteaccesses where the extension is inactive and that are not allowed are not listed.</source>
-        <translation>גישות אתר שבהן ההרחבה אינה פעילה ושאינן מותרות אינן מוצגות ברשימה.</translation>
+        <translation>גישות אתר שבהן ההרחבה אינה פעילה ושאינן מותרות אינן מופיעות ברשימה.</translation>
     </message>
     <message>
         <source>Can be opened with --allow-write</source>
-        <translation>ניתן לפתיחה עם --allow-write</translation>
+        <translation>ניתן לפתוח באמצעות --allow-write</translation>
     </message>
     <message>
         <source>Write tools are registered only when all three conditions hold. Otherwise they do not exist for the client.</source>
-        <translation>כלי הכתיבה נרשמים רק כאשר שלושת התנאים מתקיימים. אחרת הם אינם קיימים עבור הלקוח.</translation>
+        <translation>כלי כתיבה נרשמים רק כאשר שלושת התנאים מתקיימים. אחרת הם אינם קיימים עבור הלקוח.</translation>
     </message>
     <message>
         <source>[Security] AllowWrite=true in expmcp.ini</source>
@@ -490,11 +492,11 @@
     </message>
     <message>
         <source>No log yet</source>
-        <translation>עדיין אין יומן</translation>
+        <translation>אין עדיין יומן</translation>
     </message>
     <message>
         <source>%count AUDIT</source>
-        <translation>%count רשומות AUDIT</translation>
+        <translation>%count שורות AUDIT</translation>
     </message>
     <message>
         <source>File</source>
@@ -506,7 +508,7 @@
     </message>
     <message>
         <source>Not writable for the web server</source>
-        <translation>אינו ניתן לכתיבה עבור שרת האינטרנט</translation>
+        <translation>אין לשרת האינטרנט הרשאת כתיבה</translation>
     </message>
     <message>
         <source>Last write</source>
@@ -518,7 +520,7 @@
     </message>
     <message>
         <source>%info info, %warning warnings, %error errors</source>
-        <translation>%info מידע, %warning אזהרות, %error שגיאות</translation>
+        <translation>%info הודעות מידע, %warning אזהרות, %error שגיאות</translation>
     </message>
     <message>
         <source>Open the log</source>
@@ -530,7 +532,7 @@
     </message>
     <message>
         <source>by the cronjob</source>
-        <translation>על ידי משימת ה־cron</translation>
+        <translation>על ידי המשימה המתוזמנת</translation>
     </message>
     <message>
         <source>from the command line</source>
@@ -562,11 +564,11 @@
     </message>
     <message>
         <source>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
-        <translation>יש לאפשר ללקוח ה־MCP להפעיל את השרת באחת מהפקודות האלה, בשרת זה ובתור משתמש שיכול לקרוא את ההתקנה. השרת מופעל לקריאה בלבד דרך stdio ומדווח על מצב זמן הריצה של גישת האתר שנבחרה.</translation>
+        <translation>יש לאפשר ללקוח ה־MCP שלך להפעיל את השרת באחת מהפקודות האלה, בשרת זה וכמשתמש שיכול לקרוא את ההתקנה. השרת מופעל לקריאה בלבד דרך stdio ומדווח על מצב הריצה של גישת האתר שנבחרה.</translation>
     </message>
     <message>
         <source>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</source>
-        <translation>כל רשומה מציגה את שורת הפקודה ואת אותו שרת כתצורת לקוח JSON. מיקום התצורה תלוי בלקוח ה־MCP.</translation>
+        <translation>כל רשומה מציגה את שורת הפקודה ואת אותו שרת כתצורת לקוח ב־JSON. מיקום התצורה הזו תלוי בלקוח ה־MCP.</translation>
     </message>
     <message>
         <source>For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.</source>
@@ -586,7 +588,7 @@
     </message>
     <message>
         <source>Which file sets SiteDesign for the admin siteaccess, and what does it resolve to?</source>
-        <translation>איזה קובץ מגדיר את SiteDesign עבור גישת האתר של הניהול, ולמה הוא מתפענח?</translation>
+        <translation>איזה קובץ קובע את SiteDesign עבור גישת האתר admin, ולאיזה ערך הוא מתפרש?</translation>
     </message>
     <message>
         <source>Which template renders the full view of a folder, and which override wins?</source>
@@ -594,23 +596,23 @@
     </message>
     <message>
         <source>Describe the attributes of the article class.</source>
-        <translation>יש לתאר את המאפיינים של המחלקה article.</translation>
+        <translation>נא לתאר את המאפיינים של המחלקה article.</translation>
     </message>
     <message>
         <source>What is below node 2, two levels deep?</source>
-        <translation>מה נמצא מתחת לצומת 2, בעומק שתי רמות?</translation>
+        <translation>מה נמצא מתחת לצומת 2, בעומק של שתי רמות?</translation>
     </message>
     <message>
         <source>Why may the Editors group not create a folder under the media library?</source>
-        <translation>מדוע אסור לקבוצה Editors ליצור תיקייה תחת ספריית המדיה?</translation>
+        <translation>מדוע הקבוצה Editors אינה רשאית ליצור תיקייה תחת ספריית המדיה?</translation>
     </message>
     <message>
         <source>Show the last errors in var/log/error.log.</source>
-        <translation>יש להציג את השגיאות האחרונות ב־var/log/error.log.</translation>
+        <translation>נא להציג את השגיאות האחרונות ב־var/log/error.log.</translation>
     </message>
     <message>
         <source>Try a tool in the console</source>
-        <translation>ניסיון כלי במסוף</translation>
+        <translation>ניסיון של כלי במסוף</translation>
     </message>
     <message>
         <source>All tools</source>
@@ -618,15 +620,15 @@
     </message>
     <message>
         <source>Generated service tools</source>
-        <translation>כלי שירות שנוצרו</translation>
+        <translation>כלי שירות שנוצרו אוטומטית</translation>
     </message>
     <message>
         <source>Generated service tools (off)</source>
-        <translation>כלי שירות שנוצרו (כבויים)</translation>
+        <translation>כלי שירות שנוצרו אוטומטית (כבוי)</translation>
     </message>
     <message>
         <source>Profile %profile (%source). Read identity of the services: %user. Personal data redacted: %redact. Role write: %role.</source>
-        <translation>פרופיל %profile (%source). זהות הקריאה של השירותים: %user. מידע אישי מוסתר: %redact. כתיבת תפקידים: %role.</translation>
+        <translation>פרופיל %profile (%source). זהות הקריאה של השירותים: %user. נתונים אישיים מושחרים: %redact. כתיבת תפקידים: %role.</translation>
     </message>
     <message>
         <source>Profiles and tools</source>
@@ -652,12 +654,40 @@
         <source>yes</source>
         <translation>כן</translation>
     </message>
+    <message>
+        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp מאפשרת ללקוח בינה מלאכותית כמו Claude Code לבחון התקנה זו באמצעות Model Context Protocol: הגדרות שנקבעו, תוכן, מחלקות, תבניות, תפקידים ויומנים. הלקוח מפעיל את השרת בעצמו, במחשב זה, עבור גישת אתר אחת.</translation>
+    </message>
+    <message>
+        <source>None found. Run composer install in extension/expmcp.</source>
+        <translation>לא נמצא. יש להריץ composer install ב־extension/expmcp.</translation>
+    </message>
+    <message>
+        <source>Server-Sent Events</source>
+        <translation>אירועי שרת (Server-Sent Events)</translation>
+    </message>
+    <message>
+        <source>stateless</source>
+        <translation>ללא מצב</translation>
+    </message>
+    <message>
+        <source>Connect from Claude Code</source>
+        <translation>התחברות מ־Claude Code</translation>
+    </message>
+    <message>
+        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>יש להריץ אחת מהפקודות האלה בהפעלה של Claude Code בשרת זה, כמשתמש שיכול לקרוא את ההתקנה. השרת נרשם עבור הפרויקט הנוכחי בלבד (--scope local), מופעל לקריאה בלבד דרך stdio ומדווח על מצב זמן הריצה של גישת האתר שנבחרה.</translation>
+    </message>
+    <message>
+        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
+        <translation>ניתן לבדוק באמצעות claude mcp list; להסרה יש להשתמש ב־claude mcp remove ואחריו השם.</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/dataset</name>
     <message>
         <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
-        <translation>מייצא מערך נתונים מותמם של התקנה זו כחבילת ZIP: התוכן שקובץ הכללים בוחר, כאשר כל ערך מאפיין מוחלף אלא אם קובץ הכללים שומר אותו, ובנוסף מחלקות, מדורים, מצבים, שפות ותפקידים. הייצוא רק קורא; הוא כותב את החבילה מתחת לתיקיית var. יש להתחיל בהרצת ניסיון: היא בוחרת וסופרת, ואינה כותבת דבר.</translation>
+        <translation>ייצוא מערך נתונים אנונימי של התקנה זו כחבילת ZIP: התוכן שקובץ כללים בוחר, כשכל ערך מאפיין מוחלף אלא אם קובץ הכללים שומר אותו, וכן מחלקות, מדורים, מצבים, שפות ותפקידים. הייצוא רק קורא; הוא כותב את החבילה מתחת לתיקיית var. יש להתחיל בהרצת ניסיון: היא בוחרת וסופרת, ואינה כותבת דבר.</translation>
     </message>
     <message>
         <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
@@ -669,7 +699,7 @@
     </message>
     <message>
         <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
-        <translation>חבילה עם ממצאי דליפה לעולם אינה נבנית מכאן. יש לדחות תוצאה חיובית שגויה בקובץ הכללים ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); רק מפעיל בשורת הפקודה יכול לעקוף את הסריקה.</translation>
+        <translation>חבילה עם ממצאי דליפה לעולם אינה נבנית מכאן. ניתן לבטל ממצא שגוי בקובץ הכללים ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); רק מפעיל בשורת הפקודה יכול לעקוף את הסריקה.</translation>
     </message>
     <message>
         <source>Rule file</source>
@@ -689,7 +719,7 @@
     </message>
     <message>
         <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
-        <translation>כל בקשה פועלת עד %seconds שניות; הרצה ארוכה יותר ממשיכה באמצעות הכפתור &quot;המשך&quot;. החבילות נכתבות ל־%dir ונמחקות לאחר %hours שעות.</translation>
+        <translation>כל בקשה פועלת עד %seconds שניות; הרצה ארוכה יותר ממשיכה בלחצן המשך. חבילות נכתבות אל %dir ונמחקות לאחר %hours שעות.</translation>
     </message>
     <message>
         <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
@@ -717,15 +747,15 @@
     </message>
     <message>
         <source>Mode</source>
-        <translation>מצב</translation>
+        <translation>מצב פעולה</translation>
     </message>
     <message>
         <source>leak findings allowed</source>
-        <translation>ממצאי דליפה מותרים</translation>
+        <translation>ממצאי דליפה הותרו</translation>
     </message>
     <message>
         <source>Started from</source>
-        <translation>הופעל מ</translation>
+        <translation>הופעל מתוך</translation>
     </message>
     <message>
         <source>Phase</source>
@@ -777,7 +807,7 @@
     </message>
     <message>
         <source>Count</source>
-        <translation>מספר</translation>
+        <translation>ספירה</translation>
     </message>
     <message>
         <source>Value</source>
@@ -821,7 +851,7 @@
     </message>
     <message>
         <source>Masked</source>
-        <translation>מוסווה</translation>
+        <translation>הוסתר</translation>
     </message>
     <message>
         <source>No leak findings.</source>
@@ -908,7 +938,7 @@
     </message>
     <message>
         <source>The server has not written a log yet. It does so on its first start.</source>
-        <translation>השרת עדיין לא כתב יומן. הוא עושה זאת בהפעלתו הראשונה.</translation>
+        <translation>השרת עדיין לא כתב יומן. הוא עושה זאת בהפעלה הראשונה שלו.</translation>
     </message>
     <message>
         <source>The log exists but cannot be read by the web server.</source>
@@ -932,7 +962,7 @@
     </message>
     <message>
         <source>AUDIT</source>
-        <translation>AUDIT</translation>
+        <translation>ביקורת</translation>
     </message>
     <message>
         <source>Only AUDIT lines</source>
@@ -944,7 +974,7 @@
     </message>
     <message>
         <source>Entries %first to %last of %total, newest first</source>
-        <translation>רשומות %first עד %last מתוך %total, מהחדש לישן</translation>
+        <translation>רשומות %first עד %last מתוך %total, מהחדשה לישנה</translation>
     </message>
     <message>
         <source>No entry matches.</source>
@@ -963,7 +993,7 @@
     <name>extension/mcp/selftest</name>
     <message>
         <source>Runs the protocol probe of the extension (tests/probe_stdio.php) against the live kernel: it starts the server read-only and checks it against the tool contract tests/acceptance-cases.json: the handshake, the registered tools, every case of the contract and that the write gate is closed. Tools the contract excludes from positive cases are listed as skipped, with the reason. It takes a few seconds and runs at low priority.</source>
-        <translation>מריץ את בדיקת הפרוטוקול של ההרחבה (tests/probe_stdio.php) מול ליבת המערכת החיה: מפעיל את השרת לקריאה בלבד ובודק אותו מול חוזה הכלים tests/acceptance-cases.json: לחיצת היד, הכלים הרשומים, כל מקרה בחוזה ושער הכתיבה סגור. כלים שהחוזה מחריג ממקרים חיוביים מוצגים כמדולגים, עם הסיבה. הבדיקה נמשכת כמה שניות ורצה בעדיפות נמוכה.</translation>
+        <translation>הרצת בדיקת הפרוטוקול של ההרחבה (tests/probe_stdio.php) מול הליבה הפעילה: היא מפעילה את השרת לקריאה בלבד ובודקת אותו מול חוזה הכלים tests/acceptance-cases.json: לחיצת היד, הכלים הרשומים, כל מקרה בחוזה, ושער הכתיבה סגור. כלים שהחוזה מוציא מהמקרים החיוביים מופיעים כמדולגים, יחד עם הסיבה. הבדיקה נמשכת כמה שניות ורצה בעדיפות נמוכה.</translation>
     </message>
     <message>
         <source>Run the self-test</source>
@@ -979,7 +1009,7 @@
     </message>
     <message>
         <source>Last result</source>
-        <translation>תוצאה אחרונה</translation>
+        <translation>התוצאה האחרונה</translation>
     </message>
     <message>
         <source>Passed</source>
@@ -1015,14 +1045,14 @@
     </message>
     <message>
         <source>The probe or the PHP command line binary is missing.</source>
-        <translation>הבדיקה או קובץ ההפעלה של PHP לשורת הפקודה חסרים.</translation>
+        <translation>בדיקת הפרוטוקול או קובץ ההרצה של PHP לשורת הפקודה חסרים.</translation>
     </message>
 </context>
 <context>
     <name>extension/mcp/settings</name>
     <message>
         <source>expmcp.ini as the server itself resolves it on each allowed siteaccess, with the file every value comes from. The values are read by the server tool exp_ini_resolve, started for that siteaccess.</source>
-        <translation>expmcp.ini כפי שהשרת עצמו מפענח אותו בכל גישת אתר מותרת, עם הקובץ שממנו מגיע כל ערך. הערכים נקראים על ידי כלי השרת exp_ini_resolve, שמופעל עבור גישת אתר זו.</translation>
+        <translation>expmcp.ini כפי שהשרת עצמו מפרש אותו בכל גישת אתר מותרת, עם הקובץ שממנו מגיע כל ערך. הערכים נקראים על ידי כלי השרת exp_ini_resolve, המופעל עבור אותה גישת אתר.</translation>
     </message>
     <message>
         <source>Resolve again</source>
@@ -1030,7 +1060,7 @@
     </message>
     <message>
         <source>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</source>
-        <translation>הערכים שלהלן מגיעים מ־expmcp.ini בלבד. בגישת אתר זו הגדרות אלה עדיין נלקחות גם מ־ezmcp.ini ישן וחלות גם הן:</translation>
+        <translation>הערכים שלהלן מגיעים מ־expmcp.ini בלבד. בגישת אתר זו ההגדרות האלה עדיין נלקחות מקובץ ezmcp.ini ישן וחלות גם הן:</translation>
     </message>
     <message>
         <source>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</source>
@@ -1038,7 +1068,7 @@
     </message>
     <message>
         <source>Not resolved yet</source>
-        <translation>עדיין לא פוענח</translation>
+        <translation>טרם פוענח</translation>
     </message>
     <message>
         <source>outdated</source>
@@ -1054,7 +1084,7 @@
     </message>
     <message>
         <source>Siteaccess %siteaccess</source>
-        <translation>גישת אתר %siteaccess</translation>
+        <translation>גישת האתר %siteaccess</translation>
     </message>
     <message>
         <source>Resolved</source>
@@ -1066,7 +1096,7 @@
     </message>
     <message>
         <source>kept from %time</source>
-        <translation>נשמר מ־%time</translation>
+        <translation>שמור מ־%time</translation>
     </message>
     <message>
         <source>just now, %ms ms</source>
@@ -1090,7 +1120,7 @@
     </message>
     <message>
         <source>empty</source>
-        <translation>ריקון</translation>
+        <translation>ריק</translation>
     </message>
 </context>
 <context>
@@ -1101,11 +1131,11 @@
     </message>
     <message>
         <source>required</source>
-        <translation>נדרשת</translation>
+        <translation>חובה</translation>
     </message>
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
-        <translation>כל כלי שהשרת רושם, עם התיאור וסכמת הקלט שלקוח ה־AI מקבל. הרשימה נקראת מהשרת וממחלקות הכלים שלו, ולכן תמיד תואמת את הגרסה המותקנת.</translation>
+        <translation>כל כלי שהשרת רושם, עם התיאור וסכמת הקלט שלקוח הבינה המלאכותית מקבל. הרשימה נקראת מהשרת וממחלקות הכלים שלו, ולכן היא תמיד תואמת את הגרסה המותקנת.</translation>
     </message>
     <message>
         <source>Registered on %siteaccess, %time</source>
@@ -1117,15 +1147,15 @@
     </message>
     <message>
         <source>Write, gated</source>
-        <translation>כתיבה, מוגן</translation>
+        <translation>כתיבה, מוגן בשער</translation>
     </message>
     <message>
         <source>registered on %siteaccess</source>
-        <translation>נרשם ב־%siteaccess</translation>
+        <translation>רשום ב־%siteaccess</translation>
     </message>
     <message>
         <source>absent on %siteaccess (gate closed)</source>
-        <translation>לא קיים ב־%siteaccess (השער סגור)</translation>
+        <translation>חסר ב־%siteaccess (השער סגור)</translation>
     </message>
     <message>
         <source>missing on %siteaccess</source>
@@ -1133,7 +1163,7 @@
     </message>
     <message>
         <source>Run in the console</source>
-        <translation>הפעלה במסוף</translation>
+        <translation>הרצה במסוף</translation>
     </message>
     <message>
         <source>Class</source>
@@ -1169,11 +1199,11 @@
     </message>
     <message>
         <source>%count tools, %active registered by %profile</source>
-        <translation>%count כלים, %active נרשמו על ידי %profile</translation>
+        <translation>%count כלים, %active רשומים על ידי %profile</translation>
     </message>
     <message>
         <source>A server registers one profile: [Tools] Profile in expmcp.ini, or the --profile option of the server. [Tools] Enabled[] adds tools to it, Disabled[] removes them. Write tools also need the write gate, the generated tools [Services] Enabled.</source>
-        <translation>שרת רושם פרופיל אחד: [Tools] Profile ב־expmcp.ini, או האפשרות --profile של השרת. [Tools] Enabled[] מוסיף לו כלים, Disabled[] מסיר אותם. כלי כתיבה זקוקים גם לשער הכתיבה, והכלים שנוצרו ל־[Services] Enabled.</translation>
+        <translation>שרת רושם פרופיל אחד: [Tools] Profile ב־expmcp.ini, או האפשרות --profile של השרת. [Tools] Enabled[] מוסיף לו כלים, Disabled[] מסיר אותם. כלי כתיבה זקוקים גם לשער הכתיבה, והכלים שנוצרו אוטומטית ל־[Services] Enabled.</translation>
     </message>
     <message>
         <source>Disabled[]</source>
@@ -1185,15 +1215,15 @@
     </message>
     <message>
         <source>Generated service tools</source>
-        <translation>כלי שירות שנוצרו</translation>
+        <translation>כלי שירות שנוצרו אוטומטית</translation>
     </message>
     <message>
         <source>Generated service tools, read</source>
-        <translation>כלי שירות שנוצרו, קריאה</translation>
+        <translation>כלי שירות שנוצרו אוטומטית, קריאה</translation>
     </message>
     <message>
         <source>Generated service tools, write</source>
-        <translation>כלי שירות שנוצרו, כתיבה</translation>
+        <translation>כלי שירות שנוצרו אוטומטית, כתיבה</translation>
     </message>
     <message>
         <source>Native read-only tools</source>
@@ -1209,7 +1239,7 @@
     </message>
     <message>
         <source>One tool per expservices service, exp_svc_&lt;domain&gt;_&lt;method&gt;. Read services run as [Services] ServiceUserLogin; write services only behind the write gate and when listed in [Services] AllowedWriteServices[].</source>
-        <translation>כלי אחד לכל שירות של expservices, exp_svc_&lt;domain&gt;_&lt;method&gt;. שירותי קריאה פועלים בתור [Services] ServiceUserLogin; שירותי כתיבה רק מאחורי שער הכתיבה וכאשר הם מפורטים ב־[Services] AllowedWriteServices[].</translation>
+        <translation>כלי אחד לכל שירות של expservices, exp_svc_&lt;domain&gt;_&lt;method&gt;. שירותי קריאה רצים כ־[Services] ServiceUserLogin; שירותי כתיבה רק מאחורי שער הכתיבה וכאשר הם מופיעים ב־[Services] AllowedWriteServices[].</translation>
     </message>
     <message>
         <source>Profile</source>
@@ -1225,11 +1255,11 @@
     </message>
     <message>
         <source>Registered by the profile %profile</source>
-        <translation>נרשם על ידי הפרופיל %profile</translation>
+        <translation>רשום על ידי הפרופיל %profile</translation>
     </message>
     <message>
         <source>The extension expservices is not active, so there are no generated tools.</source>
-        <translation>ההרחבה expservices אינה פעילה, ולכן אין כלים שנוצרו.</translation>
+        <translation>ההרחבה expservices אינה פעילה, ולכן אין כלים שנוצרו אוטומטית.</translation>
     </message>
     <message>
         <source>Write</source>
@@ -1237,7 +1267,7 @@
     </message>
     <message>
         <source>[Services] Enabled is not true: no generated tool is registered.</source>
-        <translation>[Services] Enabled אינו true: אף כלי שנוצר אינו נרשם.</translation>
+        <translation>[Services] Enabled אינו true: לא נרשם אף כלי שנוצר אוטומטית.</translation>
     </message>
     <message>
         <source>configured</source>
@@ -1249,15 +1279,66 @@
     </message>
     <message>
         <source>not registered: %reason</source>
-        <translation>לא נרשם: %reason</translation>
+        <translation>לא רשום: %reason</translation>
     </message>
     <message>
         <source>registered</source>
-        <translation>נרשם</translation>
+        <translation>רשום</translation>
     </message>
     <message>
         <source>shown</source>
-        <translation>מוצגים</translation>
+        <translation>מוצג</translation>
+    </message>
+    <message>
+        <source>Read-only, always registered</source>
+        <translation>קריאה בלבד, תמיד רשום</translation>
+    </message>
+    <message>
+        <source>Write, behind the write gate</source>
+        <translation>כתיבה, מאחורי שער הכתיבה</translation>
+    </message>
+</context>
+<context>
+    <name>extension/expmcp/rad</name>
+    <message>
+        <source>MCP tools</source>
+        <translation>כלי MCP</translation>
+    </message>
+    <message>
+        <source>The native tools the server registers (expMcpServerFactory), each a class extending expMcpToolBase. The generated tools exp_svc_* are the remote services of expservices and are counted there.</source>
+        <translation>הכלים המובנים שהשרת רושם (expMcpServerFactory), כל אחד מהם מחלקה המרחיבה את expMcpToolBase. הכלים שנוצרו אוטומטית exp_svc_* הם השירותים המרוחקים של expservices ונספרים שם.</translation>
+    </message>
+    <message>
+        <source>MCP tools of the in-process bridge</source>
+        <translation>כלי MCP של הגשר בתוך התהליך</translation>
+    </message>
+    <message>
+        <source>The tools expMcpBridge runs as the signed-in user (expMcpBridge::TOOL_CLASSES); they are tools of the server, so not added again.</source>
+        <translation>הכלים ש־expMcpBridge מריץ בשם המשתמש המחובר (expMcpBridge::TOOL_CLASSES); הם כלים של השרת, ולכן אינם נוספים שוב.</translation>
+    </message>
+    <message>
+        <source>MCP tool profiles</source>
+        <translation>פרופילי כלים של MCP</translation>
+    </message>
+    <message>
+        <source>The tool sets a server can be started with (expmcp.ini [ToolProfile_&lt;name&gt;]).</source>
+        <translation>ערכות הכלים שאיתן ניתן להפעיל שרת (expmcp.ini [ToolProfile_&lt;name&gt;]).</translation>
+    </message>
+    <message>
+        <source>MCP tools named by the profiles</source>
+        <translation>כלי MCP שהפרופילים מציינים</translation>
+    </message>
+    <message>
+        <source>Every tool a profile names (expmcp.ini [ToolProfile_&lt;name&gt;] Tools[]), each one the server registers; they are tools of the server, so not added again.</source>
+        <translation>כל כלי שפרופיל מציין (expmcp.ini [ToolProfile_&lt;name&gt;] Tools[]), שכל אחד מהם נרשם על ידי השרת; הם כלים של השרת, ולכן אינם נוספים שוב.</translation>
+    </message>
+    <message>
+        <source>MCP allowlists</source>
+        <translation>רשימות היתרים של MCP</translation>
+    </message>
+    <message>
+        <source>The siteaccesses, service domains, write services and native server functions the server may reach (expmcp.ini [Security] and [Services]); settings, not points, so not added to the total.</source>
+        <translation>גישות האתר, תחומי השירות, שירותי הכתיבה ופונקציות השרת המובנות שהשרת רשאי להגיע אליהם (expmcp.ini [Security] ו־[Services]); אלה הגדרות, לא נקודות, ולכן אינן נוספות לסך הכול.</translation>
     </message>
 </context>
 </TS>

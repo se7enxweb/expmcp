@@ -1,21 +1,27 @@
 /*
- * Copy buttons of Setup > MCP: a button with data-exp-mcp-copy copies the text
- * of the element whose id it names, and shows data-exp-mcp-copied for a moment.
- * When the browser refuses the copy, the button shows data-exp-mcp-copy-failed
- * instead and the text is selected, so it can be copied with the keyboard.
- * Without javascript the buttons stay hidden.
+ * Copy buttons of Setup > MCP: a button with data-exp-mcp-copy copies the text of the element whose id it names.
+ * The result is announced as a toast where the design has them (admin4's window.a4Toast); elsewhere the button
+ * shows data-exp-mcp-copied for a moment. When the browser refuses the copy, the button shows
+ * data-exp-mcp-copy-failed instead (and the toast says so) and the text is selected, so it can be copied with the
+ * keyboard. Without javascript the buttons stay hidden.
  *
- * Loaded with ezscript_require() from mcp/parts/footer.tpl, as a file and not
- * as an inline <script>, so the pages work under a Content-Security-Policy
- * without 'unsafe-inline'. The admin design loads scripts in <head>, so the
- * buttons are wired once the document is parsed.
+ * Loaded on every admin page through design.ini [JavaScriptSettings] BackendJavaScriptList[], as a file and not as
+ * an inline <script>, so the pages work under a Content-Security-Policy without 'unsafe-inline'. The admin designs
+ * load scripts in <head>, so the buttons are wired once the document is parsed; a page without such buttons is
+ * left alone.
  */
 (function () {
-    // The button's own label comes back after the feedback; ok is false when nothing was copied.
+    // ok is false when nothing was copied; the button's own label comes back after the feedback.
     function feedback(button, ok) {
-        var label = button.getAttribute('data-exp-mcp-label');
-        var text = button.getAttribute(ok ? 'data-exp-mcp-copied' : 'data-exp-mcp-copy-failed');
+        var label = button.getAttribute('data-exp-mcp-label') || button.textContent;
+        var text = button.getAttribute(ok ? 'data-exp-mcp-copied' : 'data-exp-mcp-copy-failed') || '';
+        var toast = null;
+        if (typeof window.a4Toast === 'function' && text) {
+            try { toast = window.a4Toast(text, ok ? 'ok' : 'warn', button); } catch (e) { toast = null; }
+        }
         clearTimeout(button.expMcpTimer);
+        // a failure is also said on the button, next to the selected text
+        if (toast && ok) { button.textContent = label; return; }
         button.textContent = text || label;
         button.expMcpTimer = setTimeout(function () { button.textContent = label; }, ok ? 1600 : 6000);
     }
@@ -26,8 +32,7 @@
         var copied = false;
         area.value = text;
         area.setAttribute('readonly', '');
-        area.style.position = 'absolute';
-        area.style.left = '-9999px';
+        area.className = 'a4-sr-only a4-mcp-copy-area';
         try {
             document.body.appendChild(area);
             area.select();
@@ -79,7 +84,7 @@
     }
 
     function init() {
-        var buttons = document.querySelectorAll('.exp-mcp-page [data-exp-mcp-copy]');
+        var buttons = document.querySelectorAll('.a4-mcp-page [data-exp-mcp-copy]');
         Array.prototype.forEach.call(buttons, function (button) {
             button.setAttribute('data-exp-mcp-label', button.textContent);
             button.hidden = false;
