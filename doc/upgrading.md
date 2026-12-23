@@ -66,9 +66,9 @@ version and the copyright line of `ezinfo.php` and `extension.xml` change.
 
 ## Upgrading from 8.0.0 to 8.0.1
 
-The package is `se7enxweb/expmcp` from the Exponential package registries, with a license key
-([INSTALL.md](../INSTALL.md), step 2). An installation that took 8.0.0 as a checkout of the upstream repository
-switches to the package: move `extension/expmcp` aside, `composer require se7enxweb/expmcp:^8.0` with the key, then
+The package is `se7enxweb/expmcp` (Packagist and the Exponential package registries,
+[INSTALL.md](../INSTALL.md), step 2). An installation that took 8.0.0 as a checkout of the upstream repository
+switches to the package: move `extension/expmcp` aside, `composer require se7enxweb/expmcp:^8.0`, then
 regenerate the autoloads and clear the caches as in [INSTALL.md](../INSTALL.md) step 6. There is no schema change.
 
 ## Upgrading from 7.1.0 to 8.0.0
@@ -641,7 +641,7 @@ through it. `php bin/php/console ext:ezmcp:ezmcp_server` keeps working the same 
 
    ```bash
    mv extension/ezmcp var/tmp/ezmcp-0.2.0            # keep it until the upgrade is verified
-   composer require se7enxweb/expmcp:^8.0           # with the license key, see INSTALL.md step 2
+   composer require se7enxweb/expmcp:^8.0           # see INSTALL.md step 2
    # standalone variant only: cd extension/expmcp && composer install --no-dev && cd -
    ```
 

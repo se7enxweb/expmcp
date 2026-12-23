@@ -19,47 +19,26 @@ your administration siteaccess.
   refused without it); `zip` (and `gd` for placeholder images) for the
   dataset export and import ([doc/dataset.md](doc/dataset.md)).
 
-## 2. Install the extension with your license key
+## 2. Install the extension
 
-expmcp is a paid extension. It is not on Packagist: the Exponential package
-registries deliver it to buyers, at
-[packages.exponential.earth](https://packages.exponential.earth) and
-[packages.se7enx.com](https://packages.se7enx.com) (either one; the examples
-use packages.exponential.earth). The license key comes with the purchase: the
-return page after the payment shows it once, the receipt mail carries it, and the
-store's account page ("Your apps") lists the license; the key starts with `exp_`.
-
-Bought in the App Store tab of your administration, press **Install** there: the
-App Store adds the registry to `composer.json` and gives Composer the key for that
-run only (Setup > Secrets, `appstore_license_se7enxweb_expmcp`). By hand, in the
+expmcp is free software under the GNU General Public License v2 (or any later
+version). It is published on Packagist as `se7enxweb/expmcp`, and the Exponential
+package registries [packages.exponential.earth](https://packages.exponential.earth)
+and [packages.se7enx.com](https://packages.se7enx.com) carry it as well. In the
 installation root:
 
 ```bash
-# once per installation: the registry as a Composer repository
-composer config repositories.exponential-packages composer https://packages.exponential.earth
-
-# the license key, as http-basic with the user name "token" (kept in auth.json,
-# which never belongs in version control)
-composer config --auth http-basic.packages.exponential.earth token exp_your_license_key
-
-composer require se7enxweb/expmcp:^8.0
+composer require se7enxweb/expmcp:^8.2
 ```
+
+From the App Store tab of your administration, press **Install**: the App Store
+runs the same Composer step.
 
 Composer places the package in `extension/expmcp/` (its type is
 `exponential-extension`, installed by `se7enxweb/exponential-legacy-installer`
 2.2.6 or later, which every Composer based Exponential installation has) and
 installs its dependencies, `mcp/sdk` 0.10 among them, into the root
-`vendor/`. To keep the key out of `auth.json`, give it for one run instead:
-
-```bash
-COMPOSER_AUTH='{"http-basic":{"packages.exponential.earth":{"username":"token","password":"exp_your_license_key"}}}' \
-    composer require se7enxweb/expmcp:^8.0
-```
-
-Without a key the registry answers `401` and Composer reports that it cannot
-find the package; a key that does not cover expmcp, or one that is revoked or
-expired, is refused with `403`. Updates come the same way
-(`composer update se7enxweb/expmcp`) for as long as the license is valid.
+`vendor/`. Updates come the same way (`composer update se7enxweb/expmcp`).
 
 ## 3. The dependencies
 
