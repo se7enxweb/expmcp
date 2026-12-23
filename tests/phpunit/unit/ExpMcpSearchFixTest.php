@@ -124,7 +124,7 @@ final class ExpMcpSearchFixTest extends TestCase
     /** eZSolr::search() keeps Solr's own message (a kernel fix carried over into this tree). */
     public function testEzSolrSearchErrorKeepsSolrsMessage(): void
     {
-        ExpMcpInstallation::requireEzfind($this);
+        ExpMcpInstallation::requireEzfindSearchFixes($this);
         $searchError = self::ezSolrSearchError();
 
         self::assertSame(
@@ -143,7 +143,7 @@ final class ExpMcpSearchFixTest extends TestCase
 
     public function testEzSolrSearchUsesTheHelper(): void
     {
-        ExpMcpInstallation::requireEzfind($this);
+        ExpMcpInstallation::requireEzfindSearchFixes($this);
         $src   = self::ezSolrSource();
         $start = strpos($src, 'function search(');
         $end   = strpos($src, 'function moreLikeThis(');
@@ -164,8 +164,8 @@ final class ExpMcpSearchFixTest extends TestCase
     public function testElevationSwitchIsTheOneTheQueryBuilderReads(): void
     {
         ExpMcpInstallation::requireEzfind($this);
-        $builder = (string)file_get_contents(dirname(__DIR__, 4) . '/ezfind/classes/ezfezpsolrquerybuilder.php');
-        $elevate = (string)file_get_contents(dirname(__DIR__, 4) . '/ezfind/classes/ezfindelevateconfiguration.php');
+        $builder = (string)file_get_contents(ExpMcpInstallation::root() . '/extension/ezfind/classes/ezfezpsolrquerybuilder.php');
+        $elevate = (string)file_get_contents(ExpMcpInstallation::root() . '/extension/ezfind/classes/ezfindelevateconfiguration.php');
 
         self::assertStringContainsString("\$params['EnableElevation']", $builder);
         self::assertStringContainsString('$enableElevation === false', $elevate);
@@ -191,11 +191,14 @@ final class ExpMcpSearchFixTest extends TestCase
         self::assertSame(['id' => 'ezfindcollapse', 'params' => ['collapse' => 'disabled']], $params['ExtendedAttributeFilter']);
 
         // The filter ships only with eZ Find builds that index child documents; without it the tool sends no filter.
-        $file = dirname(__DIR__, 4) . '/ezfind/classes/extendedattributefilters/ezfindcollapsechilddocsextendedattributefilter.php';
+        $file = ExpMcpInstallation::root() . '/extension/ezfind/classes/extendedattributefilters/ezfindcollapsechilddocsextendedattributefilter.php';
         if (!is_file($file)) {
             return;
         }
         $filter = (string)file_get_contents($file);
+        if (!str_contains($filter, "'collapse'")) {
+            self::markTestSkipped(ExpMcpInstallation::EZFIND_SKIP_REASON);
+        }
         self::assertStringContainsString("\$filterParams['collapse'] !== 'disabled'", $filter, 'the filter knows the switch');
     }
 
@@ -350,7 +353,7 @@ final class ExpMcpSearchFixTest extends TestCase
 
     public function testSolrDetailNeverReachesTheVisitorFacingError(): void
     {
-        ExpMcpInstallation::requireEzfind($this);
+        ExpMcpInstallation::requireEzfindSearchFixes($this);
         $src = self::ezSolrSource();
         foreach (['function search(', 'function moreLikeThis('] as $method) {
             $start = strpos($src, $method);
@@ -358,7 +361,7 @@ final class ExpMcpSearchFixTest extends TestCase
             self::assertStringContainsString("'error' => ezpI18n::tr( 'ezfind', \$error ), 'error_detail' => \$detail", $body, $method);
         }
         if (!class_exists('ezfSearchResultInfo', false)) {
-            require_once dirname(__DIR__, 4) . '/ezfind/classes/ezfsearchresultinfo.php';
+            require_once ExpMcpInstallation::root() . '/extension/ezfind/classes/ezfsearchresultinfo.php';
         }
         $info = new ezfSearchResultInfo(['error' => 'Server not running', 'error_detail' => 'Solr error: x']);
         self::assertSame('Server not running', $info->attribute('error'));
@@ -385,7 +388,7 @@ final class ExpMcpSearchFixTest extends TestCase
     {
         ExpMcpInstallation::requireEzfind($this);
         $FunctionList = [];
-        include dirname(__DIR__, 4) . '/ezfind/modules/ezfind/function_definition.php';
+        include ExpMcpInstallation::root() . '/extension/ezfind/modules/ezfind/function_definition.php';
 
         self::assertNotEmpty($FunctionList);
         foreach ($FunctionList as $name => $definition) {
@@ -397,7 +400,7 @@ final class ExpMcpSearchFixTest extends TestCase
 
     private static function ezSolrSource(): string
     {
-        return (string)file_get_contents(dirname(__DIR__, 4) . '/ezfind/search/plugins/ezsolr/ezsolr.php');
+        return (string)file_get_contents(ExpMcpInstallation::root() . '/extension/ezfind/search/plugins/ezsolr/ezsolr.php');
     }
 
     /**

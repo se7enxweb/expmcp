@@ -1,7 +1,10 @@
 # Upgrading expmcp
 
+- [Upgrading from 8.2.0 to 8.2.1](#upgrading-from-820-to-821)
 - [Upgrading from 8.1.0 to 8.2.0](#upgrading-from-810-to-820)
 - [Upgrading from 8.0.0 to 8.1.0](#upgrading-from-800-to-810)
+- [Upgrading from 8.0.1 to 8.0.2](#upgrading-from-801-to-802)
+- [Upgrading from 8.0.0 to 8.0.1](#upgrading-from-800-to-801)
 - [Upgrading from 7.1.0 to 8.0.0](#upgrading-from-710-to-800)
 - [Upgrading from 7.0.1 to 7.1.0](#upgrading-from-701-to-710)
 - [Upgrading from 6.3.0 to 7.0.1](#upgrading-from-630-to-701)
@@ -17,6 +20,15 @@
 - [Upgrading from 0.3.2 to 3.0.0](#upgrading-from-032-to-300)
 - [Upgrading from 0.3.1 to 0.3.2](#upgrading-from-031-to-032)
 - [Upgrading from ezmcp 0.2.0 to expmcp](#upgrading-from-ezmcp-020-to-expmcp)
+
+## Upgrading from 8.2.0 to 8.2.1
+
+Nothing to migrate: no schema change, no cronjob, no new dependency. 8.2.1 joins the 8.0.1 to 8.0.4 line of
+se7enxweb/expmcp into this one ([changelog/8.2.1.md](changelog/8.2.1.md)).
+
+1. Install the new files.
+2. Clear the caches: `rm -f var/cache/ini/*.php` and `php bin/php/ezcache.php --clear-all`; the stylesheet and
+   script of Setup > MCP are now packed by ezjscore, so clear the packer and template-block caches as well.
 
 ## Upgrading from 8.1.0 to 8.2.0
 
@@ -46,6 +58,18 @@ The two workflow instance tools appear in the profiles `content` and `all` where
 active. A server with another profile, or without expworkflow, registers nothing new. A custom profile that should
 offer them lists `exp_workflow_instance` and `exp_workflow_instance_write` itself. To let the acting user (the write account over stdio) fire
 transitions, give it a policy on the module `expworkflow`, function `transition`.
+
+## Upgrading from 8.0.1 to 8.0.2
+
+Nothing to do beyond installing the new files (`composer update se7enxweb/expmcp`) and clearing the INI cache: only the
+version and the copyright line of `ezinfo.php` and `extension.xml` change.
+
+## Upgrading from 8.0.0 to 8.0.1
+
+The package is `se7enxweb/expmcp` (Packagist and the Exponential package registries,
+[INSTALL.md](../INSTALL.md), step 2). An installation that took 8.0.0 as a checkout of the upstream repository
+switches to the package: move `extension/expmcp` aside, `composer require se7enxweb/expmcp:^8.0`, then
+regenerate the autoloads and clear the caches as in [INSTALL.md](../INSTALL.md) step 6. There is no schema change.
 
 ## Upgrading from 7.1.0 to 8.0.0
 
@@ -617,8 +641,8 @@ through it. `php bin/php/console ext:ezmcp:ezmcp_server` keeps working the same 
 
    ```bash
    mv extension/ezmcp var/tmp/ezmcp-0.2.0            # keep it until the upgrade is verified
-   git clone https://github.com/cjw-network/expmcp.git extension/expmcp
-   cd extension/expmcp && composer install --no-dev && cd -
+   composer require se7enxweb/expmcp:^8.0           # see INSTALL.md step 2
+   # standalone variant only: cd extension/expmcp && composer install --no-dev && cd -
    ```
 
    (or copy the vendor directory over from the old copy). The `composer install`

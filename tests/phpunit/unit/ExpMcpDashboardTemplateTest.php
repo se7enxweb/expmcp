@@ -17,7 +17,7 @@ final class ExpMcpDashboardTemplateTest extends TestCase
     {
         $tpl = (string)file_get_contents(dirname(__DIR__, 3) . '/design/admin/templates/mcp/dashboard.tpl');
         self::assertStringNotContainsString('{elseif $selftest.passed}', $tpl);
-        $lines = array_values(array_filter(explode("\n", $tpl), static fn(string $l): bool => str_contains($l, 'exp-mcp-figure') && str_contains($l, "{'Last self-test'|i18n(")));
+        $lines = array_values(array_filter(explode("\n", $tpl), static fn(string $l): bool => str_contains($l, 'a4-figure') && str_contains($l, "{'Last self-test'|i18n(")));
         self::assertCount(1, $lines);
         self::assertSame(2, substr_count($lines[0], '{if $selftest}{if $selftest.passed}'), 'the class and the text');
     }

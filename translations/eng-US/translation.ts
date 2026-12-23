@@ -102,6 +102,94 @@
         <source>Tokens</source>
         <translation>Tokens</translation>
     </message>
+    <message>
+        <source>Audit</source>
+        <translation>Audit</translation>
+    </message>
+    <message>
+        <source>Every write call of the MCP server, recorded before it changes anything, with its outcome; refused calls and refused sign-ins as well.</source>
+        <translation>Every write call of the MCP server, recorded before it changes anything, with its outcome; refused calls and refused sign-ins as well.</translation>
+    </message>
+    <message>
+        <source>The audit table expmcp_audit does not exist. Install the schema of expmcp; until then every write call is refused.</source>
+        <translation>The audit table expmcp_audit does not exist. Install the schema of expmcp; until then every write call is refused.</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>Phase</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>All</translation>
+    </message>
+    <message>
+        <source>User ID</source>
+        <translation>User ID</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Tool</translation>
+    </message>
+    <message>
+        <source>Transport</source>
+        <translation>Transport</translation>
+    </message>
+    <message>
+        <source>From (UTC)</source>
+        <translation>From (UTC)</translation>
+    </message>
+    <message>
+        <source>To (UTC)</source>
+        <translation>To (UTC)</translation>
+    </message>
+    <message>
+        <source>Unfinished</source>
+        <translation>Unfinished</translation>
+    </message>
+    <message>
+        <source>Only writes without an outcome</source>
+        <translation>Only writes without an outcome</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Show</translation>
+    </message>
+    <message>
+        <source>Entries %first to %last of %total, newest first</source>
+        <translation>Entries %first to %last of %total, newest first</translation>
+    </message>
+    <message>
+        <source>No entry matches.</source>
+        <translation>No entry matches.</translation>
+    </message>
+    <message>
+        <source>Newer</source>
+        <translation>Newer</translation>
+    </message>
+    <message>
+        <source>Older</source>
+        <translation>Older</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Time</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>User</translation>
+    </message>
+    <message>
+        <source>Arguments</source>
+        <translation>Arguments</translation>
+    </message>
+    <message>
+        <source>Outcome</source>
+        <translation>Outcome</translation>
+    </message>
+    <message>
+        <source>Token</source>
+        <translation>Token</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/console</name>
@@ -659,6 +747,66 @@
     <message>
         <source>yes</source>
         <translation>yes</translation>
+    </message>
+    <message>
+        <source>Web endpoint</source>
+        <translation>Web endpoint</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>On</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Off</translation>
+    </message>
+    <message>
+        <source>Endpoint hosts</source>
+        <translation>Endpoint hosts</translation>
+    </message>
+    <message>
+        <source>None: every host is refused ([HttpEndpoint] AllowedHosts)</source>
+        <translation>None: every host is refused ([HttpEndpoint] AllowedHosts)</translation>
+    </message>
+    <message>
+        <source>Write tools are registered only when the gate of the transport is open. Otherwise they do not exist for the client.</source>
+        <translation>Write tools are registered only when the gate of the transport is open. Otherwise they do not exist for the client.</translation>
+    </message>
+    <message>
+        <source>stdio: the --allow-write flag on the command line</source>
+        <translation>stdio: the --allow-write flag on the command line</translation>
+    </message>
+    <message>
+        <source>http: [Security] AllowHttpWrite=true in expmcp.ini, for per-agent token callers only</source>
+        <translation>http: [Security] AllowHttpWrite=true in expmcp.ini, for per-agent token callers only</translation>
+    </message>
+    <message>
+        <source>open</source>
+        <translation>open</translation>
+    </message>
+    <message>
+        <source>closed</source>
+        <translation>closed</translation>
+    </message>
+    <message>
+        <source>Audit store</source>
+        <translation>Audit store</translation>
+    </message>
+    <message>
+        <source>present</source>
+        <translation>present</translation>
+    </message>
+    <message>
+        <source>audit store missing: writes are refused</source>
+        <translation>audit store missing: writes are refused</translation>
+    </message>
+    <message>
+        <source>audit store missing: writes may run unrecorded</source>
+        <translation>audit store missing: writes may run unrecorded</translation>
+    </message>
+    <message>
+        <source>unknown (database not reachable)</source>
+        <translation>unknown (database not reachable)</translation>
     </message>
 </context>
 <context>
@@ -1512,6 +1660,49 @@
     <message>
         <source>shown</source>
         <translation>shown</translation>
+    </message>
+</context>
+<context>
+    <name>extension/expmcp/rad</name>
+    <message>
+        <source>MCP tools</source>
+        <translation>MCP tools</translation>
+    </message>
+    <message>
+        <source>The native tools the server registers (expMcpServerFactory), each a class extending expMcpToolBase. The generated tools exp_svc_* are the remote services of expservices and are counted there.</source>
+        <translation>The native tools the server registers (expMcpServerFactory), each a class extending expMcpToolBase. The generated tools exp_svc_* are the remote services of expservices and are counted there.</translation>
+    </message>
+    <message>
+        <source>MCP tools of the in-process bridge</source>
+        <translation>MCP tools of the in-process bridge</translation>
+    </message>
+    <message>
+        <source>The tools expMcpBridge runs as the signed-in user (expMcpBridge::TOOL_CLASSES); they are tools of the server, so not added again.</source>
+        <translation>The tools expMcpBridge runs as the signed-in user (expMcpBridge::TOOL_CLASSES); they are tools of the server, so not added again.</translation>
+    </message>
+    <message>
+        <source>MCP tool profiles</source>
+        <translation>MCP tool profiles</translation>
+    </message>
+    <message>
+        <source>The tool sets a server can be started with (expmcp.ini [ToolProfile_&lt;name&gt;]).</source>
+        <translation>The tool sets a server can be started with (expmcp.ini [ToolProfile_&lt;name&gt;]).</translation>
+    </message>
+    <message>
+        <source>MCP tools named by the profiles</source>
+        <translation>MCP tools named by the profiles</translation>
+    </message>
+    <message>
+        <source>Every tool a profile names (expmcp.ini [ToolProfile_&lt;name&gt;] Tools[]), each one the server registers; they are tools of the server, so not added again.</source>
+        <translation>Every tool a profile names (expmcp.ini [ToolProfile_&lt;name&gt;] Tools[]), each one the server registers; they are tools of the server, so not added again.</translation>
+    </message>
+    <message>
+        <source>MCP allowlists</source>
+        <translation>MCP allowlists</translation>
+    </message>
+    <message>
+        <source>The siteaccesses, service domains, write services and native server functions the server may reach (expmcp.ini [Security] and [Services]); settings, not points, so not added to the total.</source>
+        <translation>The siteaccesses, service domains, write services and native server functions the server may reach (expmcp.ini [Security] and [Services]); settings, not points, so not added to the total.</translation>
     </message>
 </context>
 </TS>

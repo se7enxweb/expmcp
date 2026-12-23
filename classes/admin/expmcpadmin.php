@@ -375,7 +375,7 @@ class expMcpAdmin
             'allow_http' => self::setting( 'TransportSettings', 'AllowHttp', 'false' ) === 'true',
             'http_token' => self::setting( 'TransportSettings', 'HttpToken', '' ) !== '',
             'name'      => (string)self::setting( 'ServerSettings', 'Name', 'exponential-expmcp' ),
-            'version'   => (string)self::setting( 'ServerSettings', 'Version', '8.2.0' ),
+            'version'   => (string)self::setting( 'ServerSettings', 'Version', '8.2.1' ),
             'endpoint'  => self::endpointInfo(),
         );
     }
@@ -605,27 +605,150 @@ class expMcpAdmin
     public static function stateDir()
     {
         $dir = ( self::$stateRoot ?? self::rootDir() ) . '/' . self::STATE_DIR;
+        self::prepareStateDir( $dir );
+
+        return $dir;
+    }
+
+    /**
+     * Creates the state directory $dir when it is missing, group-writable
+     * ([FileSettings] StorageDirPermissions within 0770, with the group's
+     * read, write and search bits always set), and gives it the owner and
+     * group of the directory that holds it (var/, the site's).
+     *
+     * The web server (PHP-FPM as the site user) and a CLI run or Velocity's
+     * workers as root write here alike. A directory or file that root
+     * creates belongs to root, and the web server could no longer write it.
+     * Run as root, this method therefore hands the directory to the site's
+     * owner and group; writeStateFile() does the same with each file it
+     * writes. Files already in the directory keep their owner: a group member
+     * could have placed a hard link there, and chowning it would hand over
+     * the file it points to (a rename replaces a file whatever its owner).
+     * Anyone else cannot change an owner and relies on the shared group and
+     * mode.
+     *
+     * @return bool Whether $dir is a directory afterwards.
+     */
+    public static function prepareStateDir( $dir )
+    {
         if ( !is_dir( $dir ) )
         {
             // Shared with the group the web server and the CLI have in
             // common, never with others -- also where StorageDirPermissions
             // is still the stock 0777.
-            $perm = 0770;
-            $ini  = eZINI::instance();
-            if ( $ini->hasVariable( 'FileSettings', 'StorageDirPermissions' ) )
+            $perm = self::dirPermissions();
+            if ( class_exists( 'eZDir' ) )
             {
-                $perm = octdec( $ini->variable( 'FileSettings', 'StorageDirPermissions' ) ) & 0770;
+                eZDir::mkdir( $dir, $perm, true );
             }
-            eZDir::mkdir( $dir, $perm, true );
+            else
+            {
+                $umask = umask( 0 );
+                @mkdir( $dir, $perm, true );
+                umask( $umask );
+            }
+        }
+        if ( !is_dir( $dir ) )
+        {
+            return false;
         }
         // Only a real directory: mkdir() fails silently when a file already
         // sits at this path, and a symlink must not be chowned.
-        if ( is_dir( $dir ) && !is_link( $dir ) )
+        if ( is_link( $dir ) || !self::isRoot() )
         {
-            self::handOver( $dir );
+            return true;
+        }
+        $owner = self::siteOwner( $dir );
+        if ( $owner === null )
+        {
+            return true;
+        }
+        self::adoptOwner( $dir, $owner, self::dirPermissions() );
+
+        return true;
+    }
+
+    /**
+     * The owner and group the state belongs to: those of the directory that
+     * holds the state directory (var/). Null when that cannot be read or is
+     * root's itself (nothing to hand over then).
+     *
+     * @return array|null array( uid, gid )
+     */
+    public static function siteOwner( $dir )
+    {
+        $owner = self::ownerOf( dirname( rtrim( $dir, '/' ) ), true );
+        if ( $owner === null || (int)$owner[0] === 0 )
+        {
+            return null;
         }
 
-        return $dir;
+        return array( (int)$owner[0], (int)$owner[1] );
+    }
+
+    /**
+     * Gives $path to $owner (array( uid, gid )) and adds the group bits of
+     * $mode, when running as root and it belongs to someone else. A symlink
+     * is never followed. A failed change of owner is warned about once per
+     * process (ownershipWarnings()).
+     *
+     * @return bool Whether every change that was needed succeeded.
+     */
+    public static function adoptOwner( $path, $owner, $mode )
+    {
+        if ( !self::isRoot() || !is_array( $owner ) || is_link( $path ) )
+        {
+            return false;
+        }
+        $current = self::ownerOf( $path );
+        if ( $current === null )
+        {
+            return false;
+        }
+        $ok = true;
+        if ( (int)$current[0] !== (int)$owner[0] || (int)$current[1] !== (int)$owner[1] )
+        {
+            $ok = self::changeOwner( $path, (int)$owner[0], (int)$owner[1] );
+            if ( !$ok && self::$ownershipWarnings === array() )
+            {
+                // Once per process: a cron run must not fill the log.
+                $message = "Could not hand {$path} to {$owner[0]}:{$owner[1]}";
+                self::$ownershipWarnings[] = $message;
+                if ( class_exists( 'eZDebug', false ) )
+                {
+                    eZDebug::writeWarning( $message, 'expMcpAdmin' );
+                }
+            }
+        }
+        $stat = @lstat( $path );
+        if ( is_array( $stat ) )
+        {
+            $have = (int)$stat['mode'] & 0777;
+            $want = $have | ( $mode & 0070 );
+            if ( $have !== $want )
+            {
+                $ok = @chmod( $path, $want ) && $ok;
+            }
+        }
+        clearstatcache( true, $path );
+
+        return $ok;
+    }
+
+    /**
+     * [FileSettings] StorageDirPermissions within 0770, always
+     * group-writable; 0770 when unset.
+     */
+    public static function dirPermissions()
+    {
+        $perm = 0770;
+        $ini  = eZINI::instance();
+        if ( $ini->hasVariable( 'FileSettings', 'StorageDirPermissions' ) )
+        {
+            $perm = octdec( $ini->variable( 'FileSettings', 'StorageDirPermissions' ) ) & 0770;
+        }
+
+        return $perm | 0070;
     }
 
     /**
@@ -635,7 +758,7 @@ class expMcpAdmin
      * normal user, for a link, when the parent belongs to root or cannot be
      * read, or when the owner already matches.
      */
-    private static function handOver( string $path ): void
+    private static function handOver( string $path, ?string $stateDir = null ): void
     {
         if ( !self::isRoot() || is_link( $path ) )
         {
@@ -644,28 +767,13 @@ class expMcpAdmin
 
         // The parent of the state directory, not of $path: a file inside
         // follows the same owner as the directory.
-        $parent = self::ownerOf( dirname( ( self::$stateRoot ?? self::rootDir() ) . '/' . self::STATE_DIR ), true );
-        if ( $parent === null || (int)$parent[0] === 0 )
+        $owner = self::siteOwner( $stateDir ?? ( self::$stateRoot ?? self::rootDir() ) . '/' . self::STATE_DIR );
+        if ( $owner === null )
         {
             return;
         }
 
-        $current = self::ownerOf( $path );
-        if ( $current !== null && (int)$current[0] === (int)$parent[0] && (int)$current[1] === (int)$parent[1] )
-        {
-            return;
-        }
-
-        if ( !self::changeOwner( $path, (int)$parent[0], (int)$parent[1] ) && self::$ownershipWarnings === array() )
-        {
-            // Once per process: a cron run must not fill the log.
-            $message = "Could not hand {$path} to {$parent[0]}:{$parent[1]}";
-            self::$ownershipWarnings[] = $message;
-            if ( class_exists( 'eZDebug', false ) )
-            {
-                eZDebug::writeWarning( $message, 'expMcpAdmin' );
-            }
-        }
+        self::adoptOwner( $path, $owner, is_dir( $path ) ? self::dirPermissions() : self::filePermissions() );
     }
 
     /**
@@ -701,7 +809,16 @@ class expMcpAdmin
      */
     public static function writeState( $name, array $data )
     {
-        $dir  = self::stateDir();
+        return self::writeStateFile( self::stateDir(), $name, $data );
+    }
+
+    /**
+     * writeState() into the directory $dir (prepared by prepareStateDir()).
+     * Run as root, the file is given to the directory's owner and group
+     * before it takes its place, so the web server can replace it next.
+     */
+    public static function writeStateFile( $dir, $name, array $data )
+    {
         $file = $dir . '/' . self::stateName( $name ) . '.json';
         $json = json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
         $tmp  = @tempnam( $dir, 'state-' );
@@ -721,7 +838,7 @@ class expMcpAdmin
         $stat = @lstat( $tmp );
         if ( !is_link( $dir ) && realpath( dirname( $tmp ) ) === realpath( $dir ) && $stat !== false && $stat['nlink'] === 1 )
         {
-            self::handOver( $tmp );
+            self::handOver( $tmp, $dir );
         }
         if ( !@rename( $tmp, $file ) )
         {
@@ -733,14 +850,15 @@ class expMcpAdmin
     }
 
     /**
-     * [FileSettings] StorageFilePermissions, 0660 when unset.
+     * [FileSettings] StorageFilePermissions within 0770, always
+     * group-writable; 0660 when unset.
      */
     public static function filePermissions()
     {
         $ini = eZINI::instance();
         if ( $ini->hasVariable( 'FileSettings', 'StorageFilePermissions' ) )
         {
-            return octdec( $ini->variable( 'FileSettings', 'StorageFilePermissions' ) ) & 0770;
+            return ( octdec( $ini->variable( 'FileSettings', 'StorageFilePermissions' ) ) & 0770 ) | 0060;
         }
 
         return 0660;

@@ -23,6 +23,10 @@
         <translation>Copiado</translation>
     </message>
     <message>
+        <source>Copy failed, press Ctrl+C</source>
+        <translation>No se ha copiado, pulsa Ctrl+C</translation>
+    </message>
+    <message>
         <source>MCP server</source>
         <translation>Servidor MCP</translation>
     </message>
@@ -48,7 +52,7 @@
     </message>
     <message>
         <source>Self-test</source>
-        <translation>Autoprueba</translation>
+        <translation>Autocomprobación</translation>
     </message>
     <message>
         <source>The siteaccess %siteaccess is not on the allowlist of expmcp.ini.</source>
@@ -56,7 +60,7 @@
     </message>
     <message>
         <source>The siteaccess %siteaccess uses another database than this administration; its console and self-test run in its own administration.</source>
-        <translation>El acceso al sitio %siteaccess usa otra base de datos que esta administración; su consola y su autoprueba se ejecutan en su propia administración.</translation>
+        <translation>El acceso al sitio %siteaccess usa una base de datos distinta de la de esta administración; su consola y su autocomprobación se ejecutan en su propia administración.</translation>
     </message>
     <message>
         <source>The server process could not be started.</source>
@@ -64,7 +68,7 @@
     </message>
     <message>
         <source>No PHP command line binary was found. Set [AdminSettings] PhpBinary in expmcp.ini.</source>
-        <translation>No se ha encontrado ningún binario de PHP para la línea de comandos. Define [AdminSettings] PhpBinary en expmcp.ini.</translation>
+        <translation>No se ha encontrado ningún ejecutable de PHP para la línea de comandos. Fija [AdminSettings] PhpBinary en expmcp.ini.</translation>
     </message>
     <message>
         <source>The server script is missing.</source>
@@ -72,23 +76,23 @@
     </message>
     <message>
         <source>The server closed its input before the request was sent.</source>
-        <translation>El servidor cerró su entrada antes de que se enviara la petición.</translation>
+        <translation>El servidor ha cerrado su entrada antes de que se enviara la solicitud.</translation>
     </message>
     <message>
         <source>No answer to %method within %seconds seconds.</source>
-        <translation>Sin respuesta a %method en %seconds segundos.</translation>
+        <translation>No hay respuesta a %method en %seconds segundos.</translation>
     </message>
     <message>
         <source>The server ended before it answered %method.</source>
-        <translation>El servidor terminó antes de responder a %method.</translation>
+        <translation>El servidor ha terminado antes de responder a %method.</translation>
     </message>
     <message>
         <source>The server gave no usable answer to %method.</source>
-        <translation>El servidor no dio ninguna respuesta utilizable a %method.</translation>
+        <translation>El servidor no ha dado ninguna respuesta utilizable a %method.</translation>
     </message>
     <message>
         <source>The form token extension (ezformtoken) is not active, so nothing is run.</source>
-        <translation>La extensión de token de formulario (ezformtoken) no está activa, así que no se ejecuta nada.</translation>
+        <translation>La extensión de tokens de formulario (ezformtoken) no está activa, así que no se ejecuta nada.</translation>
     </message>
     <message>
         <source>Dataset export</source>
@@ -99,7 +103,7 @@
     <name>extension/mcp/console</name>
     <message>
         <source>Run a read-only tool exactly as an AI client would: the server is started for the chosen siteaccess, answers the handshake and one tools/call, and stops again. Write tools are not available here; the server is started without --allow-write.</source>
-        <translation>Ejecuta una herramienta de solo lectura exactamente como lo haría un cliente de IA: el servidor se inicia para el acceso al sitio elegido, responde al handshake y a un tools/call, y se detiene de nuevo. Las herramientas de escritura no están disponibles aquí; el servidor se inicia sin --allow-write.</translation>
+        <translation>Ejecuta una herramienta de solo lectura exactamente como lo haría un cliente de IA: el servidor se inicia para el acceso al sitio elegido, responde a la negociación inicial y a una llamada tools/call, y se detiene de nuevo. Las herramientas de escritura no están disponibles aquí; el servidor se inicia sin --allow-write.</translation>
     </message>
     <message>
         <source>The allowlist is empty, so the server refuses every siteaccess.</source>
@@ -131,11 +135,11 @@
     </message>
     <message>
         <source>This tool takes no arguments.</source>
-        <translation>Esta herramienta no acepta argumentos.</translation>
+        <translation>Esta herramienta no admite argumentos.</translation>
     </message>
     <message>
         <source>Arguments as JSON (used when JSON is chosen above)</source>
-        <translation>Argumentos en JSON (se usan si se elige JSON arriba)</translation>
+        <translation>Argumentos como JSON (se usan cuando arriba se elige JSON)</translation>
     </message>
     <message>
         <source>Run %tool</source>
@@ -183,11 +187,11 @@
     </message>
     <message>
         <source>The answer is long; only its beginning is shown.</source>
-        <translation>La respuesta es larga; solo se muestra su principio.</translation>
+        <translation>La respuesta es larga; solo se muestra su comienzo.</translation>
     </message>
     <message>
         <source>Request and process</source>
-        <translation>Petición y proceso</translation>
+        <translation>Solicitud y proceso</translation>
     </message>
     <message>
         <source>Server %name %version, protocol %protocol</source>
@@ -199,7 +203,7 @@
     </message>
     <message>
         <source>Standard error</source>
-        <translation>Error estándar</translation>
+        <translation>Salida de error estándar</translation>
     </message>
     <message>
         <source>Not a number.</source>
@@ -215,11 +219,11 @@
     </message>
     <message>
         <source>There is no tool %tool.</source>
-        <translation>No existe ninguna herramienta %tool.</translation>
+        <translation>No existe la herramienta %tool.</translation>
     </message>
     <message>
         <source>%tool is a write tool. The console runs read-only tools only, and the server it starts has no write tools.</source>
-        <translation>%tool es una herramienta de escritura. La consola solo ejecuta herramientas de solo lectura, y el servidor que inicia no tiene herramientas de escritura.</translation>
+        <translation>%tool es una herramienta de escritura. La consola solo ejecuta herramientas de solo lectura y el servidor que inicia no tiene herramientas de escritura.</translation>
     </message>
     <message>
         <source>The arguments are not a JSON object.</source>
@@ -250,7 +254,7 @@
     </message>
     <message>
         <source>expmcp lets an AI client (any MCP client) inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
-        <translation>expmcp permite que un cliente de IA (cualquier cliente MCP) inspeccione esta instalación mediante el Model Context Protocol: configuración resuelta, contenido, clases, plantillas, roles y registros. El cliente inicia el servidor por sí mismo, en esta máquina, para un acceso al sitio.</translation>
+        <translation>expmcp permite que un cliente de IA (cualquier cliente MCP) inspeccione esta instalación mediante el Model Context Protocol: parámetros resueltos, contenido, clases, plantillas, roles y registros. El propio cliente inicia el servidor, en esta máquina, para un acceso al sitio.</translation>
     </message>
     <message>
         <source>Overview</source>
@@ -266,7 +270,7 @@
     </message>
     <message>
         <source>Write tools (gated)</source>
-        <translation>Herramientas de escritura (protegidas)</translation>
+        <translation>Herramientas de escritura (restringidas)</translation>
     </message>
     <message>
         <source>Allowed siteaccesses</source>
@@ -282,7 +286,7 @@
     </message>
     <message>
         <source>Write gate conditions met</source>
-        <translation>Condiciones de escritura cumplidas</translation>
+        <translation>Condiciones de la barrera de escritura cumplidas</translation>
     </message>
     <message>
         <source>Write gate</source>
@@ -298,7 +302,7 @@
     </message>
     <message>
         <source>Last self-test</source>
-        <translation>Última autoprueba</translation>
+        <translation>Última autocomprobación</translation>
     </message>
     <message>
         <source>Server software</source>
@@ -338,7 +342,7 @@
     </message>
     <message>
         <source>PHP binary</source>
-        <translation>Binario de PHP</translation>
+        <translation>Ejecutable de PHP</translation>
     </message>
     <message>
         <source>None found</source>
@@ -354,11 +358,11 @@
     </message>
     <message>
         <source>the client starts the server and talks to it over stdin and stdout; no network port is opened.</source>
-        <translation>el cliente inicia el servidor y se comunica con él mediante stdin y stdout; no se abre ningún puerto de red.</translation>
+        <translation>el cliente inicia el servidor y se comunica con él a través de stdin y stdout; no se abre ningún puerto de red.</translation>
     </message>
     <message>
         <source>streamable HTTP; keep it behind a reverse proxy that checks credentials.</source>
-        <translation>HTTP transmitible (streamable); mantenlo detrás de un proxy inverso que compruebe las credenciales.</translation>
+        <translation>HTTP con streaming; mantenlo detrás de un proxy inverso que compruebe las credenciales.</translation>
     </message>
     <message>
         <source>HTTP host</source>
@@ -390,7 +394,7 @@
     </message>
     <message>
         <source>The extension is active on %active of %total siteaccesses. The server only runs for a siteaccess on the allowlist ([Security] AllowedSiteAccesses), even for read-only tools.</source>
-        <translation>La extensión está activa en %active de %total accesos al sitio. El servidor solo funciona para un acceso al sitio de la lista de permitidos ([Security] AllowedSiteAccesses), incluso para herramientas de solo lectura.</translation>
+        <translation>La extensión está activa en %active de %total accesos al sitio. El servidor solo se ejecuta para un acceso al sitio que esté en la lista de permitidos ([Security] AllowedSiteAccesses), incluso para las herramientas de solo lectura.</translation>
     </message>
     <message>
         <source>Siteaccess</source>
@@ -430,7 +434,7 @@
     </message>
     <message>
         <source>Siteaccesses where the extension is inactive and that are not allowed are not listed.</source>
-        <translation>Los accesos al sitio en los que la extensión está inactiva y que no están permitidos no se listan.</translation>
+        <translation>No se listan los accesos al sitio en los que la extensión está inactiva y que no están permitidos.</translation>
     </message>
     <message>
         <source>Can be opened with --allow-write</source>
@@ -438,7 +442,7 @@
     </message>
     <message>
         <source>Write tools are registered only when all three conditions hold. Otherwise they do not exist for the client.</source>
-        <translation>Las herramientas de escritura solo se registran cuando se cumplen las tres condiciones. De lo contrario, no existen para el cliente.</translation>
+        <translation>Las herramientas de escritura solo se registran cuando se cumplen las tres condiciones. En caso contrario, no existen para el cliente.</translation>
     </message>
     <message>
         <source>[Security] AllowWrite=true in expmcp.ini</source>
@@ -470,11 +474,11 @@
     </message>
     <message>
         <source>met, the default is stdio</source>
-        <translation>cumplida, el valor predeterminado es stdio</translation>
+        <translation>cumplida, el predeterminado es stdio</translation>
     </message>
     <message>
         <source>default is %transport, which never carries writes</source>
-        <translation>el valor predeterminado es %transport, que nunca transporta escrituras</translation>
+        <translation>el predeterminado es %transport, que nunca transporta escrituras</translation>
     </message>
     <message>
         <source>Write account</source>
@@ -486,7 +490,7 @@
     </message>
     <message>
         <source>A server started from the command line with --allow-write registers the write tools and acts as the write account, within its roles and policies. Servers started by this admin (console, settings, self-test) never do.</source>
-        <translation>Un servidor iniciado desde la línea de comandos con --allow-write registra las herramientas de escritura y actúa como la cuenta de escritura, dentro de sus roles y políticas. Los servidores que inicia esta administración (consola, configuración, autoprueba) nunca lo hacen.</translation>
+        <translation>Un servidor iniciado desde la línea de comandos con --allow-write registra las herramientas de escritura y actúa como la cuenta de escritura, dentro de sus roles y políticas. Los servidores iniciados desde esta administración (consola, configuración, autocomprobación) nunca lo hacen.</translation>
     </message>
     <message>
         <source>No log yet</source>
@@ -502,11 +506,11 @@
     </message>
     <message>
         <source>A server started by the web server cannot write to it; it runs, but does not log.</source>
-        <translation>Un servidor iniciado por el servidor web no puede escribir en él; funciona, pero no registra nada.</translation>
+        <translation>Un servidor iniciado por el servidor web no puede escribir en él; se ejecuta, pero no registra nada.</translation>
     </message>
     <message>
         <source>Not writable for the web server</source>
-        <translation>Sin permiso de escritura para el servidor web</translation>
+        <translation>El servidor web no tiene permiso de escritura</translation>
     </message>
     <message>
         <source>Last write</source>
@@ -518,7 +522,7 @@
     </message>
     <message>
         <source>%info info, %warning warnings, %error errors</source>
-        <translation>%info informaciones, %warning advertencias, %error errores</translation>
+        <translation>%info de información, %warning advertencias, %error errores</translation>
     </message>
     <message>
         <source>Open the log</source>
@@ -530,7 +534,7 @@
     </message>
     <message>
         <source>by the cronjob</source>
-        <translation>por la tarea cron</translation>
+        <translation>por la tarea programada</translation>
     </message>
     <message>
         <source>from the command line</source>
@@ -550,11 +554,11 @@
     </message>
     <message>
         <source>No self-test has been run from this page yet.</source>
-        <translation>Todavía no se ha ejecutado ninguna autoprueba desde esta página.</translation>
+        <translation>Aún no se ha ejecutado ninguna autocomprobación desde esta página.</translation>
     </message>
     <message>
         <source>Run the self-test</source>
-        <translation>Ejecutar la autoprueba</translation>
+        <translation>Ejecutar la autocomprobación</translation>
     </message>
     <message>
         <source>Connect an MCP client</source>
@@ -562,15 +566,15 @@
     </message>
     <message>
         <source>Let your MCP client start the server with one of these commands, on this server and as a user who can read the installation. The server starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
-        <translation>Deja que tu cliente MCP inicie el servidor con uno de estos comandos, en este servidor y como un usuario que pueda leer la instalación. El servidor se inicia en solo lectura mediante stdio e informa del estado en tiempo de ejecución del acceso al sitio elegido.</translation>
+        <translation>Deja que tu cliente MCP inicie el servidor con uno de estos comandos, en este servidor y como un usuario que pueda leer la instalación. El servidor se inicia en modo de solo lectura por stdio e informa del estado de ejecución del acceso al sitio elegido.</translation>
     </message>
     <message>
         <source>Each entry shows the command line and the same server as JSON client configuration. Where this configuration goes depends on the MCP client.</source>
-        <translation>Cada entrada muestra la línea de comandos y el mismo servidor como configuración de cliente JSON. Dónde va esta configuración depende del cliente MCP.</translation>
+        <translation>Cada entrada muestra la línea de comandos y el mismo servidor como configuración de cliente en JSON. Dónde va esta configuración depende del cliente MCP.</translation>
     </message>
     <message>
         <source>For write access, register a second server with --allow-write appended to the command. It acts as the write account %account, and every completed write is logged as an AUDIT line.</source>
-        <translation>Para el acceso de escritura, registra un segundo servidor con --allow-write añadido al comando. Actúa como la cuenta de escritura %account, y cada escritura completada se registra como una línea AUDIT.</translation>
+        <translation>Para el acceso de escritura, registra un segundo servidor añadiendo --allow-write al comando. Actúa como la cuenta de escritura %account, y cada escritura completada se registra como una línea AUDIT.</translation>
     </message>
     <message>
         <source>The allowlist is empty, so the server refuses every siteaccess. Add one to [Security] AllowedSiteAccesses in settings/override/expmcp.ini.append.php.</source>
@@ -578,7 +582,7 @@
     </message>
     <message>
         <source>These settings still come from ezmcp.ini, the settings file of the extension before it was renamed to expmcp. Rename the files to expmcp.ini.append.php; until then they are read while [Compatibility] LegacySettings is enabled.</source>
-        <translation>Esta configuración aún procede de ezmcp.ini, el archivo de configuración de la extensión antes de que se renombrara a expmcp. Renombre los archivos a expmcp.ini.append.php; hasta entonces se leen mientras [Compatibility] LegacySettings esté activado.</translation>
+        <translation>Esta configuración todavía procede de ezmcp.ini, el archivo de configuración de la extensión antes de que se renombrara a expmcp. Renombra los archivos a expmcp.ini.append.php; hasta entonces se leen mientras [Compatibility] LegacySettings esté activado.</translation>
     </message>
     <message>
         <source>What to ask</source>
@@ -586,23 +590,23 @@
     </message>
     <message>
         <source>Which file sets SiteDesign for the admin siteaccess, and what does it resolve to?</source>
-        <translation>¿Qué archivo define SiteDesign para el acceso al sitio de administración y a qué se resuelve?</translation>
+        <translation>¿Qué archivo fija SiteDesign para el acceso al sitio admin y a qué se resuelve?</translation>
     </message>
     <message>
         <source>Which template renders the full view of a folder, and which override wins?</source>
-        <translation>¿Qué plantilla muestra la vista completa de una carpeta y qué sobrescritura prevalece?</translation>
+        <translation>¿Qué plantilla presenta la vista completa de una carpeta y qué sobreescritura prevalece?</translation>
     </message>
     <message>
         <source>Describe the attributes of the article class.</source>
-        <translation>Describe los atributos de la clase artículo.</translation>
+        <translation>Describe los atributos de la clase article.</translation>
     </message>
     <message>
         <source>What is below node 2, two levels deep?</source>
-        <translation>¿Qué hay bajo el nudo 2, con dos niveles de profundidad?</translation>
+        <translation>¿Qué hay debajo del nudo 2, hasta dos niveles de profundidad?</translation>
     </message>
     <message>
         <source>Why may the Editors group not create a folder under the media library?</source>
-        <translation>¿Por qué el grupo Editors no puede crear una carpeta en multimedia?</translation>
+        <translation>¿Por qué el grupo Editors no puede crear una carpeta en la biblioteca multimedia?</translation>
     </message>
     <message>
         <source>Show the last errors in var/log/error.log.</source>
@@ -652,12 +656,40 @@
         <source>yes</source>
         <translation>Sí</translation>
     </message>
+    <message>
+        <source>expmcp lets an AI client such as Claude Code inspect this installation through the Model Context Protocol: resolved settings, content, classes, templates, roles and logs. The client starts the server itself, on this machine, for one siteaccess.</source>
+        <translation>expmcp permite que un cliente de IA como Claude Code inspeccione esta instalación mediante el Model Context Protocol: configuración resuelta, contenido, clases, plantillas, roles y registros. El propio cliente inicia el servidor, en esta máquina, para un acceso al sitio.</translation>
+    </message>
+    <message>
+        <source>None found. Run composer install in extension/expmcp.</source>
+        <translation>No se ha encontrado ninguno. Ejecuta composer install en extension/expmcp.</translation>
+    </message>
+    <message>
+        <source>Server-Sent Events</source>
+        <translation>Eventos enviados por el servidor (Server-Sent Events)</translation>
+    </message>
+    <message>
+        <source>stateless</source>
+        <translation>sin estado</translation>
+    </message>
+    <message>
+        <source>Connect from Claude Code</source>
+        <translation>Conectar desde Claude Code</translation>
+    </message>
+    <message>
+        <source>Run one of these commands in a Claude Code session on this server, as a user who can read the installation. The server is registered for the current project only (--scope local), starts read-only over stdio and reports runtime state of the chosen siteaccess.</source>
+        <translation>Ejecuta uno de estos comandos en una sesión de Claude Code en este servidor, como un usuario que pueda leer la instalación. El servidor se registra solo para el proyecto actual (--scope local), se inicia en modo de solo lectura a través de stdio e informa del estado en tiempo de ejecución del acceso al sitio elegido.</translation>
+    </message>
+    <message>
+        <source>Check with claude mcp list; remove with claude mcp remove followed by the name.</source>
+        <translation>Compruébalo con claude mcp list; elimínalo con claude mcp remove seguido del nombre.</translation>
+    </message>
 </context>
 <context>
     <name>extension/mcp/dataset</name>
     <message>
         <source>Exports an anonymized dataset of this installation as a ZIP package: the content a rule file selects, with every attribute value replaced unless the rule file keeps it, plus classes, sections, states, languages and roles. The export only reads; it writes the package below the var directory. Start with a dry run: it selects and counts, and writes nothing.</source>
-        <translation>Exporta un conjunto de datos anonimizado de esta instalación como paquete ZIP: el contenido que selecciona un archivo de reglas, con cada valor de atributo sustituido salvo que el archivo de reglas lo conserve, además de clases, secciones, estados, idiomas y roles. La exportación solo lee; escribe el paquete bajo el directorio var. Empieza con una prueba en seco: selecciona y cuenta, y no escribe nada.</translation>
+        <translation>Exporta un conjunto de datos anonimizado de esta instalación como paquete ZIP: el contenido que selecciona un archivo de reglas, con cada valor de atributo sustituido salvo que el archivo de reglas lo conserve, además de clases, secciones, estados, idiomas y roles. La exportación solo lee; escribe el paquete bajo el directorio var. Empieza con una simulación: selecciona y cuenta, y no escribe nada.</translation>
     </message>
     <message>
         <source>The dataset export is off: [Dataset] AllowExport is not true in expmcp.ini.</source>
@@ -669,7 +701,7 @@
     </message>
     <message>
         <source>A package with leak findings is never built from here. Dismiss a false positive in the rule file ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); only an operator on the command line can override the scan.</source>
-        <translation>Desde aquí nunca se genera un paquete con fugas detectadas. Descarta un falso positivo en el archivo de reglas ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); solo un operador en la línea de comandos puede anular el análisis.</translation>
+        <translation>Desde aquí nunca se crea un paquete con hallazgos de fuga. Descarta un falso positivo en el archivo de reglas ([Anonymize] LeakAllow[], LeakAllowLocation[], LeakAllowEmailDomain[]); solo un operador en la línea de comandos puede saltarse el análisis.</translation>
     </message>
     <message>
         <source>Rule file</source>
@@ -689,7 +721,7 @@
     </message>
     <message>
         <source>Each request works for up to %seconds seconds; a longer run is continued with the Continue button. Packages are written to %dir and deleted after %hours hours.</source>
-        <translation>Cada petición trabaja como máximo %seconds segundos; una ejecución más larga se continúa con el botón Continuar. Los paquetes se escriben en %dir y se eliminan tras %hours horas.</translation>
+        <translation>Cada solicitud trabaja hasta %seconds segundos; una ejecución más larga se continúa con el botón Continuar. Los paquetes se escriben en %dir y se borran al cabo de %hours horas.</translation>
     </message>
     <message>
         <source>No rule file is configured. List the rule files the export may use in [Dataset] RuleFiles[] of expmcp.ini.</source>
@@ -705,7 +737,7 @@
     </message>
     <message>
         <source>Package built</source>
-        <translation>Paquete generado</translation>
+        <translation>Paquete creado</translation>
     </message>
     <message>
         <source>Aborted</source>
@@ -721,7 +753,7 @@
     </message>
     <message>
         <source>leak findings allowed</source>
-        <translation>fugas detectadas permitidas</translation>
+        <translation>hallazgos de fuga permitidos</translation>
     </message>
     <message>
         <source>Started from</source>
@@ -753,7 +785,7 @@
     </message>
     <message>
         <source>Leak findings</source>
-        <translation>Fugas detectadas</translation>
+        <translation>Hallazgos de fuga</translation>
     </message>
     <message>
         <source>Cut relations</source>
@@ -825,15 +857,15 @@
     </message>
     <message>
         <source>No leak findings.</source>
-        <translation>No se han detectado fugas.</translation>
+        <translation>No hay hallazgos de fuga.</translation>
     </message>
     <message>
         <source>From object</source>
-        <translation>Objeto de origen</translation>
+        <translation>Del objeto</translation>
     </message>
     <message>
         <source>To object</source>
-        <translation>Objeto de destino</translation>
+        <translation>Al objeto</translation>
     </message>
     <message>
         <source>Object</source>
@@ -869,7 +901,7 @@
     </message>
     <message>
         <source>A run id is 16 hexadecimal digits.</source>
-        <translation>Un identificador de ejecución tiene 16 dígitos hexadecimales.</translation>
+        <translation>Un ID de ejecución tiene 16 dígitos hexadecimales.</translation>
     </message>
     <message>
         <source>Choose a rule file from [Dataset] RuleFiles[].</source>
@@ -877,7 +909,7 @@
     </message>
     <message>
         <source>The export did not start.</source>
-        <translation>La exportación no se inició.</translation>
+        <translation>La exportación no se ha iniciado.</translation>
     </message>
     <message>
         <source>There is no export run %run.</source>
@@ -888,7 +920,7 @@
     <name>extension/mcp/log</name>
     <message>
         <source>What the MCP server wrote to its log, newest first. Every completed write is an AUDIT line; they are highlighted.</source>
-        <translation>Lo que el servidor MCP escribió en su registro, lo más reciente primero. Cada escritura completada es una línea AUDIT; se resaltan.</translation>
+        <translation>Lo que el servidor MCP ha escrito en su registro, primero lo más reciente. Cada escritura completada es una línea AUDIT; estas aparecen resaltadas.</translation>
     </message>
     <message>
         <source>Info</source>
@@ -908,7 +940,7 @@
     </message>
     <message>
         <source>The server has not written a log yet. It does so on its first start.</source>
-        <translation>El servidor aún no ha escrito ningún registro. Lo hace en su primer inicio.</translation>
+        <translation>El servidor aún no ha escrito ningún registro. Lo hace la primera vez que se inicia.</translation>
     </message>
     <message>
         <source>The log exists but cannot be read by the web server.</source>
@@ -916,7 +948,7 @@
     </message>
     <message>
         <source>The web server cannot write to the log, so servers started from the console, the settings page or the self-test run without logging. A server started from the command line logs as usual.</source>
-        <translation>El servidor web no puede escribir en el registro, así que los servidores iniciados desde la consola, la página de configuración o la autoprueba se ejecutan sin registrar. Un servidor iniciado desde la línea de comandos registra de la forma habitual.</translation>
+        <translation>El servidor web no puede escribir en el registro, así que los servidores iniciados desde la consola, la página de configuración o la autocomprobación se ejecutan sin registrar nada. Un servidor iniciado desde la línea de comandos registra con normalidad.</translation>
     </message>
     <message>
         <source>The log is large; only its end is read ([AdminSettings] LogReadBytes in expmcp.ini).</source>
@@ -944,7 +976,7 @@
     </message>
     <message>
         <source>Entries %first to %last of %total, newest first</source>
-        <translation>Entradas %first a %last de %total, las más recientes primero</translation>
+        <translation>Entradas %first a %last de %total, primero las más recientes</translation>
     </message>
     <message>
         <source>No entry matches.</source>
@@ -963,15 +995,15 @@
     <name>extension/mcp/selftest</name>
     <message>
         <source>Runs the protocol probe of the extension (tests/probe_stdio.php) against the live kernel: it starts the server read-only and checks it against the tool contract tests/acceptance-cases.json: the handshake, the registered tools, every case of the contract and that the write gate is closed. Tools the contract excludes from positive cases are listed as skipped, with the reason. It takes a few seconds and runs at low priority.</source>
-        <translation>Ejecuta la sonda de protocolo de la extensión (tests/probe_stdio.php) contra el núcleo en funcionamiento: inicia el servidor en modo de solo lectura y lo comprueba con el contrato de herramientas tests/acceptance-cases.json: el handshake, las herramientas registradas, cada caso del contrato y que la barrera de escritura está cerrada. Las herramientas que el contrato excluye de los casos positivos aparecen como omitidas, con el motivo. Tarda unos segundos y se ejecuta con baja prioridad.</translation>
+        <translation>Ejecuta la sonda de protocolo de la extensión (tests/probe_stdio.php) contra el núcleo en funcionamiento: inicia el servidor en modo de solo lectura y lo comprueba contra el contrato de herramientas tests/acceptance-cases.json: la negociación inicial, las herramientas registradas, cada caso del contrato y que la barrera de escritura esté cerrada. Las herramientas que el contrato excluye de los casos positivos se listan como omitidas, con el motivo. Tarda unos segundos y se ejecuta con baja prioridad.</translation>
     </message>
     <message>
         <source>Run the self-test</source>
-        <translation>Ejecutar la autoprueba</translation>
+        <translation>Ejecutar la autocomprobación</translation>
     </message>
     <message>
         <source>The allowlist is empty, so there is no siteaccess to test.</source>
-        <translation>La lista de permitidos está vacía, así que no hay ningún acceso al sitio que probar.</translation>
+        <translation>La lista de permitidos está vacía, así que no hay ningún acceso al sitio que comprobar.</translation>
     </message>
     <message>
         <source>Result</source>
@@ -1015,7 +1047,7 @@
     </message>
     <message>
         <source>The probe or the PHP command line binary is missing.</source>
-        <translation>Falta la sonda o el binario PHP de línea de comandos.</translation>
+        <translation>Falta la sonda o el ejecutable de PHP para la línea de comandos.</translation>
     </message>
 </context>
 <context>
@@ -1026,15 +1058,15 @@
     </message>
     <message>
         <source>Resolve again</source>
-        <translation>Resolver de nuevo</translation>
+        <translation>Volver a resolver</translation>
     </message>
     <message>
         <source>The values below come from expmcp.ini only. On this siteaccess these settings are still taken from an old ezmcp.ini and apply as well:</source>
-        <translation>Los valores siguientes proceden solo de expmcp.ini. En este acceso al sitio, estos ajustes se siguen tomando de un antiguo ezmcp.ini y también se aplican:</translation>
+        <translation>Los valores de abajo proceden solo de expmcp.ini. En este acceso al sitio estos parámetros aún se toman de un ezmcp.ini antiguo y también se aplican:</translation>
     </message>
     <message>
         <source>Resolving starts the server for each siteaccess and needs the policy mcp/console. Shown is what was resolved last.</source>
-        <translation>La resolución inicia el servidor para cada acceso al sitio y requiere la política mcp/console. Se muestra lo último que se resolvió.</translation>
+        <translation>La resolución inicia el servidor para cada acceso al sitio y necesita la política mcp/console. Se muestra lo último que se resolvió.</translation>
     </message>
     <message>
         <source>Not resolved yet</source>
@@ -1042,7 +1074,7 @@
     </message>
     <message>
         <source>outdated</source>
-        <translation>obsoleto</translation>
+        <translation>desactualizado</translation>
     </message>
     <message>
         <source>A result is kept for %seconds seconds, or until an INI file changes.</source>
@@ -1074,7 +1106,7 @@
     </message>
     <message>
         <source>Setting</source>
-        <translation>Ajuste</translation>
+        <translation>Configuración</translation>
     </message>
     <message>
         <source>Value</source>
@@ -1105,7 +1137,7 @@
     </message>
     <message>
         <source>Every tool the server registers, with the description and the input schema the AI client receives. The list is read from the server and its tool classes, so it always matches the installed version.</source>
-        <translation>Cada herramienta que registra el servidor, con la descripción y el esquema de entrada que recibe el cliente de IA. La lista se lee del servidor y de sus clases de herramientas, por lo que siempre coincide con la versión instalada.</translation>
+        <translation>Todas las herramientas que registra el servidor, con la descripción y el esquema de entrada que recibe el cliente de IA. La lista se lee del servidor y de sus clases de herramientas, así que siempre coincide con la versión instalada.</translation>
     </message>
     <message>
         <source>Registered on %siteaccess, %time</source>
@@ -1113,11 +1145,11 @@
     </message>
     <message>
         <source>Which tools a running server really registers is shown here after the console, the settings page or the self-test has started it once.</source>
-        <translation>Las herramientas que registra realmente un servidor en marcha se muestran aquí después de que la consola, la página de configuración o la autoprueba lo hayan iniciado una vez.</translation>
+        <translation>Las herramientas que registra realmente un servidor en ejecución se muestran aquí después de que la consola, la página de configuración o la autocomprobación lo hayan iniciado una vez.</translation>
     </message>
     <message>
         <source>Write, gated</source>
-        <translation>Escritura, con barrera</translation>
+        <translation>Escritura, restringida</translation>
     </message>
     <message>
         <source>registered on %siteaccess</source>
@@ -1209,7 +1241,7 @@
     </message>
     <message>
         <source>One tool per expservices service, exp_svc_&lt;domain&gt;_&lt;method&gt;. Read services run as [Services] ServiceUserLogin; write services only behind the write gate and when listed in [Services] AllowedWriteServices[].</source>
-        <translation>Una herramienta por cada servicio de expservices, exp_svc_&lt;domain&gt;_&lt;method&gt;. Los servicios de lectura se ejecutan como [Services] ServiceUserLogin; los de escritura, solo tras la barrera de escritura y si figuran en [Services] AllowedWriteServices[].</translation>
+        <translation>Una herramienta por cada servicio de expservices, exp_svc_&lt;domain&gt;_&lt;method&gt;. Los servicios de lectura se ejecutan como [Services] ServiceUserLogin; los de escritura, solo tras la barrera de escritura y cuando figuran en [Services] AllowedWriteServices[].</translation>
     </message>
     <message>
         <source>Profile</source>
@@ -1257,7 +1289,58 @@
     </message>
     <message>
         <source>shown</source>
-        <translation>mostrada</translation>
+        <translation>mostradas</translation>
+    </message>
+    <message>
+        <source>Read-only, always registered</source>
+        <translation>Solo lectura, siempre registradas</translation>
+    </message>
+    <message>
+        <source>Write, behind the write gate</source>
+        <translation>Escritura, tras la barrera de escritura</translation>
+    </message>
+</context>
+<context>
+    <name>extension/expmcp/rad</name>
+    <message>
+        <source>MCP tools</source>
+        <translation>Herramientas MCP</translation>
+    </message>
+    <message>
+        <source>The native tools the server registers (expMcpServerFactory), each a class extending expMcpToolBase. The generated tools exp_svc_* are the remote services of expservices and are counted there.</source>
+        <translation>Las herramientas nativas que registra el servidor (expMcpServerFactory), cada una una clase que extiende expMcpToolBase. Las herramientas generadas exp_svc_* son los servicios remotos de expservices y se cuentan allí.</translation>
+    </message>
+    <message>
+        <source>MCP tools of the in-process bridge</source>
+        <translation>Herramientas MCP del puente en proceso</translation>
+    </message>
+    <message>
+        <source>The tools expMcpBridge runs as the signed-in user (expMcpBridge::TOOL_CLASSES); they are tools of the server, so not added again.</source>
+        <translation>Las herramientas que expMcpBridge ejecuta como el usuario conectado (expMcpBridge::TOOL_CLASSES); son herramientas del servidor, así que no se vuelven a sumar.</translation>
+    </message>
+    <message>
+        <source>MCP tool profiles</source>
+        <translation>Perfiles de herramientas MCP</translation>
+    </message>
+    <message>
+        <source>The tool sets a server can be started with (expmcp.ini [ToolProfile_&lt;name&gt;]).</source>
+        <translation>Los conjuntos de herramientas con los que se puede iniciar un servidor (expmcp.ini [ToolProfile_&lt;name&gt;]).</translation>
+    </message>
+    <message>
+        <source>MCP tools named by the profiles</source>
+        <translation>Herramientas MCP nombradas por los perfiles</translation>
+    </message>
+    <message>
+        <source>Every tool a profile names (expmcp.ini [ToolProfile_&lt;name&gt;] Tools[]), each one the server registers; they are tools of the server, so not added again.</source>
+        <translation>Cada herramienta que nombra un perfil (expmcp.ini [ToolProfile_&lt;name&gt;] Tools[]), cada una registrada por el servidor; son herramientas del servidor, así que no se vuelven a sumar.</translation>
+    </message>
+    <message>
+        <source>MCP allowlists</source>
+        <translation>Listas de permitidos de MCP</translation>
+    </message>
+    <message>
+        <source>The siteaccesses, service domains, write services and native server functions the server may reach (expmcp.ini [Security] and [Services]); settings, not points, so not added to the total.</source>
+        <translation>Los accesos al sitio, dominios de servicio, servicios de escritura y funciones nativas del servidor a los que puede acceder el servidor (expmcp.ini [Security] y [Services]); son parámetros, no puntos, así que no se suman al total.</translation>
     </message>
 </context>
 </TS>

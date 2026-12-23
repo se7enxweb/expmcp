@@ -4,7 +4,9 @@ The module `mcp` lets administrators inspect and try the MCP server from the
 administration interface, without a terminal. It exists on every siteaccess
 that activates expmcp (globally or as an access extension) and nowhere else.
 
-Entry: **Setup > MCP** in the left menu, or `/<admin siteaccess>/mcp/dashboard`.
+Entry: **Setup > MCP** in the left menu (in admin4's grouped Setup menu under **AI**, `GroupLinks_ai[]=mcp`
+in `settings/menu.ini.append.php`; the views are in the Setup navigation part, so their left menu is the kernel's
+Setup menu with its width switch), or `/<admin siteaccess>/mcp/dashboard`.
 Every view has tabs to the others.
 
 | View | URL | Policy | Shows |
@@ -339,8 +341,18 @@ process.
 ## Look and translations
 
 Templates are in `design/admin/templates/mcp/`, which every administration
-design falls back to (`DesignExtensions[]=expmcp`). Their style is scoped to
-`.exp-mcp-page` and uses the admin design's colour tokens where present.
+design falls back to (`DesignExtensions[]=expmcp`). They are built from the
+administration's shared components (`components.css`: `.a4-page`, `.a4-card`,
+`.a4-table`, `.a4-btn`, `.a4-tabs`, `.a4-figures`, `.a4-facts`, `.a4-notice`,
+`.a4-filterbar`, `.a4-field`, `.a4-chips`, `.a4-pre`, `.a4-fold`, `.a4-empty`)
+and take the `--a4-*` tokens, so they follow admin4's light and dark mode; the
+classic `admin` design has the same `components.css`. What the components cannot
+do is in `design/admin/stylesheets/expmcp.css` (`.a4-mcp-*`, tokens only), the
+copy buttons are `design/admin/javascript/expmcp.js`; both are loaded through
+`design.ini` `[StylesheetSettings] BackendCSSFileList[]` and `[JavaScriptSettings]
+BackendJavaScriptList[]`, so the ezjscore packer bundles them. The templates carry
+no `<style>`, no `style=""` and no inline script (CSP without `unsafe-inline`);
+`tests/phpunit/unit/ExpMcpAdminDesignRulesTest.php` checks it.
 
 Translations: `translations/ger-DE/translation.ts` and
 `translations/eng-US/translation.ts` (contexts `extension/mcp`,

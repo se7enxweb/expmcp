@@ -623,7 +623,7 @@ curl -s -X POST http://127.0.0.1:8099/mcp \
 ```
 
 ```
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"8.2.0"},"instructions":"..."}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"exponential-expmcp","version":"8.2.1"},"instructions":"..."}}
 ```
 
 The `instructions` name the siteaccess, the profile with its tool count and
