@@ -163,7 +163,7 @@ final class ExpMcpWritePermissionTest extends TestCase
         self::assertSame('session', expMcpWriteGuard::switchMode(false));
 
         if (!class_exists('eZSession', false)) {
-            eval('class eZSession { public static bool $started = false; public static function start() { self::$started = true; return true; } public static function hasStarted() { return self::$started; } }');
+            require dirname(__DIR__) . '/stubs/EzSessionRecording.php';
         }
         [$guard] = $this->callerFixture('http');
         $hadGlobal = array_key_exists('eZUserGlobalInstance_', $GLOBALS);
@@ -301,7 +301,7 @@ final class ExpMcpWritePermissionTest extends TestCase
     private static function defineAuditStub(): void
     {
         if (!class_exists('expAudit', false)) {
-            eval('class expAudit { public static array $events = []; public static function event($name, $data = array()) { self::$events[] = [$name, $data]; return null; } }');
+            require dirname(__DIR__) . '/stubs/ExpAuditRecording.php';
         }
     }
 

@@ -406,14 +406,21 @@ final class ExpMcpSearchFixTest extends TestCase
     /**
      * eZSolr::searchError() without loading eZSolr: the plugin file needs the
      * kernel at include time. The method is lifted from the source into a
-     * throwaway class.
+     * throwaway class, written to a temporary file and required from there.
      */
     private static function ezSolrSearchError(): Closure
     {
         $src = self::ezSolrSource();
         self::assertSame(1, preg_match('/    public static function searchError\(.*?\n    \}\n/s', $src, $match), 'searchError() exists');
         if (!class_exists('ExpMcpSearchFixEzSolrError', false)) {
-            eval('class ExpMcpSearchFixEzSolrError {' . $match[0] . '}');
+            $file = tempnam(sys_get_temp_dir(), 'expmcp-ezsolr-');
+            self::assertNotFalse($file, 'a temporary file for the lifted class');
+            file_put_contents($file, "<?php\nclass ExpMcpSearchFixEzSolrError {\n" . $match[0] . "}\n");
+            try {
+                require $file;
+            } finally {
+                unlink($file);
+            }
         }
 
         return static fn($result, $fallback) => ExpMcpSearchFixEzSolrError::searchError($result, $fallback);

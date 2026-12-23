@@ -107,7 +107,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     {
         // The extension is not active for this siteaccess (this process only).
         if (!class_exists('eZExtension', false)) {
-            eval('class eZExtension { public static function activeExtensions() { return array(); } }');
+            require dirname(__DIR__) . '/stubs/EzExtensionNoneActive.php';
         }
         $open = ['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w']];
         [$factory, $tools] = $this->build($open, true, 'all');
@@ -126,7 +126,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     {
         // The part is provided here, in this process only.
         if (!class_exists('expWorkflowEngine')) {
-            eval('class expWorkflowEngine {}');
+            require dirname(__DIR__) . '/stubs/ExpWorkflowEngineStub.php';
         }
         [$factory, $tools] = $this->build([], false, 'all');
 
@@ -140,7 +140,7 @@ final class ExpMcpServerFactoryTest extends TestCase
     public function testWorkflowInstanceWriteToolIsInTheAuditedWriteSet(): void
     {
         if (!class_exists('expWorkflowEngine')) {
-            eval('class expWorkflowEngine {}');
+            require dirname(__DIR__) . '/stubs/ExpWorkflowEngineStub.php';
         }
         $open = ['Security' => ['AllowedSiteAccesses' => ['sa'], 'AllowWrite' => 'true', 'WriteUserLogin' => 'w']];
         [$factory, $tools] = $this->build($open, true, 'all');
